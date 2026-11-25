@@ -25,10 +25,12 @@ namespace JewelryShop.Networking
     /// The only class that drives Netcode: the Staff Console hosts, the Quest connects as a client.
     /// The host counts as connected only while a client is attached, never merely for listening.
     /// </summary>
-    internal sealed class NetcodeStaffLink : IStaffLink
+    internal sealed class NetcodeStaffLink : IStaffLink, IVoiceChannel
     {
         private const string MessageName = "StaffCall";
         private const string OrderMessageName = "StaffCallOrder";
+        private const string VoiceMessageName = "StaffVoice";
+        private byte[] _voiceBuffer = new byte[OpusVoiceCodec.MaxPacketBytes];
         private readonly NetworkManager _networkManager;
         private readonly UnityTransport _transport;
         private StaffLinkSettings _settings;
@@ -102,12 +104,28 @@ namespace JewelryShop.Networking
                 .SendNamedMessage(OrderMessageName, target, writer);
         }
 
+        /// <inheritdoc />
+        public event Action<byte[], int> PacketReceived;
+
+        /// <inheritdoc />
+        public void Send(byte[] packet, int length)
+        {
+            if (!IsConnected || !TryGetPeerId(out var target)) return;
+            using var writer = new FastBufferWriter(length + 2, Allocator.Temp);
+            writer.WriteValueSafe((ushort)length);
+            writer.WriteBytesSafe(packet, length);
+            // Unreliable: a late voice packet is worthless, so never retransmit.
+            _networkManager.CustomMessagingManager.SendNamedMessage(
+                VoiceMessageName, target, writer, NetworkDelivery.Unreliable);
+        }
+
         // The messaging manager is rebuilt on every start, so register after each one.
         private void RegisterMessageHandler()
         {
             var messaging = _networkManager.CustomMessagingManager;
             messaging.RegisterNamedMessageHandler(MessageName, OnMessage);
             messaging.RegisterNamedMessageHandler(OrderMessageName, OnOrder);
+            messaging.RegisterNamedMessageHandler(VoiceMessageName, OnVoice);
         }
 
         private void OnOrder(ulong senderId, FastBufferReader reader)
@@ -122,6 +140,25 @@ namespace JewelryShop.Networking
             {
                 UnityEngine.Debug.LogWarning(
                     $"Staff link: dropped a malformed Order message ({e.Message}).");
+            }
+        }
+
+        private void OnVoice(ulong senderId, FastBufferReader reader)
+        {
+            // Trust boundary: a truncated or hostile packet is dropped, never thrown on.
+            try
+            {
+                const int headerBytes = sizeof(ushort);
+                if (reader.Length - reader.Position < headerBytes) return;
+                reader.ReadValueSafe(out ushort length);
+                if (length == 0 || length > _voiceBuffer.Length
+                    || reader.Length - reader.Position < length) return;
+                reader.ReadBytesSafe(ref _voiceBuffer, length);
+                PacketReceived?.Invoke(_voiceBuffer, length);
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogWarning($"Staff voice: dropped a bad packet: {e.Message}");
             }
         }
 
@@ -151,6 +188,7 @@ namespace JewelryShop.Networking
             if (!_networkManager.IsListening) return;
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(MessageName);
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(OrderMessageName);
+            _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(VoiceMessageName);
             _networkManager.Shutdown();
         }
     }
