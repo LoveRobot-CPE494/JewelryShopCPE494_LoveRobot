@@ -160,7 +160,7 @@ namespace JewelryShop.Storefront
             return token;
         }
 
-        private static Color ColorOf(GemColor color) => color switch
+        internal static Color ColorOf(GemColor color) => color switch
         {
             GemColor.Red => Color.red,
             GemColor.Blue => Color.blue,

@@ -51,6 +51,7 @@ namespace JewelryShop.Core
     public sealed class GemDetailsFlow
     {
         private GemDetails? _held;
+        private bool _hasOpened;
 
         /// <summary>Raised each time the panel opens, with the entry it shows.</summary>
         public event Action<GemDetails> Opened;
@@ -60,6 +61,10 @@ namespace JewelryShop.Core
 
         /// <summary>The entry on show; meaningful while <see cref="IsOpen"/>.</summary>
         public GemDetails Shown { get; private set; }
+
+        /// <summary>Whether the "Press A for details" hint belongs on screen: a Gem Model is held
+        /// and the panel has never been opened this session (004-03).</summary>
+        public bool ShowsHint => _held != null && !_hasOpened;
 
         /// <summary>A Gem Model was grabbed; the panel starts closed for it.</summary>
         public void Grabbed(GemDetails details)
@@ -82,6 +87,7 @@ namespace JewelryShop.Core
             if (_held == null) return;
             Shown = _held.Value;
             IsOpen = true;
+            _hasOpened = true;
             Opened?.Invoke(Shown);
         }
     }
