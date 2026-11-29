@@ -19,6 +19,8 @@ namespace JewelryShop.Tests
             public void Connect() { }
             public void Disconnect() { IsConnected = false; }
             public void Send(StaffCallMessage message) => Sent.Add(message);
+            public void SendOrder(byte[] payload) { }
+            public event System.Action<byte[]> OrderReceived { add { } remove { } }
             public void Receive(StaffCallMessage message) => MessageReceived?.Invoke(message);
         }
 

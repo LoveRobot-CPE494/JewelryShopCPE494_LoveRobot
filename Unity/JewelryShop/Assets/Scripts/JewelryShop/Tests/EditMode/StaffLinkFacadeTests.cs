@@ -23,6 +23,10 @@ namespace JewelryShop.Tests
             public event System.Action<StaffCallMessage> MessageReceived;
             public readonly List<StaffCallMessage> Sent = new List<StaffCallMessage>();
             public void Send(StaffCallMessage message) => Sent.Add(message);
+            public readonly List<byte[]> SentOrders = new List<byte[]>();
+            public void SendOrder(byte[] payload) => SentOrders.Add(payload);
+            public event System.Action<byte[]> OrderReceived;
+            public void ReceiveOrder(byte[] payload) => OrderReceived?.Invoke(payload);
             public void Receive(StaffCallMessage message) => MessageReceived?.Invoke(message);
         }
 
@@ -55,6 +59,24 @@ namespace JewelryShop.Tests
 
             Assert.That(link.Sent, Is.EqualTo(new[] { StaffCallMessage.Call }));
             Assert.That(got, Is.EqualTo(new[] { StaffCallMessage.Answer }));
+        }
+
+        [Test]
+        public void SendOrder_EncodesOntoTheLink_AndReceivedOrderIsDecoded()
+        {
+            var link = new FakeLink();
+            var facade = Wanted(link);
+            var got = new List<Order>();
+            facade.OrderReceived += got.Add;
+            var order = new Order();
+            order.Add(new GemKey(GemCut.Round, GemColor.Red), 900, 5);
+
+            facade.SendOrder(order);
+            link.ReceiveOrder(link.SentOrders[0]);
+            link.ReceiveOrder(new byte[] { 7, 1 }); // garbage: ignored
+
+            Assert.That(got.Count, Is.EqualTo(1));
+            Assert.That(got[0].TotalBaht, Is.EqualTo(900));
         }
 
         private static StaffLinkFacade Wanted(FakeLink link)
