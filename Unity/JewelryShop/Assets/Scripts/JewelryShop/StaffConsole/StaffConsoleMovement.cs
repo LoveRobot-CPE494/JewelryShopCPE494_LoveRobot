@@ -1,6 +1,8 @@
 using System.Linq;
 using JewelryShop.Core;
 using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -23,6 +25,10 @@ namespace JewelryShop.StaffConsole
         private const float WallLiftHeightMeters = 1.15f;
         private const float WallLiftBackMeters = 0.15f;
         private const string IdleLockStatusName = "Idle Lock Status";
+        private const string MovementModeStatusName = "Movement Mode Status";
+        private const float ClickWalkArrivalMeters = 0.25f;
+        private const float ClickWalkMaxRayMeters = 100f;
+        private const float NavMeshSnapMeters = 1f;
         private static readonly int s_isMoving = Animator.StringToHash("IsMoving");
         private static readonly int s_idleLock = Animator.StringToHash("IdleLock");
         private static readonly int s_walkHorizontal = Animator.StringToHash("WalkHorizontal");
@@ -64,6 +70,12 @@ namespace JewelryShop.StaffConsole
         // PlayMode tests turn it off so an unfocused Editor still walks.
         private bool _isFocusRequired = true;
         private Text _idleLockStatus;
+        private Text _movementModeStatus;
+        private Camera _clickCamera;
+        private readonly ClickWalk _clickWalk = new ClickWalk(ClickWalkArrivalMeters);
+        private NavMeshPath _navPath; // NavMeshPath cannot be built in a field initializer
+        private bool _isClickToWalk;
+        private bool _hasWarnedNoNavMesh;
         private MovementSettings _movement;
         private CameraSettings _camera;
         private float _blendSeconds;
@@ -144,6 +156,16 @@ namespace JewelryShop.StaffConsole
                 Debug.LogWarning(
                     $"No Text named '{IdleLockStatusName}'; Idle Lock still works.", this);
             SetIdleLock(false);
+            var modeObject = GameObject.Find(MovementModeStatusName);
+            _movementModeStatus = modeObject != null ? modeObject.GetComponent<Text>() : null;
+            if (_movementModeStatus == null)
+                Debug.LogWarning(
+                    $"No Text named '{MovementModeStatusName}'; the M toggle still works.", this);
+            _clickCamera = _staffCamera.GetComponent<Camera>();
+            if (_clickCamera == null)
+                Debug.LogWarning("Staff Camera has no Camera component; click-to-walk is off.",
+                    this);
+            SetClickToWalk(false);
             SetUpJump();
             _controller.radius = _movement.CapsuleRadiusMeters;
             _controller.height = _movement.CapsuleHeightMeters;
@@ -194,6 +216,7 @@ namespace JewelryShop.StaffConsole
             var movement = Vector2.zero;
             var isRunRequested = false;
             var isJumping = IsJumping;
+            var canMove = true;
             if (mouse != null && mouse.rightButton.isPressed)
             {
                 var lookDegrees = mouse.delta.ReadValue() * _camera.LookDegreesPerPixel;
@@ -208,7 +231,9 @@ namespace JewelryShop.StaffConsole
                 if (onGround && keyboard.digit7Key.wasPressedThisFrame)
                     SetIdleLock(!_animator.GetBool(s_idleLock));
 
-                var canMove = true;
+                if (keyboard.mKey.wasPressedThisFrame)
+                    SetClickToWalk(!_isClickToWalk);
+
                 if (!isJumping && onGround && _jumpTakeoffMetersPerSecond > 0f &&
                     keyboard.spaceKey.wasPressedThisFrame)
                 {
@@ -218,18 +243,22 @@ namespace JewelryShop.StaffConsole
                     _isTakingOff = true;
                     _takeoffRemainingSeconds = _movement.JumpTakeoffDelaySeconds;
                     isJumping = true;
+                    _clickWalk.Cancel();
                 }
                 else if (!isJumping && ((onGround && TryPlayGesture(keyboard)) ||
                     IsPlayingTag(GestureTag)))
                 {
                     _horizontalVelocityMetersPerSecond = Vector3.zero;
                     canMove = false;
+                    _clickWalk.Cancel();
                 }
 
                 var direction = new Vector2(
                     keyboard.dKey.ReadValue() - keyboard.aKey.ReadValue(),
                     keyboard.wKey.ReadValue() - keyboard.sKey.ReadValue());
                 HasMovementInput = direction != Vector2.zero;
+                if (HasMovementInput)
+                    _clickWalk.Cancel();
                 if (canMove)
                 {
                     movement = direction;
@@ -238,7 +267,71 @@ namespace JewelryShop.StaffConsole
                 }
             }
 
+            if (_isClickToWalk && canMove && !isJumping && mouse != null &&
+                mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed &&
+                CanUseGroundKeys && !IsPointerOverUi())
+                TryStartClickWalk(mouse.position.ReadValue());
+            if (canMove && movement == Vector2.zero && _clickWalk.IsWalking)
+                movement = ClickWalkInput();
+
             Move(movement, Time.deltaTime, isRunRequested);
+        }
+
+        private void SetClickToWalk(bool isOn)
+        {
+            _isClickToWalk = isOn && _clickCamera != null;
+            _clickWalk.Cancel();
+            if (_movementModeStatus != null)
+                _movementModeStatus.text = ClickWalk.StatusText(_isClickToWalk);
+        }
+
+        private static bool IsPointerOverUi()
+        {
+            return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+        }
+
+        private void TryStartClickWalk(Vector2 screenPoint)
+        {
+            _navPath ??= new NavMeshPath();
+            var ray = _clickCamera.ScreenPointToRay(screenPoint);
+            var count = Physics.RaycastNonAlloc(ray, s_cameraHits, ClickWalkMaxRayMeters,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var nearest = float.MaxValue;
+            var point = Vector3.zero;
+            for (var i = 0; i < count; i++)
+            {
+                // Her own capsule sits between the camera and the floor.
+                // Walls and counter sides are not destinations; only up-facing surfaces are.
+                if (s_cameraHits[i].transform.IsChildOf(transform) ||
+                    s_cameraHits[i].normal.y < 0.7f || s_cameraHits[i].distance >= nearest)
+                    continue;
+                nearest = s_cameraHits[i].distance;
+                point = s_cameraHits[i].point;
+            }
+
+            if (nearest == float.MaxValue || !NavMesh.SamplePosition(point, out var target,
+                    NavMeshSnapMeters, NavMesh.AllAreas) || !NavMesh.SamplePosition(
+                    transform.position, out var start, NavMeshSnapMeters, NavMesh.AllAreas) ||
+                !NavMesh.CalculatePath(start.position, target.position, NavMesh.AllAreas,
+                    _navPath) || _navPath.status != NavMeshPathStatus.PathComplete)
+            {
+                if (!_hasWarnedNoNavMesh)
+                    Debug.LogWarning("Click-to-walk found no NavMesh route there (not floor, " +
+                        "unreachable, or the Storefront NavMesh is not baked).", this);
+                _hasWarnedNoNavMesh = true;
+                return;
+            }
+
+            _clickWalk.Start(_navPath.corners.Select(c => (c.x, c.z)).ToArray());
+        }
+
+        // Move() wants input relative to the camera heading, so undo that heading here.
+        private Vector2 ClickWalkInput()
+        {
+            var (x, z) = _clickWalk.Steer(transform.position.x, transform.position.z);
+            var heading = Quaternion.Euler(0f, _initialCameraYawDegrees + _yawDegrees, 0f);
+            var local = Quaternion.Inverse(heading) * new Vector3(x, 0f, z);
+            return new Vector2(local.x, local.z);
         }
 
         private void SetIdleLock(bool isIdleLockOn)
@@ -404,6 +497,7 @@ namespace JewelryShop.StaffConsole
             _controller.enabled = false; // a CharacterController overrides direct teleports
             transform.SetPositionAndRotation(_startPositionMeters, _startRotation);
             _controller.enabled = true;
+            _clickWalk.Cancel();
             _horizontalVelocityMetersPerSecond = Vector3.zero;
             _verticalMetersPerSecond = 0f;
             _isInJumpArc = false;
@@ -511,6 +605,7 @@ namespace JewelryShop.StaffConsole
         private void OnDisable()
         {
             HasMovementInput = false;
+            _clickWalk.Cancel();
             _horizontalVelocityMetersPerSecond = Vector3.zero;
             _isManualFirstPerson = false;
             _wallLiftBlend = 0f;
