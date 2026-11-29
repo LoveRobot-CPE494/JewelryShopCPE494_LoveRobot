@@ -893,6 +893,7 @@ namespace JewelryShop.Tests
             Vector3.forward * CameraSettings.Defaults.FirstPersonForwardMeters;
 
         private const float BlendWaitSeconds = 0.6f;
+        private static float HeadClearMeters => CameraSettings.Defaults.HeadClearMeters;
 
         [UnityTest]
         public IEnumerator Camera_NonBlockingObjectBehind_DoesNotMoveCamera()
@@ -1051,6 +1052,204 @@ namespace JewelryShop.Tests
             Assert.That(_movement.IsFirstPerson, Is.True, "still the viewer's choice");
         }
 
+        private static StaffCameraConfig CameraConfigWith(CameraSettings settings)
+        {
+            var config = ScriptableObject.CreateInstance<StaffCameraConfig>();
+            SetField(config, "_settings", settings);
+            return config;
+        }
+
+        private float CameraFov() => CameraOf().GetComponent<Camera>().fieldOfView;
+
+        [UnityTest]
+        public IEnumerator Camera_TightCorner_IsHighOverTheShoulderWithHerLowInFrame()
+        {
+            AddFloor();
+            AddSqueezingWall();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+
+            yield return Wait(BlendWaitSeconds);
+
+            var camera = CameraOf();
+            var settings = CameraSettings.Defaults;
+            Assert.That(_movement.IsFirstPerson, Is.False);
+            Assert.That(camera.position.y, Is.GreaterThan(CurrentPivot.y + 0.5f), "above her");
+            Assert.That(camera.position.z, Is.LessThanOrEqualTo(CurrentPivot.z + 0.01f),
+                "behind her");
+            Assert.That(camera.eulerAngles.x, Is.InRange(settings.LiftedMinPitchDegrees - 0.5f,
+                settings.LiftedMaxPitchDegrees + 0.5f), "pitched down within the lifted range");
+            Assert.That(camera.forward.z, Is.GreaterThan(0.3f), "looks into the room ahead");
+            var toPivot = CurrentPivot - camera.position;
+            Assert.That(Vector3.Angle(camera.forward, toPivot),
+                Is.LessThan(CameraFov() / 2f), "she is in frame");
+            Assert.That(Vector3.Angle(camera.forward, toPivot), Is.GreaterThan(10f),
+                "she sits low in the frame, not at its centre");
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_Lifted_MouseYawAndPitchStillTurnTheView()
+        {
+            AddFloor();
+            AddBlockingBox(new Vector3(0f, 1.5f, -0.48f), new Vector3(10f, 3f, 0.5f));
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            yield return Wait(BlendWaitSeconds);
+            var camera = CameraOf();
+            var pitch = camera.eulerAngles.x;
+
+            SetField(_movement, "_yawDegrees", 30f);
+            SetField(_movement, "_pitchDegrees", -20f);
+            yield return null;
+            yield return null;
+
+            Assert.That(Mathf.DeltaAngle(camera.eulerAngles.y, 30f), Is.EqualTo(0f).Within(1f));
+            Assert.That(camera.eulerAngles.x, Is.LessThan(pitch - 1f));
+            Assert.That(camera.eulerAngles.x,
+                Is.GreaterThanOrEqualTo(CameraSettings.Defaults.LiftedMinPitchDegrees - 0.5f));
+            Assert.That(pitch, Is.LessThanOrEqualTo(
+                CameraSettings.Defaults.LiftedMaxPitchDegrees + 0.5f));
+
+            SetField(_movement, "_pitchDegrees", 25f);
+            yield return null;
+            yield return null;
+
+            Assert.That(camera.eulerAngles.x, Is.LessThanOrEqualTo(
+                CameraSettings.Defaults.LiftedMaxPitchDegrees + 0.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_LiftedUnderCeiling_StaysBelowCeilingMinusMargin()
+        {
+            AddFloor();
+            AddSqueezingWall();
+            const float ceilingBottomMeters = 2.6f; // 0.95 m over the pivot: lifts, no fallback
+            AddBlockingBox(new Vector3(0f, ceilingBottomMeters + 0.1f, 0f),
+                new Vector3(10f, 0.2f, 10f));
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+
+            yield return Wait(BlendWaitSeconds);
+
+            Assert.That(_movement.IsFirstPerson, Is.False);
+            Assert.That(CameraOf().position.y, Is.GreaterThan(CurrentPivot.y + 0.3f));
+            Assert.That(CameraOf().position.y, Is.LessThanOrEqualTo(
+                ceilingBottomMeters - CameraSettings.Defaults.CeilingMarginMeters + 0.01f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_Lifted_WidensFovAndReturnsToBaseAfterwards()
+        {
+            AddFloor();
+            var wall = AddSqueezingWall();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            var baseFov = CameraFov();
+            yield return Wait(BlendWaitSeconds);
+            Assert.That(CameraFov(),
+                Is.EqualTo(baseFov + CameraSettings.Defaults.FovBoostDegrees).Within(0.1f));
+
+            Object.Destroy(wall);
+            yield return Wait(2f);
+
+            Assert.That(CameraFov(), Is.EqualTo(baseFov).Within(0.01f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_Lifted_ZeroFovBoostKeepsFovFixed()
+        {
+            var settings = CameraSettings.Defaults;
+            settings.FovBoostDegrees = 0f;
+            AddFloor();
+            AddSqueezingWall();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true,
+                cameraConfig: CameraConfigWith(settings));
+            var baseFov = CameraFov();
+
+            yield return Wait(BlendWaitSeconds);
+
+            Assert.That(CameraOf().position.y, Is.GreaterThan(CurrentPivot.y + 0.5f), "lifted");
+            Assert.That(CameraFov(), Is.EqualTo(baseFov).Within(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_OpenSpace_NeverLiftsOrChangesFov()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            var baseFov = CameraFov();
+
+            yield return Wait(BlendWaitSeconds);
+
+            Assert.That(CameraFov(), Is.EqualTo(baseFov).Within(0.001f));
+            Assert.That(Vector3.Distance(CameraOf().position, CameraStart), Is.LessThan(0.05f));
+            Assert.That(_movement.IsFirstPerson, Is.False);
+        }
+
+        // Ceiling underside 0.2 m over the pivot, under the 0.3 m minimum.
+        private GameObject AddLowCeiling() =>
+            AddBlockingBox(new Vector3(0f, 1.85f + 0.1f, 0f), new Vector3(10f, 0.2f, 10f));
+
+        [UnityTest]
+        public IEnumerator Camera_SqueezeUnderLowCeiling_GoesFirstPersonThenBack()
+        {
+            AddFloor();
+            var wall = AddSqueezingWall();
+            var ceiling = AddLowCeiling();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+
+            yield return Wait(BlendWaitSeconds);
+
+            Assert.That(_movement.IsFirstPerson, Is.True);
+            Assert.That(Vector3.Distance(CameraOf().position, FirstPersonCameraPosition),
+                Is.LessThan(0.05f));
+
+            Object.Destroy(wall);
+            Object.Destroy(ceiling);
+            yield return Wait(1f);
+
+            Assert.That(_movement.IsFirstPerson, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ManualFirstPerson_SurvivesALowCeilingSqueezeEnding()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            yield return Tap(Key.V);
+            var wall = AddSqueezingWall();
+            var ceiling = AddLowCeiling();
+            yield return Wait(BlendWaitSeconds);
+
+            Object.Destroy(wall);
+            Object.Destroy(ceiling);
+            yield return Wait(BlendWaitSeconds);
+
+            Assert.That(_movement.IsFirstPerson, Is.True, "the V choice is never overwritten");
+        }
+
+        // The TaxiShop front door: 1.2 m wide in a thin wall, lintel underside 2.2 m above the floor.
+        private void AddDoorway()
+        {
+            AddBlockingBox(new Vector3(-2.1f, 1.5f, -0.64f), new Vector3(3f, 3f, 0.1f));
+            AddBlockingBox(new Vector3(2.1f, 1.5f, -0.64f), new Vector3(3f, 3f, 0.1f));
+            AddBlockingBox(new Vector3(0f, 2.6f, -0.64f), new Vector3(1.2f, 0.8f, 0.1f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_BesideDoorwayUnderLintel_NeverSitsInsideHerHead()
+        {
+            AddFloor();
+            AddDoorway();
+            AddCheryll(new Vector3(0f, CameraSpawnHeightMeters, -0.64f), hasCamera: true);
+            yield return null;
+            SetField(_movement, "_yawDegrees", 90f); // orbit sideways into the doorway jamb
+
+            for (var i = 0; i < 40; i++)
+            {
+                yield return null;
+                var distance = Vector3.Distance(CameraOf().position, CurrentPivot);
+                Assert.That(_movement.IsFirstPerson || distance >= HeadClearMeters,
+                    $"frame {i}: camera {distance:F2} m from the eye pivot in third person");
+            }
+        }
+
         [UnityTest]
         public IEnumerator Camera_FirstPerson_LimitsDownwardLook()
         {
@@ -1079,7 +1278,8 @@ namespace JewelryShop.Tests
 
         private Transform AddCheryll(Vector3 position,
             RuntimeAnimatorController controller = null, StaffCameraConfig cameraConfig = null,
-            GameObject avatar = null, bool hasJumpSpringLimits = false, bool hasLookAt = false)
+            GameObject avatar = null, bool hasJumpSpringLimits = false, bool hasLookAt = false,
+            bool hasCamera = false)
         {
             var go = avatar != null ? Object.Instantiate(avatar) : new GameObject("Cheryll");
             go.SetActive(false); // Awake must see the injected references
@@ -1091,6 +1291,8 @@ namespace JewelryShop.Tests
             var camera = new GameObject("Camera").transform;
             camera.SetParent(_root.transform);
             camera.position = CameraStart;
+            if (hasCamera)
+                camera.gameObject.AddComponent<Camera>(); // Awake reads its field of view
             _movement = go.AddComponent<StaffConsoleMovement>();
             SetField(_movement, "_animator", _animator);
             SetField(_movement, "_staffCamera", camera);

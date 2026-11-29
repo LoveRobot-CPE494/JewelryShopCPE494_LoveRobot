@@ -207,6 +207,66 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void CameraLiftDefaults_AreValidatedValues()
+        {
+            var d = CameraSettings.Defaults;
+            Assert.That(d.LiftHeightMeters, Is.EqualTo(1.15f));
+            Assert.That(d.CeilingMarginMeters, Is.EqualTo(0.25f));
+            Assert.That(d.AimAheadMeters, Is.EqualTo(1.5f));
+            Assert.That(d.LiftedMinPitchDegrees, Is.EqualTo(20f));
+            Assert.That(d.LiftedMaxPitchDegrees, Is.EqualTo(60f));
+            Assert.That(d.FovBoostDegrees, Is.EqualTo(15f));
+            Assert.That(d.MinHeadroomMeters, Is.EqualTo(0.3f));
+            Assert.That(d.HeadClearMeters, Is.EqualTo(0.45f));
+        }
+
+        [Test]
+        public void CameraLift_ValuesOutOfRange_AreClampedWithWarning()
+        {
+            var s = CameraSettings.Defaults;
+            s.LiftHeightMeters = 0f; // also an asset saved before the field existed
+            s.CeilingMarginMeters = -1f;
+            s.AimAheadMeters = 99f;
+            s.FovBoostDegrees = 200f;
+            s.MinHeadroomMeters = -3f;
+            s.HeadClearMeters = 9f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.LiftHeightMeters, Is.EqualTo(CameraSettings.Defaults.LiftHeightMeters));
+            Assert.That(v.CeilingMarginMeters, Is.EqualTo(0f));
+            Assert.That(v.AimAheadMeters, Is.EqualTo(10f));
+            Assert.That(v.FovBoostDegrees, Is.EqualTo(60f));
+            Assert.That(v.MinHeadroomMeters, Is.EqualTo(0f));
+            Assert.That(v.HeadClearMeters, Is.EqualTo(2f));
+            Assert.That(warnings, Has.Count.EqualTo(6));
+        }
+
+        [Test]
+        public void CameraLift_InvertedOrStraightDownPitchLimits_ResetToDefaults()
+        {
+            var s = CameraSettings.Defaults;
+            s.LiftedMinPitchDegrees = 70f;
+            s.LiftedMaxPitchDegrees = 30f;
+            var v = s.Validated(new List<string>());
+            Assert.That(v.LiftedMinPitchDegrees, Is.EqualTo(20f));
+            Assert.That(v.LiftedMaxPitchDegrees, Is.EqualTo(60f));
+
+            s = CameraSettings.Defaults;
+            s.LiftedMaxPitchDegrees = 90f;
+            Assert.That(s.Validated(new List<string>()).LiftedMaxPitchDegrees, Is.EqualTo(60f));
+        }
+
+        [Test]
+        public void CameraLift_ZeroFovBoost_IsKept()
+        {
+            var s = CameraSettings.Defaults;
+            s.FovBoostDegrees = 0f;
+            var warnings = new List<string>();
+            Assert.That(s.Validated(warnings).FovBoostDegrees, Is.EqualTo(0f));
+            Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
         public void GestureMapDefaults_EqualOldKeys()
         {
             var d = GestureMapSettings.Defaults;
