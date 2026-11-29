@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9d0d2a9237a5c14bae18fb0ef6c5c35, type: 3}
+  m_Name: StaffTargetMarkerConfig
+  m_EditorClassIdentifier: JewelryShop.StaffConsole::JewelryShop.StaffConsole.StaffTargetMarkerConfig
+  _color: {r: 0, g: 0.17759395, b: 1, a: 1}
+  _settings:
+    ArrowLengthMeters: 0.3
+    ArrowRadiusMeters: 0.12
+    ArrowTipHeightMeters: 1
+    BobMeters: 0.1
+    BobPeriodSeconds: 1
+    RingInnerRadiusMeters: 0.2
+    RingOuterRadiusMeters: 0.25
+    Segments: 24

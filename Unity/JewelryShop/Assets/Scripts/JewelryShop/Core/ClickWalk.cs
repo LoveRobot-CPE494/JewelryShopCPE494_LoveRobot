@@ -18,6 +18,13 @@ namespace JewelryShop.Core
         /// <summary>Whether a walk is under way.</summary>
         public bool IsWalking => _next < _corners.Length;
 
+        /// <summary>The walk's end point; none once arrived, cancelled or empty.</summary>
+        public bool TryGetDestination(out (float X, float Z) destination)
+        {
+            destination = IsWalking ? _corners[_corners.Length - 1] : default;
+            return IsWalking;
+        }
+
         /// <summary>The panel status line for the movement mode.</summary>
         public static string StatusText(bool isClickToWalk)
         {

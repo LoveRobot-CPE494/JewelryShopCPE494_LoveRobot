@@ -73,6 +73,58 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void TryGetDestination_WhileWalking_IsTheLastCorner()
+        {
+            var walk = new ClickWalk(0.2f);
+            walk.Start(s_path);
+
+            Assert.That(walk.TryGetDestination(out var destination), Is.True);
+            Assert.That(destination, Is.EqualTo((4f, 4f)));
+        }
+
+        [Test]
+        public void TryGetDestination_AfterACornerIsReached_IsStillTheLastCorner()
+        {
+            var walk = new ClickWalk(0.2f);
+            walk.Start(s_path);
+            walk.Steer(4f, 0f);
+
+            Assert.That(walk.TryGetDestination(out var destination), Is.True);
+            Assert.That(destination, Is.EqualTo((4f, 4f)));
+        }
+
+        [Test]
+        public void TryGetDestination_AfterANewStart_IsTheNewLastCorner()
+        {
+            var walk = new ClickWalk(0.2f);
+            walk.Start(s_path);
+            walk.Start(new[] { (0f, 0f), (1f, 2f) });
+
+            Assert.That(walk.TryGetDestination(out var destination), Is.True);
+            Assert.That(destination, Is.EqualTo((1f, 2f)));
+        }
+
+        [Test]
+        public void TryGetDestination_NotWalking_HasNone()
+        {
+            var walk = new ClickWalk(0.2f);
+            Assert.That(walk.TryGetDestination(out _), Is.False); // never started
+
+            walk.Start(new (float X, float Z)[0]);
+            Assert.That(walk.TryGetDestination(out _), Is.False); // empty path
+
+            walk.Start(s_path);
+            walk.Cancel();
+            Assert.That(walk.TryGetDestination(out _), Is.False); // cancelled
+
+            walk.Start(s_path);
+            walk.Steer(0f, 0f);
+            walk.Steer(4f, 0f);
+            walk.Steer(4f, 3.9f);
+            Assert.That(walk.TryGetDestination(out _), Is.False); // arrived
+        }
+
+        [Test]
         public void StatusText_NamesTheMode()
         {
             Assert.That(ClickWalk.StatusText(true), Is.EqualTo("Movement: Click-to-walk"));
