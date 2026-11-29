@@ -24,6 +24,11 @@ namespace JewelryShop.Core
             _retrySeconds = retrySeconds;
             _attemptTimeoutSeconds = attemptTimeoutSeconds;
             _link.MessageReceived += message => MessageReceived?.Invoke(message);
+            // Trust boundary: a payload that does not decode is dropped.
+            _link.OrderReceived += data =>
+            {
+                if (OrderCodec.TryDecode(data, out var order)) OrderReceived?.Invoke(order);
+            };
         }
 
         /// <summary>Raised when the other end sends a Staff Call message.</summary>
@@ -31,6 +36,14 @@ namespace JewelryShop.Core
 
         /// <summary>Send a Staff Call message; the link drops it when not connected.</summary>
         public void Send(StaffCallMessage message) => _link.Send(message);
+
+        /// <summary>
+        /// Raised when the other end sends its current Order (Quest to Staff Console).
+        /// </summary>
+        public event Action<Order> OrderReceived;
+
+        /// <summary>Send the current Order; the link drops it when not connected.</summary>
+        public void SendOrder(Order order) => _link.SendOrder(OrderCodec.Encode(order));
 
         /// <summary>Whether the link is connected right now (as of the last tick).</summary>
         public bool IsConnected => _isConnected;

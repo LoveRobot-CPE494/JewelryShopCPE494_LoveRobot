@@ -5467,6 +5467,7 @@ GameObject:
   - component: {fileID: 2106921415}
   - component: {fileID: 2106921417}
   - component: {fileID: 2106921416}
+  - component: {fileID: 2106921418}
   m_Layer: 0
   m_Name: OrderTray
   m_TagString: Untagged
@@ -5531,6 +5532,20 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.45, y: 0.25, z: 0.25}
   m_Center: {x: 0.2, y: 0.125, z: 0.1}
+--- !u!114 &2106921418
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2106921414}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce56006650fad5448a1244fc299a1d85, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.OrderLinkSender
+  _tray: {fileID: 2106921416}
+  _link: {fileID: 350033154}
 --- !u!1 &2139559716
 GameObject:
   m_ObjectHideFlags: 0

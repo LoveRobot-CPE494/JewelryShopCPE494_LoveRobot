@@ -25,5 +25,15 @@ namespace JewelryShop.Core
 
         /// <summary>Raised when the other end sends a message.</summary>
         event Action<StaffCallMessage> MessageReceived;
+
+        /// <summary>
+        /// Send an encoded Order (<see cref="OrderCodec"/>); dropped when not connected.
+        /// </summary>
+        void SendOrder(byte[] payload);
+
+        /// <summary>
+        /// Raised with the raw bytes of an Order the other end sent; not yet validated.
+        /// </summary>
+        event Action<byte[]> OrderReceived;
     }
 }

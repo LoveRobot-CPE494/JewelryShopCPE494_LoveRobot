@@ -28,6 +28,7 @@ namespace JewelryShop.Networking
     internal sealed class NetcodeStaffLink : IStaffLink
     {
         private const string MessageName = "StaffCall";
+        private const string OrderMessageName = "StaffCallOrder";
         private readonly NetworkManager _networkManager;
         private readonly UnityTransport _transport;
         private StaffLinkSettings _settings;
@@ -62,6 +63,9 @@ namespace JewelryShop.Networking
         /// <inheritdoc />
         public event Action<StaffCallMessage> MessageReceived;
 
+        /// <inheritdoc />
+        public event Action<byte[]> OrderReceived;
+
         public void Connect()
         {
             // Listening already means hosting, connected, or a client attempt still in flight.
@@ -88,9 +92,38 @@ namespace JewelryShop.Networking
             _networkManager.CustomMessagingManager.SendNamedMessage(MessageName, target, writer);
         }
 
+        public void SendOrder(byte[] payload)
+        {
+            if (!IsConnected || !TryGetPeerId(out var target)) return;
+            // Room for the length prefix WriteValueSafe adds.
+            using var writer = new FastBufferWriter(payload.Length + 16, Allocator.Temp);
+            writer.WriteValueSafe(payload);
+            _networkManager.CustomMessagingManager
+                .SendNamedMessage(OrderMessageName, target, writer);
+        }
+
         // The messaging manager is rebuilt on every start, so register after each one.
-        private void RegisterMessageHandler() => _networkManager.CustomMessagingManager
-            .RegisterNamedMessageHandler(MessageName, OnMessage);
+        private void RegisterMessageHandler()
+        {
+            var messaging = _networkManager.CustomMessagingManager;
+            messaging.RegisterNamedMessageHandler(MessageName, OnMessage);
+            messaging.RegisterNamedMessageHandler(OrderMessageName, OnOrder);
+        }
+
+        private void OnOrder(ulong senderId, FastBufferReader reader)
+        {
+            // Trust boundary: a truncated or oversized payload throws while reading; drop it.
+            try
+            {
+                reader.ReadValueSafe(out byte[] data);
+                OrderReceived?.Invoke(data);
+            }
+            catch (OverflowException e)
+            {
+                UnityEngine.Debug.LogWarning(
+                    $"Staff link: dropped a malformed Order message ({e.Message}).");
+            }
+        }
 
         private void OnMessage(ulong senderId, FastBufferReader reader)
         {
@@ -117,6 +150,7 @@ namespace JewelryShop.Networking
         {
             if (!_networkManager.IsListening) return;
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(MessageName);
+            _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(OrderMessageName);
             _networkManager.Shutdown();
         }
     }
