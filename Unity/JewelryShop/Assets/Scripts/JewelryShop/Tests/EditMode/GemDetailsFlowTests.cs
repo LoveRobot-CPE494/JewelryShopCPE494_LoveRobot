@@ -96,6 +96,54 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void ShowsHint_NothingHeld_False()
+        {
+            Assert.IsFalse(_flow.ShowsHint);
+        }
+
+        [Test]
+        public void ShowsHint_GrabBeforeFirstOpen_True()
+        {
+            _flow.Grabbed(Ruby());
+            Assert.IsTrue(_flow.ShowsHint);
+        }
+
+        [Test]
+        public void ShowsHint_PanelOpened_HidesAtOnce()
+        {
+            _flow.Grabbed(Ruby());
+            _flow.APressed();
+            Assert.IsFalse(_flow.ShowsHint);
+        }
+
+        [Test]
+        public void ShowsHint_Released_Hides()
+        {
+            _flow.Grabbed(Ruby());
+            _flow.Released();
+            Assert.IsFalse(_flow.ShowsHint);
+        }
+
+        [Test]
+        public void ShowsHint_GrabAfterReleaseWithoutOpening_ShowsAgain()
+        {
+            _flow.Grabbed(Ruby());
+            _flow.Released();
+            _flow.Grabbed(Emerald());
+            Assert.IsTrue(_flow.ShowsHint);
+        }
+
+        [Test]
+        public void ShowsHint_AfterPanelOpenedOnce_NeverAgain()
+        {
+            _flow.Grabbed(Ruby());
+            _flow.APressed();
+            _flow.Released();
+            _flow.Grabbed(Emerald());
+            Assert.IsFalse(_flow.ShowsHint);
+        }
+
+        [Test]
         public void Lines_Always_HoldNameThenFactsThenPrice()
         {
             Assert.AreEqual(new[]

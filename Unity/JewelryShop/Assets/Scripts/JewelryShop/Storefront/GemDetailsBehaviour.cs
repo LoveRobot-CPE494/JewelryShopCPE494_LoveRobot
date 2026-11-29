@@ -35,6 +35,9 @@ namespace JewelryShop.Storefront
         /// <summary>The rules; subscribe to its Opened event (004-02, 004-03).</summary>
         public GemDetailsFlow Flow => _flow;
 
+        /// <summary>The held Gem Model's transform, or null when nothing is held.</summary>
+        public Transform HeldGem => _gem != null ? _gem.transform : null;
+
         private bool IsWired =>
             _interactor != null && _aButton != null && _aButton.action != null
             && _panel != null && _text != null;
