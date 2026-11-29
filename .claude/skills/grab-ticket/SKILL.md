@@ -21,7 +21,8 @@ Without `role=`, step 3 lets `pick-role` choose.
 - **Spec:** `NNN spec: …`, the what/why of a feature.
 - **Ticket:** `NNN-MM ticket: …`, one implementable unit, linked to blockers by native `blocked_by`.
 - **Bug:** `NNN-MM-K Bug: …`, labelled `bug`, referencing its ticket.
-- Labels: `ready-for-agent`, and one of `area:unity`, `area:dobot`, `area:uno`.
+- Labels: `ready-for-agent`, one of `area:unity`, `area:dobot`, `area:uno`, and its spec's
+  `feature:` label.
 
 ## 1. Resolve the ticket
 

@@ -48,7 +48,8 @@ A **Role** is a subagent in `.claude/agents/` (the only list), named
   `gh pr create --base main --title '<title>' --label '<labels>' --body-file .git/PR_BODY.md`
   (single quotes: PowerShell expands `$` and mangles `"` inside double quotes). Labels,
   comma-separated: one of `bug` / `enhancement` / `documentation`, plus every `area:` label
-  (`area:unity`, `area:dobot`, `area:uno`) whose folder the change touches.
+  (`area:unity`, `area:dobot`, `area:uno`) whose folder the change touches, plus the change's
+  `feature:` label(s) (list in `Docs/agents/issue-tracker.md`).
 - **Editor pen:** Inspector wiring, placing or connecting scene/prefab elements. One exception
   ([ADR-0014](Docs/adr/0014-claude-rough-layout-via-unity-mcp.md)): the main session alone may
   create, place and move objects through Unity MCP for a rough layout. Wiring and saving stay with
