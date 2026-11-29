@@ -64,4 +64,9 @@ Repo: `LoveRobot-CPE494/JewelryShopCPE494_LoveRobot` (one monorepo, one tracker)
 - **Question:** `Q-NN question: …`, an open question for the instructor or team, labelled
   `question`, naming the ADR or issue its answer settles. Own sequence, not tied to a feature.
 - **Area label**, exactly one per ticket: `area:unity`, `area:dobot`, `area:uno`. A ticket that needs two areas is split into two.
+- **Feature label**, one per issue and PR, or two when the work spans two features: the
+  `feature:` label for the part of the product it touches, so work can be found by feature.
+  A ticket or bug takes its spec's label; a question takes the label of the topic it asks about.
+  List them with `gh label list --search feature:`, where each description says what it covers.
+  A new feature gets a new label: `gh label create "feature:<name>" --description "..."`.
 - An agent-ready ticket carries `ready-for-agent` and is implemented with `grab-ticket`, never edited on GitHub by an agent.
