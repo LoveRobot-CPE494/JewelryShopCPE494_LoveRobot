@@ -22,8 +22,8 @@ namespace JewelryShop.StaffConsole
         private const float JumpLandingPose = 0.75f;
         private const float WallLiftBlendSeconds = 0.2f;
         private const float WallLiftApproachMeters = 0.45f;
-        private const float WallLiftHeightMeters = 1.15f;
         private const float WallLiftBackMeters = 0.15f;
+        private const float MaxHeadroomProbeMeters = 10f;
         private const string IdleLockStatusName = "Idle Lock Status";
         private const string MovementModeStatusName = "Movement Mode Status";
         private const float ClickWalkArrivalMeters = 0.25f;
@@ -83,6 +83,9 @@ namespace JewelryShop.StaffConsole
         private float _blendSeconds;
         private (Key Key, int State, string Name)[] _gestures;
         private bool _isManualFirstPerson;
+        private bool _isAutoFirstPerson; // a squeeze with no room above: first person for now
+        private bool _isFovBoosted; // only then does SetFov write, so other writers are left alone
+        private float _baseFovDegrees = 60f; // Unity's default, until the camera is read
         private float _wallLiftBlend;
 
         /// <summary>A gesture key started the Animator state with this name.</summary>
@@ -91,8 +94,8 @@ namespace JewelryShop.StaffConsole
         /// <summary>Whether the avatar is in or blending with the jump animation.</summary>
         public bool IsJumping => _animator != null && IsPlayingTag(JumpTag);
 
-        /// <summary>Whether the viewer selected first person with V.</summary>
-        public bool IsFirstPerson => _isManualFirstPerson;
+        /// <summary>Whether the camera is first person: chosen with V, or forced by a squeeze.</summary>
+        public bool IsFirstPerson => _isManualFirstPerson || _isAutoFirstPerson;
 
         /// <summary>How much the current ground gait is blended toward running.</summary>
         public float RunBlend { get; private set; }
@@ -165,8 +168,10 @@ namespace JewelryShop.StaffConsole
                     $"No Text named '{MovementModeStatusName}'; the M toggle still works.", this);
             _clickCamera = _staffCamera.GetComponent<Camera>();
             if (_clickCamera == null)
-                Debug.LogWarning("Staff Camera has no Camera component; click-to-walk is off.",
-                    this);
+                Debug.LogWarning("Staff Camera has no Camera component; click-to-walk and the " +
+                    "lifted field-of-view boost are off.", this);
+            else
+                _baseFovDegrees = _clickCamera.fieldOfView;
             SetClickToWalk(false);
             SetUpJump();
             _controller.radius = _movement.CapsuleRadiusMeters;
@@ -551,12 +556,9 @@ namespace JewelryShop.StaffConsole
             var pivot = CameraPivot;
             if (_isManualFirstPerson)
             {
-                var heading = yaw * headingRotation * Vector3.forward;
-                var pitch = Mathf.Min(_pitchDegrees, _camera.FirstPersonMaxLookDownDegrees);
-                var firstPersonRotation = yaw * Quaternion.AngleAxis(pitch, cameraRight) *
-                    _initialCameraRotation;
-                _staffCamera.SetPositionAndRotation(
-                    pivot + heading * _camera.FirstPersonForwardMeters, firstPersonRotation);
+                _isAutoFirstPerson = false;
+                SetFov(_baseFovDegrees);
+                PlaceFirstPerson(pivot, yaw, headingRotation, cameraRight);
                 return;
             }
 
@@ -590,6 +592,8 @@ namespace JewelryShop.StaffConsole
                     Time.deltaTime / WallLiftBlendSeconds);
 
             offset = direction * _cameraDistanceMeters;
+            _isAutoFirstPerson = false;
+            var fov = _baseFovDegrees;
             if (_wallLiftBlend > 0f)
             {
                 var back = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
@@ -598,17 +602,74 @@ namespace JewelryShop.StaffConsole
 
                 // A wall can leave room overhead even when the camera cannot move back.
                 var backMeters = ClearDistanceMeters(pivot, back, WallLiftBackMeters);
-                var raisedOffset = Vector3.up * WallLiftHeightMeters + back * backMeters;
+                var pose = StaffCameraLift.Compute(_camera, backMeters, _pitchDegrees,
+                    _baseFovDegrees, HeadroomMeters(pivot), _wallLiftBlend);
+                if (pose.UseFirstPerson)
+                {
+                    // Leaves on its own once the squeeze ends; a V choice is never touched.
+                    _isAutoFirstPerson = true;
+                    SetFov(_baseFovDegrees);
+                    PlaceFirstPerson(pivot, yaw, headingRotation, cameraRight);
+                    return;
+                }
+
+                fov = pose.FovDegrees;
+                var raisedOffset = Vector3.up * pose.HeightMeters + back * backMeters;
                 offset = Vector3.Lerp(offset, raisedOffset, _wallLiftBlend);
-                var raisedRotation = Quaternion.LookRotation(-raisedOffset, -back);
+                var raisedRotation = Quaternion.Euler(pose.PitchDownDegrees,
+                    _initialCameraYawDegrees + _yawDegrees, 0f);
                 rotation = Quaternion.Slerp(rotation, raisedRotation, _wallLiftBlend);
-                // The tilted ray can hit a different wall or the ceiling.
-                var liftedDirection = offset.normalized;
-                offset = liftedDirection * ClearDistanceMeters(pivot, liftedDirection,
-                    offset.magnitude);
+                // The tilted ray can hit a different wall or the ceiling. Shortening keeps the
+                // direction, so the pivot keeps its angle from the view axis and stays in frame.
+                if (offset.sqrMagnitude > Mathf.Epsilon)
+                {
+                    var liftedDirection = offset.normalized;
+                    offset = liftedDirection * ClearDistanceMeters(pivot, liftedDirection,
+                        offset.magnitude);
+                }
+
+                // Shortened to inside her head: same first-person fallback as the pose check.
+                if (offset.magnitude < _camera.HeadClearMeters)
+                {
+                    _isAutoFirstPerson = true;
+                    SetFov(_baseFovDegrees);
+                    PlaceFirstPerson(pivot, yaw, headingRotation, cameraRight);
+                    return;
+                }
             }
 
+            SetFov(fov);
             _staffCamera.SetPositionAndRotation(pivot + offset, rotation);
+        }
+
+        private void PlaceFirstPerson(Vector3 pivot, Quaternion yaw, Quaternion headingRotation,
+            Vector3 cameraRight)
+        {
+            var heading = yaw * headingRotation * Vector3.forward;
+            var pitch = Mathf.Min(_pitchDegrees, _camera.FirstPersonMaxLookDownDegrees);
+            _staffCamera.SetPositionAndRotation(
+                pivot + heading * _camera.FirstPersonForwardMeters,
+                yaw * Quaternion.AngleAxis(pitch, cameraRight) * _initialCameraRotation);
+        }
+
+        // Writes only while the boost is on or easing back to base, so open space and a zero
+        // boost never touch the camera's field of view.
+        private void SetFov(float degrees)
+        {
+            if (_clickCamera == null) return;
+            var isBase = Mathf.Approximately(degrees, _baseFovDegrees);
+            if (isBase && !_isFovBoosted) return;
+            _clickCamera.fieldOfView = degrees;
+            _isFovBoosted = !isBase;
+        }
+
+        // Gap from the pivot to the ceiling, infinity if open. The sphere cast stops one collision
+        // radius short of the ceiling, so the radius is added back.
+        private float HeadroomMeters(Vector3 pivot)
+        {
+            var clear = ClearDistanceMeters(pivot, Vector3.up, MaxHeadroomProbeMeters);
+            return clear >= MaxHeadroomProbeMeters ? float.PositiveInfinity :
+                clear + _camera.CollisionRadiusMeters;
         }
 
         // Cheryll's own collider sits around the pivot, so her hits must not count.
@@ -638,7 +699,9 @@ namespace JewelryShop.StaffConsole
                 _targetMarker.Hide();
             _horizontalVelocityMetersPerSecond = Vector3.zero;
             _isManualFirstPerson = false;
+            _isAutoFirstPerson = false;
             _wallLiftBlend = 0f;
+            SetFov(_baseFovDegrees);
             if (_animator != null && _animator.runtimeAnimatorController != null)
             {
                 _animator.SetBool(s_isMoving, false);

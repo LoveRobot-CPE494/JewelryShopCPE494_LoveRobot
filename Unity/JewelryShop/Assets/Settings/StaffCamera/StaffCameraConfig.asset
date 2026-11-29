@@ -23,3 +23,11 @@ MonoBehaviour:
     FirstPersonThresholdMeters: 0.6
     FirstPersonForwardMeters: 0.1
     FirstPersonMaxLookDownDegrees: 20
+    LiftHeightMeters: 1.15
+    CeilingMarginMeters: 0.25
+    AimAheadMeters: 1.5
+    LiftedMinPitchDegrees: 20
+    LiftedMaxPitchDegrees: 60
+    FovBoostDegrees: 15
+    MinHeadroomMeters: 0.3
+    HeadClearMeters: 0.45

@@ -167,6 +167,25 @@ namespace JewelryShop.Core
         public float FirstPersonForwardMeters;
         /// <summary>Furthest first-person look-down, so the neck opening stays hidden.</summary>
         public float FirstPersonMaxLookDownDegrees;
+        /// <summary>Highest the wall-lifted camera rises above the eye pivot.</summary>
+        public float LiftHeightMeters;
+        /// <summary>Gap kept between the lifted camera and the ceiling.</summary>
+        public float CeilingMarginMeters;
+        /// <summary>The lifted camera aims at the floor this far ahead of Cheryll.</summary>
+        public float AimAheadMeters;
+        /// <summary>Shallowest look-down while lifted.</summary>
+        public float LiftedMinPitchDegrees;
+        /// <summary>Steepest look-down while lifted; always wins, so the view is never straight down.</summary>
+        public float LiftedMaxPitchDegrees;
+        /// <summary>Field of view added at full lift; 0 keeps it fixed.</summary>
+        public float FovBoostDegrees;
+        /// <summary>Under this much room above the pivot a squeeze goes first person.</summary>
+        public float MinHeadroomMeters;
+        /// <summary>
+        /// A lifted camera closer than this to her eye pivot would sit inside her head and hair, so
+        /// the view goes first person instead; 0 turns the check off.
+        /// </summary>
+        public float HeadClearMeters;
 
         public static CameraSettings Defaults => new CameraSettings
         {
@@ -180,6 +199,14 @@ namespace JewelryShop.Core
             FirstPersonThresholdMeters = 0.6f,
             FirstPersonForwardMeters = 0.1f,
             FirstPersonMaxLookDownDegrees = 20f,
+            LiftHeightMeters = 1.15f,
+            CeilingMarginMeters = 0.25f,
+            AimAheadMeters = 1.5f,
+            LiftedMinPitchDegrees = 20f,
+            LiftedMaxPitchDegrees = 60f,
+            FovBoostDegrees = 15f,
+            MinHeadroomMeters = 0.3f,
+            HeadClearMeters = 0.45f,
         };
 
         /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
@@ -196,6 +223,18 @@ namespace JewelryShop.Core
                     "using the default pitch limits.");
                 min = d.MinPitchDegrees;
                 max = d.MaxPitchDegrees;
+            }
+
+            var liftedMin = ConfigRule.DefaultIfOutside(nameof(LiftedMinPitchDegrees),
+                LiftedMinPitchDegrees, 1f, 89f, d.LiftedMinPitchDegrees, warnings);
+            var liftedMax = ConfigRule.DefaultIfOutside(nameof(LiftedMaxPitchDegrees),
+                LiftedMaxPitchDegrees, 1f, 89f, d.LiftedMaxPitchDegrees, warnings);
+            if (liftedMin > liftedMax)
+            {
+                warnings.Add($"LiftedMinPitchDegrees {liftedMin} is above " +
+                    $"LiftedMaxPitchDegrees {liftedMax}; using the default lifted pitch limits.");
+                liftedMin = d.LiftedMinPitchDegrees;
+                liftedMax = d.LiftedMaxPitchDegrees;
             }
 
             return new CameraSettings
@@ -223,6 +262,21 @@ namespace JewelryShop.Core
                 FirstPersonMaxLookDownDegrees = ConfigRule.Clamp(
                     nameof(FirstPersonMaxLookDownDegrees), FirstPersonMaxLookDownDegrees,
                     0f, 89f, d.FirstPersonMaxLookDownDegrees, warnings),
+                // 0 lift height would be no lift: unset, so it falls back like the eye height.
+                LiftHeightMeters = ConfigRule.DefaultIfOutside(nameof(LiftHeightMeters),
+                    LiftHeightMeters, 0.1f, 3f, d.LiftHeightMeters, warnings),
+                CeilingMarginMeters = ConfigRule.Clamp(nameof(CeilingMarginMeters),
+                    CeilingMarginMeters, 0f, 1f, d.CeilingMarginMeters, warnings),
+                AimAheadMeters = ConfigRule.Clamp(nameof(AimAheadMeters),
+                    AimAheadMeters, 0.1f, 10f, d.AimAheadMeters, warnings),
+                LiftedMinPitchDegrees = liftedMin,
+                LiftedMaxPitchDegrees = liftedMax,
+                FovBoostDegrees = ConfigRule.Clamp(nameof(FovBoostDegrees),
+                    FovBoostDegrees, 0f, 60f, d.FovBoostDegrees, warnings),
+                MinHeadroomMeters = ConfigRule.Clamp(nameof(MinHeadroomMeters),
+                    MinHeadroomMeters, 0f, 2f, d.MinHeadroomMeters, warnings),
+                HeadClearMeters = ConfigRule.Clamp(nameof(HeadClearMeters),
+                    HeadClearMeters, 0f, 2f, d.HeadClearMeters, warnings),
             };
         }
     }

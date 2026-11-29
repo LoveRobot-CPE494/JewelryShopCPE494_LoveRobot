@@ -33,9 +33,19 @@ Decided:
     and `FirstPersonMaxLookDownDegrees` set the first-person placement and pitch limit.
   - `EyeHeightMeters` replaces `PivotHeightMeters` (0.9 m, mid-body). An old asset reads it as 0
     and gets the 1.6 m default with a warning.
-  - A wall squeezing the third-person camera raises it above the Staff Avatar, with the ceiling
-    limiting how high it goes. The lift threshold keeps the serialized name
-    `FirstPersonThresholdMeters`.
+  - A wall squeezing the third-person camera raises it into a high over-the-shoulder shot that
+    aims `AimAheadMeters` ahead of the Staff Avatar (#281). The pose comes from
+    `StaffCameraLift` in Core.
+    - `LiftHeightMeters` sets the lift, and an upward cast caps it at the ceiling minus
+      `CeilingMarginMeters`.
+    - Pitch stays between `LiftedMinPitchDegrees` and `LiftedMaxPitchDegrees`.
+    - The FOV eases up by `FovBoostDegrees` (0 turns it off).
+    - Under `MinHeadroomMeters`, or when the lifted camera would end within `HeadClearMeters` of
+      the eye pivot (a low door lintel), the view goes to first person on its own and returns on
+      leaving. A manual V choice is kept.
+    - The lift threshold keeps the serialized name `FirstPersonThresholdMeters`.
+    - `CeilingMarginMeters`, `FovBoostDegrees`, `MinHeadroomMeters` and `HeadClearMeters` accept 0, so an asset saved
+      before #281 reads 0 for them until a human sets them.
   - V cuts directly between third and first person. The Staff Avatar's head and hair stay visible.
   - The Jewelry shop camera collider uses the solid part of the shell mesh. The exterior glass
     stays in the avatar's collision mesh and the camera can pass through it for a wide view.
