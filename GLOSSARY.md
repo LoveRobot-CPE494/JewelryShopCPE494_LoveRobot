@@ -118,6 +118,10 @@ _Avoid_: look target, aim point
 A data-only ScriptableObject asset holding the Staff Console's tuning values (movement or camera), with plain-C# validation in the Core assembly. See [ADR-0018](Docs/adr/0018-staff-config-data-only-scriptable-objects.md)
 _Avoid_: settings file, event channel
 
+**Shortcut Config**:
+The one Input System asset that defines every key, mouse input and Controller button in every scene, with one action map per scene. Each action has a keyboard or mouse binding, and an XR binding when it is used in the headset. See [ADR-0028](Docs/adr/0028-single-shortcut-config.md)
+_Avoid_: keymap, hotkeys file, key bindings
+
 **Staff Room**:
 The back room behind the Storefront, where the Staff Avatar waits while no Staff Call is being served. The Customer can see in from the Storefront. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
 _Avoid_: back office, backstage
