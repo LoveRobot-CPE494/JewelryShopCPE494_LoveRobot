@@ -44,6 +44,7 @@ namespace JewelryShop.StaffConsole
         [SerializeField] private StaffMovementConfig _movementConfig;
         [SerializeField] private StaffCameraConfig _cameraConfig;
         [SerializeField] private StaffGestureMapConfig _gestureMapConfig;
+        [SerializeField] private StaffTargetMarkerConfig _targetMarkerConfig;
 
         private CharacterController _controller;
         private Vector3 _startPositionMeters;
@@ -76,6 +77,7 @@ namespace JewelryShop.StaffConsole
         private NavMeshPath _navPath; // NavMeshPath cannot be built in a field initializer
         private bool _isClickToWalk;
         private bool _hasWarnedNoNavMesh;
+        private StaffConsoleTargetMarker _targetMarker; // made on the first walk; follows IsWalking
         private MovementSettings _movement;
         private CameraSettings _camera;
         private float _blendSeconds;
@@ -323,6 +325,22 @@ namespace JewelryShop.StaffConsole
             }
 
             _clickWalk.Start(_navPath.corners.Select(c => (c.x, c.z)).ToArray());
+            if (_clickWalk.TryGetDestination(out var destination))
+            {
+                _targetMarker ??= CreateTargetMarker();
+                _targetMarker.Show(new Vector3(destination.X, target.position.y, destination.Z));
+            }
+        }
+
+        private StaffConsoleTargetMarker CreateTargetMarker()
+        {
+            if (_targetMarkerConfig == null)
+                Debug.LogWarning("No Target Marker Config assigned; using defaults.", this);
+            return _targetMarkerConfig != null
+                ? StaffConsoleTargetMarker.Create(_targetMarkerConfig.Settings,
+                    _targetMarkerConfig.Color)
+                : StaffConsoleTargetMarker.Create(TargetMarkerSettings.Defaults,
+                    StaffTargetMarkerConfig.DefaultColor);
         }
 
         // Move() wants input relative to the camera heading, so undo that heading here.
@@ -515,6 +533,10 @@ namespace JewelryShop.StaffConsole
 
         private void LateUpdate()
         {
+            // Arrival and every cancel (keys, jump, gesture, M, respawn) end the walk.
+            if (_targetMarker != null && !_clickWalk.IsWalking)
+                _targetMarker.Hide();
+
             var keyboard = Keyboard.current;
             if (HasFocus && keyboard != null && keyboard.vKey.wasPressedThisFrame)
             {
@@ -602,10 +624,18 @@ namespace JewelryShop.StaffConsole
             return nearest;
         }
 
+        private void OnDestroy()
+        {
+            if (_targetMarker != null)
+                Destroy(_targetMarker.gameObject);
+        }
+
         private void OnDisable()
         {
             HasMovementInput = false;
             _clickWalk.Cancel();
+            if (_targetMarker != null)
+                _targetMarker.Hide();
             _horizontalVelocityMetersPerSecond = Vector3.zero;
             _isManualFirstPerson = false;
             _wallLiftBlend = 0f;

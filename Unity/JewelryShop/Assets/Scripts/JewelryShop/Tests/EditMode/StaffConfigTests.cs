@@ -326,5 +326,61 @@ namespace JewelryShop.Tests
             Assert.That(v.FlareSpeedDegreesPerSecond, Is.EqualTo(80f));
             Assert.That(warnings, Has.Count.EqualTo(2));
         }
+
+        [Test]
+        public void TargetMarkerDefaults_AreTheTicketShape()
+        {
+            var d = TargetMarkerSettings.Defaults;
+            Assert.That(d.ArrowLengthMeters, Is.EqualTo(0.3f));
+            Assert.That(d.ArrowTipHeightMeters, Is.EqualTo(1f));
+            Assert.That(d.BobMeters, Is.EqualTo(0.1f));
+            Assert.That(d.BobPeriodSeconds, Is.EqualTo(1f));
+            Assert.That(d.RingOuterRadiusMeters, Is.EqualTo(0.25f));
+            Assert.That(d.RingInnerRadiusMeters, Is.LessThan(d.RingOuterRadiusMeters));
+
+            var warnings = new List<string>();
+            d.Validated(warnings);
+            Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
+        public void TargetMarker_OutOfRange_IsClampedWithWarning()
+        {
+            var s = TargetMarkerSettings.Defaults;
+            s.ArrowLengthMeters = -1f;
+            s.BobMeters = float.NaN;
+            s.Segments = 1;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.ArrowLengthMeters, Is.EqualTo(0.05f));
+            Assert.That(v.BobMeters, Is.EqualTo(0.1f));
+            Assert.That(v.Segments, Is.EqualTo(3));
+            Assert.That(warnings, Has.Count.EqualTo(3));
+        }
+
+        [Test]
+        public void TargetMarker_ZeroBobPeriod_UsesDefaultWithWarning()
+        {
+            var s = TargetMarkerSettings.Defaults;
+            s.BobPeriodSeconds = 0f;
+            var warnings = new List<string>();
+            Assert.That(s.Validated(warnings).BobPeriodSeconds, Is.EqualTo(1f));
+            Assert.That(warnings, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void TargetMarker_RingInnerNotInsideOuter_ResetsRingWithWarning()
+        {
+            var s = TargetMarkerSettings.Defaults;
+            s.RingInnerRadiusMeters = 0.5f;
+            s.RingOuterRadiusMeters = 0.3f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.RingInnerRadiusMeters,
+                Is.EqualTo(TargetMarkerSettings.Defaults.RingInnerRadiusMeters));
+            Assert.That(v.RingOuterRadiusMeters,
+                Is.EqualTo(TargetMarkerSettings.Defaults.RingOuterRadiusMeters));
+            Assert.That(warnings, Has.Count.EqualTo(1));
+        }
     }
 }

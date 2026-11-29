@@ -401,4 +401,72 @@ namespace JewelryShop.Core
             };
         }
     }
+
+    /// <summary>Shape and motion of the click-to-walk Target Marker (003-16).</summary>
+    [Serializable]
+    public struct TargetMarkerSettings
+    {
+        /// <summary>Downward cone: length from its lid to its tip.</summary>
+        public float ArrowLengthMeters;
+        public float ArrowRadiusMeters;
+        /// <summary>Tip height above the floor at the middle of the bob.</summary>
+        public float ArrowTipHeightMeters;
+        /// <summary>Bob amplitude, up and down from the tip height.</summary>
+        public float BobMeters;
+        public float BobPeriodSeconds;
+        public float RingInnerRadiusMeters;
+        public float RingOuterRadiusMeters;
+        /// <summary>Sides of the cone and ring: 3 a triangle, 4 a square, 24 round.</summary>
+        public int Segments;
+
+        public static TargetMarkerSettings Defaults => new TargetMarkerSettings
+        {
+            ArrowLengthMeters = 0.3f,
+            ArrowRadiusMeters = 0.12f,
+            ArrowTipHeightMeters = 1f,
+            BobMeters = 0.1f,
+            BobPeriodSeconds = 1f,
+            RingInnerRadiusMeters = 0.2f,
+            RingOuterRadiusMeters = 0.25f,
+            Segments = 24,
+        };
+
+        /// <summary>A clamped copy; each change is listed in <paramref name="warnings"/>.</summary>
+        public TargetMarkerSettings Validated(List<string> warnings)
+        {
+            var d = Defaults;
+            var inner = ConfigRule.Clamp(nameof(RingInnerRadiusMeters),
+                RingInnerRadiusMeters, 0f, 2f, d.RingInnerRadiusMeters, warnings);
+            var outer = ConfigRule.Clamp(nameof(RingOuterRadiusMeters),
+                RingOuterRadiusMeters, 0.01f, 2f, d.RingOuterRadiusMeters, warnings);
+            if (inner >= outer)
+            {
+                warnings.Add($"RingInnerRadiusMeters {inner} is not inside " +
+                    $"RingOuterRadiusMeters {outer}; using the default ring.");
+                inner = d.RingInnerRadiusMeters;
+                outer = d.RingOuterRadiusMeters;
+            }
+
+            var segments = Math.Min(64, Math.Max(3, Segments));
+            if (segments != Segments)
+                warnings.Add($"Segments {Segments} is outside 3..64; using {segments}.");
+            return new TargetMarkerSettings
+            {
+                ArrowLengthMeters = ConfigRule.Clamp(nameof(ArrowLengthMeters),
+                    ArrowLengthMeters, 0.05f, 2f, d.ArrowLengthMeters, warnings),
+                ArrowRadiusMeters = ConfigRule.Clamp(nameof(ArrowRadiusMeters),
+                    ArrowRadiusMeters, 0.01f, 1f, d.ArrowRadiusMeters, warnings),
+                ArrowTipHeightMeters = ConfigRule.Clamp(nameof(ArrowTipHeightMeters),
+                    ArrowTipHeightMeters, 0f, 3f, d.ArrowTipHeightMeters, warnings),
+                BobMeters = ConfigRule.Clamp(nameof(BobMeters),
+                    BobMeters, 0f, 1f, d.BobMeters, warnings),
+                // 0 would divide by zero in the bob; it falls back rather than clamps.
+                BobPeriodSeconds = ConfigRule.DefaultIfOutside(nameof(BobPeriodSeconds),
+                    BobPeriodSeconds, 0.1f, 10f, d.BobPeriodSeconds, warnings),
+                RingInnerRadiusMeters = inner,
+                RingOuterRadiusMeters = outer,
+                Segments = segments,
+            };
+        }
+    }
 }
