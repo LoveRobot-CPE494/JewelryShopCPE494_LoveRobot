@@ -28,12 +28,17 @@ namespace JewelryShop.Core
             _encoder.Bitrate = 24000; // bits per second: clear speech, about 60 bytes per frame
         }
 
-        /// <summary>Encode one <see cref="FrameSamples"/> frame; returns the packet length.</summary>
+        /// <summary>
+        /// Encode one <see cref="FrameSamples"/> frame; returns the packet length.
+        /// </summary>
         public int Encode(float[] frame, byte[] packet) =>
             _encoder.Encode(frame, FrameSamples, packet, packet.Length);
 
-        /// <summary>Decode one packet into <paramref name="frame"/>; returns the sample count.</summary>
+        /// <summary>
+        /// Decode one packet into <paramref name="frame"/>; returns the sample count.
+        /// </summary>
         public int Decode(byte[] packet, int length, float[] frame) =>
-            _decoder.Decode(new System.ReadOnlySpan<byte>(packet, 0, length), frame, FrameSamples, false);
+            _decoder.Decode(new System.ReadOnlySpan<byte>(packet, 0, length),
+                frame, FrameSamples, false);
     }
 }

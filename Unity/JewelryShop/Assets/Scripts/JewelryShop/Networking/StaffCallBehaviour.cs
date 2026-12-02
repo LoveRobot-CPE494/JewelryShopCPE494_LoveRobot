@@ -27,6 +27,7 @@ namespace JewelryShop.Networking
         [SerializeField] private UnityEvent<StaffCallState> _onStateChanged;
 
         private StaffCallSession _session;
+        private string _microphoneText = "";
 
         /// <summary>The session, available from Start on (null before).</summary>
         public StaffCallSession Session => _session;
@@ -69,6 +70,19 @@ namespace JewelryShop.Networking
         /// <summary>Either side: end the call.</summary>
         public void HangUp() => _session?.HangUp();
 
+        /// <summary>
+        /// Staff: the microphone line shown after "Serving a Customer"; empty hides it.
+        /// </summary>
+        public void ShowMicrophone(string text)
+        {
+            _microphoneText = text;
+            if (_session != null && _session.State == StaffCallState.Serving)
+                SetText(ServingText());
+        }
+
+        private string ServingText() => _microphoneText.Length == 0 ? "Serving a Customer"
+            : "Serving a Customer - " + _microphoneText;
+
         private void Show(StaffCallState state)
         {
             SetText(state switch
@@ -76,7 +90,7 @@ namespace JewelryShop.Networking
                 StaffCallState.Calling => "Calling Staff...",
                 StaffCallState.StaffComing => "Staff is coming",
                 StaffCallState.Incoming => "Incoming Staff Call",
-                StaffCallState.Serving => "Serving a Customer",
+                StaffCallState.Serving => ServingText(),
                 _ => _link.IsHost ? "No Incoming Call" : "",
             });
             SetInteractable(_callButton, state == StaffCallState.Idle);

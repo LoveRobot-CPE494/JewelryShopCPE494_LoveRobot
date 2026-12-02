@@ -3,6 +3,7 @@
     "rootNamespace": "JewelryShop.Networking",
     "references": [
         "JewelryShop.Core",
+        "JewelryShop.Shortcuts",
         "Unity.Netcode.Runtime",
         "Unity.Collections",
         "Unity.Networking.Transport",

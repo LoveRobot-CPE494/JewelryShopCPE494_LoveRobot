@@ -11,14 +11,19 @@ namespace JewelryShop.Core
         private readonly double _releaseSeconds;
         private double _lastLoudSeconds = double.NegativeInfinity;
 
-        /// <summary>Mute above <paramref name="muteLoudness"/>; release after <paramref name="releaseSeconds"/>.</summary>
+        /// <summary>
+        /// Mute above <paramref name="muteLoudness"/>; release after
+        /// <paramref name="releaseSeconds"/>.
+        /// </summary>
         public HalfDuplexGate(float muteLoudness, double releaseSeconds)
         {
             _muteLoudness = muteLoudness;
             _releaseSeconds = releaseSeconds;
         }
 
-        /// <summary>Feed the playing voice's loudness; returns true while the microphone is muted.</summary>
+        /// <summary>
+        /// Feed the playing voice's loudness; returns true while the microphone is muted.
+        /// </summary>
         public bool UpdateIsMuted(float playbackLoudness, double nowSeconds)
         {
             if (playbackLoudness > _muteLoudness) _lastLoudSeconds = nowSeconds;

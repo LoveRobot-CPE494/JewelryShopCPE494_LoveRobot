@@ -10,7 +10,9 @@ namespace JewelryShop.Core
         /// <summary>Quest: ask Android for its voice-call audio mode while In call.</summary>
         public bool IsCommunicationAudioModeRequested;
 
-        /// <summary>Quest: mute the microphone while the Staff voice plays (off until echo is heard).</summary>
+        /// <summary>
+        /// Quest: mute the microphone while the Staff voice plays (off until echo is heard).
+        /// </summary>
         public bool IsHalfDuplexEnabled;
 
         /// <summary>Staff voice loudness above which the microphone mutes.</summary>
@@ -28,8 +30,29 @@ namespace JewelryShop.Core
         /// <summary>How fast the mouth moves, in full openings per second.</summary>
         public float MouthSpeedPerSecond;
 
-        /// <summary>Audio queued before playback starts: bigger survives jitter, adds delay.</summary>
+        /// <summary>
+        /// Audio queued before playback starts: bigger survives jitter, adds delay.
+        /// </summary>
         public float JitterBufferSeconds;
+
+        /// <summary>
+        /// Voice is at full volume within this distance (meters) of the listener.
+        /// </summary>
+        public float VoiceNearMeters;
+
+        /// <summary>
+        /// Voice is silent from this distance (meters) on; above <see cref="VoiceNearMeters"/>.
+        /// </summary>
+        public float VoiceFarMeters;
+
+        /// <summary>How much louder the other end's voice is played; 1 is unchanged.</summary>
+        public float VoiceGain;
+
+        /// <summary>
+        /// Customer only: part of the headset microphone's name. Empty or not found uses the
+        /// system default.
+        /// </summary>
+        public string CustomerMicrophoneName;
 
         /// <summary>The shipped values; half-duplex stays off by default.</summary>
         public static VoiceSettings Defaults => new VoiceSettings
@@ -38,13 +61,19 @@ namespace JewelryShop.Core
             IsHalfDuplexEnabled = false,
             HalfDuplexMuteLoudness = 0.02f,
             HalfDuplexReleaseSeconds = 0.4f,
-            MouthSilenceLoudness = 0.01f,
-            MouthFullLoudness = 0.15f,
+            MouthSilenceLoudness = 0.002f,
+            MouthFullLoudness = 0.015f,
             MouthSpeedPerSecond = 15f,
             JitterBufferSeconds = 0.08f,
+            VoiceNearMeters = 1.5f,
+            VoiceFarMeters = 10f,
+            VoiceGain = 3f,
+            CustomerMicrophoneName = "Oculus",
         };
 
-        /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
+        /// <summary>
+        /// A clamped copy; each change is described in <paramref name="warnings"/>.
+        /// </summary>
         public VoiceSettings Validated(List<string> warnings)
         {
             var d = Defaults;
@@ -53,6 +82,12 @@ namespace JewelryShop.Core
             // Full must sit above silence or the mouth would snap open.
             var full = ConfigRule.Clamp(nameof(MouthFullLoudness), MouthFullLoudness,
                 silence + 0.01f, 1f, Math.Max(d.MouthFullLoudness, silence + 0.01f), warnings);
+            // A zero (an asset saved before these fields existed) is outside the range: default.
+            var near = ConfigRule.DefaultIfOutside(nameof(VoiceNearMeters), VoiceNearMeters,
+                0.1f, 50f, d.VoiceNearMeters, warnings);
+            // Far must sit above near or the voice would cut off with no fade.
+            var far = ConfigRule.DefaultIfOutside(nameof(VoiceFarMeters), VoiceFarMeters,
+                near + 0.5f, 200f, Math.Max(d.VoiceFarMeters, near + 0.5f), warnings);
             return new VoiceSettings
             {
                 IsCommunicationAudioModeRequested = IsCommunicationAudioModeRequested,
@@ -67,6 +102,11 @@ namespace JewelryShop.Core
                     MouthSpeedPerSecond, 1f, 60f, d.MouthSpeedPerSecond, warnings),
                 JitterBufferSeconds = ConfigRule.Clamp(nameof(JitterBufferSeconds),
                     JitterBufferSeconds, 0.02f, 0.5f, d.JitterBufferSeconds, warnings),
+                VoiceNearMeters = near,
+                VoiceFarMeters = far,
+                VoiceGain = ConfigRule.DefaultIfOutside(nameof(VoiceGain), VoiceGain,
+                    1f, 10f, d.VoiceGain, warnings),
+                CustomerMicrophoneName = CustomerMicrophoneName,
             };
         }
     }

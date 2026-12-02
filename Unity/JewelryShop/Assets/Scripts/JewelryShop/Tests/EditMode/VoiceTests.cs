@@ -12,7 +12,8 @@ namespace JewelryShop.Tests
         {
             var s = new float[count];
             for (var i = 0; i < count; i++)
-                s[i] = 0.5f * (float)Math.Sin(2 * Math.PI * 440 * (i + offset) / OpusVoiceCodec.SampleRate);
+                s[i] = 0.5f * (float)Math.Sin(
+                    2 * Math.PI * 440 * (i + offset) / OpusVoiceCodec.SampleRate);
             return s;
         }
 
@@ -29,15 +30,18 @@ namespace JewelryShop.Tests
                 var packet = new byte[OpusVoiceCodec.MaxPacketBytes];
                 var length = codec.Encode(frame, packet);
                 var decoded = new float[OpusVoiceCodec.FrameSamples];
-                Assert.That(codec.Decode(packet, length, decoded), Is.EqualTo(OpusVoiceCodec.FrameSamples));
+                Assert.That(codec.Decode(packet, length, decoded),
+                    Is.EqualTo(OpusVoiceCodec.FrameSamples));
                 input = Concat(input, frame);
                 output = Concat(output, decoded);
             }
             // Opus delays the signal a little, so take the best match over a few hundred lags.
             var best = 0.0;
-            for (var lag = 0; lag < 400; lag++) best = Math.Max(best, Correlation(input, output, lag));
+            for (var lag = 0; lag < 400; lag++)
+                best = Math.Max(best, Correlation(input, output, lag));
             Assert.That(best, Is.GreaterThan(0.9));
-            Assert.That(VoiceMath.RootMeanSquare(output, output.Length) / VoiceMath.RootMeanSquare(input, input.Length),
+            Assert.That(VoiceMath.RootMeanSquare(output, output.Length)
+                    / VoiceMath.RootMeanSquare(input, input.Length),
                 Is.InRange(0.8, 1.2));
         }
 
@@ -82,7 +86,8 @@ namespace JewelryShop.Tests
         public void Rms_OfSilenceIsZeroAndOfConstantIsItsMagnitude()
         {
             Assert.That(VoiceMath.RootMeanSquare(new float[10], 10), Is.EqualTo(0f));
-            Assert.That(VoiceMath.RootMeanSquare(new[] { 0.5f, -0.5f }, 2), Is.EqualTo(0.5f).Within(1e-6f));
+            Assert.That(VoiceMath.RootMeanSquare(new[] { 0.5f, -0.5f }, 2),
+                Is.EqualTo(0.5f).Within(1e-6f));
         }
 
         [Test]
@@ -118,7 +123,8 @@ namespace JewelryShop.Tests
         {
             Assert.That(VoiceMath.IsLive(StaffCallRole.Customer, StaffCallState.InCall), Is.True);
             Assert.That(VoiceMath.IsLive(StaffCallRole.Staff, StaffCallState.Serving), Is.True);
-            Assert.That(VoiceMath.IsLive(StaffCallRole.Customer, StaffCallState.StaffComing), Is.False);
+            Assert.That(VoiceMath.IsLive(StaffCallRole.Customer, StaffCallState.StaffComing),
+                Is.False);
             Assert.That(VoiceMath.IsLive(StaffCallRole.Customer, StaffCallState.Idle), Is.False);
             Assert.That(VoiceMath.IsLive(StaffCallRole.Staff, StaffCallState.Incoming), Is.False);
         }
@@ -160,40 +166,175 @@ namespace JewelryShop.Tests
             Assert.That(dst, Is.EqualTo(new[] { 2f, 3f, 4f }));
         }
 
-        [Test]
-        public void MicrophoneMute_IsUnmutedByDefaultAndToggleFlips()
-        {
-            var mute = new MicrophoneMute();
-            Assert.That(mute.IsMuted, Is.False);
-            Assert.That(mute.Toggle(), Is.True);
-            Assert.That(mute.IsMuted, Is.True);
-            Assert.That(mute.Toggle(), Is.False);
-        }
+        private static MicrophoneMute StaffMute() => new MicrophoneMute(true);
 
         [Test]
-        public void MicrophoneMute_Muted_SendsNothingAndLocalLoudnessIsZero()
+        public void MicrophoneMute_Staff_StartsMutedAndSendsNothing()
         {
-            var mute = new MicrophoneMute();
-            Assert.That(mute.CanSend(false), Is.True);
-            Assert.That(mute.LocalLoudness(0.3f), Is.EqualTo(0.3f));
-            mute.Toggle();
+            var mute = StaffMute();
+            Assert.That(mute.IsMuted, Is.True);
             Assert.That(mute.CanSend(false), Is.False);
             Assert.That(mute.LocalLoudness(0.3f), Is.EqualTo(0f));
         }
 
         [Test]
-        public void MicrophoneMute_HalfDuplexAlsoMutes()
+        public void MicrophoneMute_Customer_StartsOpen()
         {
-            Assert.That(new MicrophoneMute().CanSend(true), Is.False);
+            var mute = new MicrophoneMute(false);
+            Assert.That(mute.CanSend(false), Is.True);
+            Assert.That(mute.LocalLoudness(0.3f), Is.EqualTo(0.3f));
         }
 
         [Test]
-        public void MicrophoneMute_ResetReturnsToUnmuted()
+        public void MicrophoneMute_Toggle_OpensThenMutes()
         {
-            var mute = new MicrophoneMute();
+            var mute = StaffMute();
+            mute.Toggle();
+            Assert.That(mute.CanSend(false), Is.True);
+            mute.Toggle();
+            Assert.That(mute.CanSend(false), Is.False);
+        }
+
+        [Test]
+        public void MicrophoneMute_HalfDuplexAlsoMutes()
+        {
+            var mute = StaffMute();
+            mute.Toggle();
+            Assert.That(mute.CanSend(true), Is.False);
+        }
+
+        [Test]
+        public void MicrophoneMute_Reset_MutesTheStaffAgain()
+        {
+            var mute = StaffMute();
             mute.Toggle();
             mute.Reset();
+            Assert.That(mute.IsMuted, Is.True);
+        }
+
+        [Test]
+        public void MicrophoneMute_Reset_ReopensTheCustomer()
+        {
+            var mute = new MicrophoneMute(false);
+            mute.Reset();
             Assert.That(mute.IsMuted, Is.False);
+        }
+
+        [Test]
+        public void MicrophoneMute_StatusText_NamesStateAndKey()
+        {
+            Assert.That(MicrophoneMute.StatusText(true, "T"), Is.EqualTo("Mic OFF [T]"));
+            Assert.That(MicrophoneMute.StatusText(false, "T"), Is.EqualTo("Mic ON [T]"));
+        }
+
+        [TestCase(0f, 1f)]
+        [TestCase(1.5f, 1f)]
+        [TestCase(5.75f, 0.5f)]
+        [TestCase(10f, 0f)]
+        [TestCase(40f, 0f)]
+        public void DistanceVolume_FullNearSilentFarLinearBetween(float meters, float expected) =>
+            Assert.That(VoiceMath.DistanceVolume(meters, 1.5f, 10f),
+                Is.EqualTo(expected).Within(1e-5f));
+
+        [Test]
+        public void DistanceVolume_FarNotAboveNear_CutsOffAtNear()
+        {
+            Assert.That(VoiceMath.DistanceVolume(1f, 2f, 2f), Is.EqualTo(1f));
+            Assert.That(VoiceMath.DistanceVolume(3f, 2f, 2f), Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void VoiceSettings_Defaults_HaveNearOneAndAHalfAndFarTen()
+        {
+            Assert.That(VoiceSettings.Defaults.VoiceNearMeters, Is.EqualTo(1.5f));
+            Assert.That(VoiceSettings.Defaults.VoiceFarMeters, Is.EqualTo(10f));
+        }
+
+        [Test]
+        public void VoiceSettings_ZeroDistancesFromAnOldAsset_FallToDefaults()
+        {
+            var settings = VoiceSettings.Defaults;
+            settings.VoiceNearMeters = 0f;
+            settings.VoiceFarMeters = 0f;
+            var warnings = new List<string>();
+            var valid = settings.Validated(warnings);
+            Assert.That(valid.VoiceNearMeters, Is.EqualTo(1.5f));
+            Assert.That(valid.VoiceFarMeters, Is.EqualTo(10f));
+            Assert.That(warnings, Is.Not.Empty);
+        }
+
+        [Test]
+        public void VoiceSettings_FarNotAboveNear_IsPushedAboveNearWithWarning()
+        {
+            var settings = VoiceSettings.Defaults;
+            settings.VoiceNearMeters = 8f;
+            settings.VoiceFarMeters = 5f;
+            var warnings = new List<string>();
+            var valid = settings.Validated(warnings);
+            Assert.That(valid.VoiceFarMeters, Is.GreaterThan(valid.VoiceNearMeters));
+            Assert.That(warnings, Is.Not.Empty);
+        }
+
+        [Test]
+        public void Amplify_RaisesQuietSamplesAndNeverExceedsOne()
+        {
+            var samples = new[] { 0.05f, -0.05f, 1f, -1f };
+            VoiceMath.Amplify(samples, 3f);
+            Assert.That(samples[0], Is.EqualTo(0.15f).Within(0.002f));
+            Assert.That(samples[1], Is.EqualTo(-0.15f).Within(0.002f));
+            Assert.That(samples[2], Is.InRange(0.9f, 1f));
+            Assert.That(samples[3], Is.InRange(-1f, -0.9f));
+        }
+
+        [Test]
+        public void Amplify_GainOfOne_ChangesNothing()
+        {
+            var samples = new[] { 0.5f, -0.9f };
+            VoiceMath.Amplify(samples, 1f);
+            Assert.That(samples, Is.EqualTo(new[] { 0.5f, -0.9f }));
+        }
+
+        [TestCase("oculus", "Headset (Oculus Virtual)")]
+        [TestCase("Quest", null)]
+        [TestCase("", null)]
+        [TestCase(null, null)]
+        public void PickMicrophone_MatchesPartOfTheNameElseDefault(string preferred, string expected)
+        {
+            var devices = new[] { "Usb Audio", "Headset (Oculus Virtual)" };
+            Assert.That(VoiceMath.PickMicrophone(devices, preferred), Is.EqualTo(expected));
+        }
+
+        [TestCase("Headset (Oculus);Usb", "Usb")]
+        [TestCase("Usb;Headset (Oculus)", "Usb")]
+        [TestCase("Headset (Oculus)", null)]
+        [TestCase("Usb;Array", null)]
+        public void PickMicrophoneExcept_AvoidsTheHeadsetElseDefault(string names, string expected)
+        {
+            Assert.That(VoiceMath.PickMicrophoneExcept(names.Split(';'), "oculus"),
+                Is.EqualTo(expected));
+        }
+
+        // Measured in a live call (2026-12-03): room noise 0.0005, normal speech 0.010 to 0.019.
+        // At 0.01 to 0.15 the mouth opened 2 to 6 percent and looked shut.
+        [TestCase(0.0005f, 0f, 0f)]
+        [TestCase(0.010f, 0.5f, 1f)]
+        [TestCase(0.019f, 1f, 1f)]
+        public void MouthOpen_DefaultsOnMeasuredSpeech_IsVisible(
+            float loudness, float min, float max)
+        {
+            var d = VoiceSettings.Defaults.Validated(new List<string>());
+            Assert.That(VoiceMath.MouthOpen(
+                loudness, d.MouthSilenceLoudness, d.MouthFullLoudness), Is.InRange(min, max));
+        }
+
+        [Test]
+        public void VoiceSettings_ZeroGainFromAnOldAsset_FallsToDefault()
+        {
+            var settings = VoiceSettings.Defaults;
+            settings.VoiceGain = 0f;
+            var valid = settings.Validated(new List<string>());
+            Assert.That(valid.VoiceGain, Is.EqualTo(3f));
+            Assert.That(valid.CustomerMicrophoneName, Is.EqualTo("Oculus"));
         }
 
         [Test]

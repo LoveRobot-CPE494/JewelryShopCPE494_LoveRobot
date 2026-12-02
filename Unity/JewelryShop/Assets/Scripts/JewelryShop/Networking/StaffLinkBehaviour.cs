@@ -76,7 +76,9 @@ namespace JewelryShop.Networking
         /// <summary>The Customer's latest pose: the Quest scene writes it, the Staff Console reads it.</summary>
         public CustomerPoseMailbox CustomerPose { get; } = new CustomerPoseMailbox();
 
-        /// <summary>Unreliable voice packets over the same link; a no-op until Awake has run.</summary>
+        /// <summary>
+        /// Unreliable voice packets over the same link; a no-op until Awake has run.
+        /// </summary>
         public IVoiceChannel Voice => _voice;
 
         /// <summary>True on the Staff Console.</summary>

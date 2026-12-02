@@ -17,7 +17,11 @@ MonoBehaviour:
     IsHalfDuplexEnabled: 0
     HalfDuplexMuteLoudness: 0.02
     HalfDuplexReleaseSeconds: 0.4
-    MouthSilenceLoudness: 0.01
-    MouthFullLoudness: 0.15
+    MouthSilenceLoudness: 0.002
+    MouthFullLoudness: 0.015
     MouthSpeedPerSecond: 15
     JitterBufferSeconds: 0.08
+    VoiceNearMeters: 1.5
+    VoiceFarMeters: 10
+    VoiceGain: 3
+    CustomerMicrophoneName: Oculus

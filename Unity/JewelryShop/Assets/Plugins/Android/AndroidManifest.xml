@@ -5,6 +5,9 @@
     <!-- Host Discovery (ADR-0023): HostBeaconListener takes a Wi-Fi multicast lock so the
          headset receives the PCs' UDP beacons; without this permission acquire() throws. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Live Staff Call voice (#67): VoiceChatBehaviour records the headset microphone. Unity
+         adds this itself when scripts use Microphone; stated here so the build never depends on it. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application>
         <!--Used when Application Entry is set to Activity, otherwise remove this activity block-->
         <activity android:name="com.unity3d.player.UnityPlayerActivity"

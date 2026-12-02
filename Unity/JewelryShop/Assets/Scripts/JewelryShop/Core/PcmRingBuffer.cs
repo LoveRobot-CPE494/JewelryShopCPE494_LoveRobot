@@ -37,7 +37,9 @@ namespace JewelryShop.Core
             }
         }
 
-        /// <summary>Fill <paramref name="destination"/>; whatever is not available is silence.</summary>
+        /// <summary>
+        /// Fill <paramref name="destination"/>; whatever is not available is silence.
+        /// </summary>
         public void Read(float[] destination)
         {
             lock (_lock)
