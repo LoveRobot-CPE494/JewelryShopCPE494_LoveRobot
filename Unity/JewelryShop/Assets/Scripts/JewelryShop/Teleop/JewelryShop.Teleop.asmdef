@@ -5,7 +5,8 @@
         "JewelryShop.Core",
         "JewelryShop.Networking",
         "Unity.TextMeshPro",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "JewelryShop.Shortcuts"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

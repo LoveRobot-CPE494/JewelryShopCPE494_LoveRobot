@@ -6,6 +6,12 @@
         "JewelryShop.StaffConsole",
         "JewelryShop.Networking",
         "Unity.InputSystem",
+        "JewelryShop.Storefront",
+        "JewelryShop.Teleop",
+        "JewelryShop.Shortcuts",
+        "Unity.XR.Interaction.Toolkit",
+        "Unity.XR.CoreUtils",
+        "Unity.TextMeshPro",
         "UnityEngine.TestRunner"
     ],
     "includePlatforms": [],

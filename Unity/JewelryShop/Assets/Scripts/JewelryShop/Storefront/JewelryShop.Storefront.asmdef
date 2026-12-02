@@ -7,7 +7,8 @@
         "Unity.XR.CoreUtils",
         "Unity.TextMeshPro",
         "Unity.XR.Interaction.Toolkit",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "JewelryShop.Shortcuts"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -1,5 +1,8 @@
+using JewelryShop.ShortcutConfig;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 
 namespace JewelryShop.Storefront
 {
@@ -10,8 +13,8 @@ namespace JewelryShop.Storefront
     public class GemDetailsHint : MonoBehaviour
     {
         [SerializeField] private GemDetailsBehaviour _details;
-        [Tooltip("World-space TextMeshPro label reading \"Press A for details\" "
-            + "(NotoSansThai SDF); its GameObject is toggled.")]
+        [Tooltip("World-space TextMeshPro label (NotoSansThai SDF); its text is set "
+            + "from the Gem Details binding, and its GameObject is toggled.")]
         [SerializeField] private TMP_Text _label;
         [SerializeField] private float _hintSeconds = 3f;
         [SerializeField] private float _fadeSeconds = 0.5f;
@@ -23,6 +26,12 @@ namespace JewelryShop.Storefront
         private bool _wanted;
         private float _elapsed;
 
+        private XRInteractionSimulator _simulator;
+
+        /// <summary>"Press A for details": the key name comes from the binding of the active scheme.</summary>
+        public static string HintText(InputAction gemDetails, bool isSimulator) =>
+            $"Press {gemDetails.EnglishKeyName(isSimulator ? "Keyboard&Mouse" : "XR")} for details";
+
         private bool IsWired => _details != null && _label != null;
 
         private void OnEnable()
@@ -33,6 +42,7 @@ namespace JewelryShop.Storefront
                 return;
             }
             _label.gameObject.SetActive(false);
+            _simulator = FindAnyObjectByType<XRInteractionSimulator>();
         }
 
         private void OnDisable()
@@ -53,7 +63,13 @@ namespace JewelryShop.Storefront
 
             float alpha = 1f - Mathf.Clamp01((_elapsed - _hintSeconds) / Mathf.Max(_fadeSeconds, 0.0001f));
             bool visible = wanted && alpha > 0f;
-            if (_label.gameObject.activeSelf != visible) _label.gameObject.SetActive(visible);
+            if (_label.gameObject.activeSelf != visible)
+            {
+                if (visible)
+                    _label.text = HintText(_details.DetailsAction,
+                        GemModelKeyRotator.IsSimulatorActive(Application.isEditor, _simulator));
+                _label.gameObject.SetActive(visible);
+            }
             if (!visible) return;
 
             _label.alpha = alpha;

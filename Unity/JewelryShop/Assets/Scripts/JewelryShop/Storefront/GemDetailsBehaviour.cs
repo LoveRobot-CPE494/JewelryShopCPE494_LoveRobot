@@ -1,4 +1,5 @@
 using JewelryShop.Core;
+using JewelryShop.ShortcutConfig;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,8 +16,6 @@ namespace JewelryShop.Storefront
     public class GemDetailsBehaviour : MonoBehaviour
     {
         [SerializeField] private XRBaseInteractor _interactor;
-        [Tooltip("Bind to <XRController>{RightHand}/primaryButton.")]
-        [SerializeField] private InputActionReference _aButton;
         [Tooltip("World-space panel root, not this GameObject; toggled active. "
             + "Its TMP font asset must contain the baht sign (NotoSansThai SDF).")]
         [SerializeField] private GameObject _panel;
@@ -29,6 +28,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private float _smoothing = 12f;
 
         private readonly GemDetailsFlow _flow = new GemDetailsFlow();
+        private Shortcuts _shortcuts;
         private GemModel _gem;
         private bool _isPanelShown;
 
@@ -38,24 +38,28 @@ namespace JewelryShop.Storefront
         /// <summary>The held Gem Model's transform, or null when nothing is held.</summary>
         public Transform HeldGem => _gem != null ? _gem.transform : null;
 
-        private bool IsWired =>
-            _interactor != null && _aButton != null && _aButton.action != null
-            && _panel != null && _text != null;
+        /// <summary>The Gem Details action; the hint reads its binding name.</summary>
+        public InputAction DetailsAction => _shortcuts?.Storefront.GemDetails;
+
+        private bool IsWired => _interactor != null && _panel != null && _text != null;
+
+        private void Awake() => _shortcuts = new Shortcuts();
+
+        private void OnDestroy() => _shortcuts?.Dispose();
 
         private void OnEnable()
         {
             if (!IsWired)
             {
                 Debug.LogWarning(
-                    "GemDetailsBehaviour: interactor, A action, panel or text is unwired; "
+                    "GemDetailsBehaviour: interactor, panel or text is unwired; "
                     + "panel stays closed.", this);
                 return;
             }
             _interactor.selectEntered.AddListener(OnGrabbed);
             _interactor.selectExited.AddListener(OnReleased);
-            // The action is shared with the rig's input asset, so it is left enabled on disable.
-            if (!_aButton.action.enabled) _aButton.action.Enable();
-            _aButton.action.performed += OnA;
+            _shortcuts.Storefront.GemDetails.performed += OnA;
+            _shortcuts.Storefront.GemDetails.Enable();
             _panel.SetActive(false);
             if (_interactor.hasSelection) Hold(_interactor.interactablesSelected[0]);
         }
@@ -65,7 +69,8 @@ namespace JewelryShop.Storefront
             if (!IsWired) return;
             _interactor.selectEntered.RemoveListener(OnGrabbed);
             _interactor.selectExited.RemoveListener(OnReleased);
-            _aButton.action.performed -= OnA;
+            _shortcuts.Storefront.GemDetails.performed -= OnA;
+            _shortcuts.Storefront.GemDetails.Disable();
             LetGo();
         }
 

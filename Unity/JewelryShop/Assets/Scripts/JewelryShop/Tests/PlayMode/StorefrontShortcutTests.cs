@@ -1,0 +1,124 @@
+using System.Collections;
+using System.Reflection;
+using JewelryShop.Storefront;
+using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+
+namespace JewelryShop.Tests
+{
+    // F on a fake keyboard opens Gem Details while a Gem Model is held through a real XRI selection.
+    [TestFixture]
+    public class StorefrontShortcutTests
+    {
+        private GameObject _root;
+        private Keyboard _keyboard;
+        private InputSettings.BackgroundBehavior _originalBackgroundBehavior;
+        private InputSettings.EditorInputBehaviorInPlayMode _originalEditorInputBehavior;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _root = new GameObject("StorefrontShortcutTestRoot");
+            var settings = InputSystem.settings;
+            _originalBackgroundBehavior = settings.backgroundBehavior;
+            _originalEditorInputBehavior = settings.editorInputBehaviorInPlayMode;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            settings.editorInputBehaviorInPlayMode =
+                InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            InputSystem.onAfterUpdate += _keyboard.MakeCurrent;
+        }
+
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            InputSystem.onAfterUpdate -= _keyboard.MakeCurrent;
+            InputSystem.RemoveDevice(_keyboard);
+            InputSystem.settings.backgroundBehavior = _originalBackgroundBehavior;
+            InputSystem.settings.editorInputBehaviorInPlayMode = _originalEditorInputBehavior;
+            // Not DestroyImmediate: TextMeshPro unregisters from its update loop only on a frame.
+            Object.Destroy(_root);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PressF_WhileHoldingGemModel_OpensGemDetails()
+        {
+            var (details, gem, interactor, manager) = Build();
+            yield return null;
+
+            manager.SelectEnter((IXRSelectInteractor)interactor,
+                (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());
+            yield return Tap(Key.F);
+
+            Assert.That(details.Flow.IsOpen, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator PressF_WithNothingHeld_StaysClosed()
+        {
+            var (details, _, _, _) = Build();
+            yield return null;
+
+            yield return Tap(Key.F);
+
+            Assert.That(details.Flow.IsOpen, Is.False);
+        }
+
+        private (GemDetailsBehaviour, GemModel, XRDirectInteractor, XRInteractionManager) Build()
+        {
+            var manager = new GameObject("manager", typeof(XRInteractionManager))
+                .GetComponent<XRInteractionManager>();
+            manager.transform.SetParent(_root.transform);
+
+            var interactorGo = new GameObject("interactor");
+            interactorGo.transform.SetParent(_root.transform);
+            interactorGo.AddComponent<SphereCollider>().isTrigger = true;
+            var interactor = interactorGo.AddComponent<XRDirectInteractor>();
+
+            var entry = ScriptableObject.CreateInstance<GemCatalogEntry>();
+            Set(entry, "_gemName", "Ruby");
+            var gemGo = new GameObject("gem");
+            gemGo.SetActive(false);
+            gemGo.transform.SetParent(_root.transform);
+            gemGo.AddComponent<BoxCollider>();
+            gemGo.AddComponent<Rigidbody>();
+            gemGo.AddComponent<XRGrabInteractable>();
+            var gem = gemGo.AddComponent<GemModel>();
+            Set(gem, "_entry", entry);
+            gemGo.SetActive(true);
+
+            var panel = new GameObject("panel", typeof(TextMeshProUGUI));
+            panel.transform.SetParent(_root.transform);
+            var detailsGo = new GameObject("details");
+            detailsGo.SetActive(false);
+            detailsGo.transform.SetParent(_root.transform);
+            var details = detailsGo.AddComponent<GemDetailsBehaviour>();
+            Set(details, "_interactor", interactor);
+            Set(details, "_panel", panel);
+            Set(details, "_text", panel.GetComponent<TextMeshProUGUI>());
+            detailsGo.SetActive(true);
+            return (details, gem, interactor, manager);
+        }
+
+        private static void Set(object target, string field, object value) =>
+            target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(target, value);
+
+        // Queued without InputSystem.Update so the next frame's own update sees a fresh press.
+        private IEnumerator Tap(Key key)
+        {
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(key));
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+        }
+    }
+}

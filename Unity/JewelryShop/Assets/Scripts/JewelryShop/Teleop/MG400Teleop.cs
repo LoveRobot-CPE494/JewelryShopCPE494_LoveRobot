@@ -22,9 +22,12 @@ using System.Net.Sockets;
 using System.Text;
 using JewelryShop.Core;
 using JewelryShop.Networking;
+using JewelryShop.ShortcutConfig;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.XR;
-// หมายเหตุ: ไม่ using UnityEngine.InputSystem เพราะมีชื่อ InputDevice / CommonUsages ซ้ำกับ UnityEngine.XR
+using InputDevice = UnityEngine.XR.InputDevice;   // ชื่อซ้ำกับ UnityEngine.InputSystem
 
 namespace JewelryShop.Teleop
 {
@@ -65,11 +68,25 @@ public class MG400Teleop : MonoBehaviour
     /// </summary>
     public double LastSentTime => sendTracker.LastSentTime;
 
-    InputDevice right;
+    InputDevice right;   // ใช้สั่งสั่นเท่านั้น
+    Shortcuts shortcuts;
     float nextSend;
     bool engaged, lastGrip, lastTrigger, lastA, lastB;
     float zOffset;
     string status = "พร้อม — กด Grip ค้างเพื่อบังคับแขน";
+
+    void OnEnable()
+    {
+        if (shortcuts != null) return;
+        shortcuts = new Shortcuts();
+#if !UNITY_EDITOR
+        // คีย์บอร์ดใช้เฉพาะทดสอบใน Editor
+        shortcuts.bindingMask = InputBinding.MaskByGroup(shortcuts.XRScheme.bindingGroup);
+#endif
+        // On until OnDestroy: turning it off with the component would drop a held Grip for a
+        // frame on re-enable, and that frame reads as a new press (a second Engage).
+        shortcuts.Teleop.Enable();
+    }
 
     void Start()
     {
@@ -118,10 +135,10 @@ public class MG400Teleop : MonoBehaviour
         if (!right.isValid)
             right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
 
-        bool grip = Button(CommonUsages.gripButton, KeyG());
-        bool trigger = Button(CommonUsages.triggerButton, KeyT());
-        bool a = Button(CommonUsages.primaryButton, KeyH());
-        bool b = Button(CommonUsages.secondaryButton, KeySpace());
+        bool grip = IsHeld(shortcuts.Teleop.Grip);
+        bool trigger = IsHeld(shortcuts.Teleop.Trigger);
+        bool a = IsHeld(shortcuts.Teleop.Home);
+        bool b = IsHeld(shortcuts.Teleop.Stop);
         float stickY = Stick();
 
         if (!TryGetPosition(out Vector3 pos))
@@ -190,25 +207,42 @@ public class MG400Teleop : MonoBehaviour
             pos = rightController.localPosition;
             return true;
         }
+        // A Controller with no pose yet reads exactly zero: engaging there would make the arm jump.
+        foreach (var control in shortcuts.Teleop.Position.controls)
+        {
+            if (!IsSimulated(control) && control is Vector3Control position
+                && !position.CheckStateIsAtDefault())
+            {
+                pos = position.ReadValue();
+                return true;
+            }
+        }
         pos = default;
-        return right.isValid && right.TryGetFeatureValue(CommonUsages.devicePosition, out pos);
+        return false;
     }
 
-    bool Button(InputFeatureUsage<bool> usage, bool keyboard)
+    // Asks the bound controls, not IsPressed(): IsPressed() drops for a moment when any bound
+    // device connects or leaves, and that would Engage again past the Stop latch.
+    static bool IsHeld(InputAction action)
     {
-        bool v = false;
-        if (right.isValid) right.TryGetFeatureValue(usage, out v);
-        return v || keyboard;
+        foreach (var control in action.controls)
+            if (!IsSimulated(control) && control is ButtonControl button && button.isPressed)
+                return true;
+        return false;
     }
+
+    // The Simulator's own keys press its fake Controller (Space can toggle Grip there, so Space
+    // would Stop and Engage at once). Teleop uses its keyboard bindings instead, as before.
+    static bool IsSimulated(InputControl control) =>
+        control.device.layout == "XRSimulatedController";
 
     float Stick()
     {
-        Vector2 v = Vector2.zero;
-        if (right.isValid) right.TryGetFeatureValue(CommonUsages.primary2DAxis, out v);
-        float y = Mathf.Abs(v.y) > 0.2f ? v.y : 0f;   // deadzone
-        if (KeyR()) y += 1f;
-        if (KeyF()) y -= 1f;
-        return Mathf.Clamp(y, -1f, 1f);
+        float y = 0f;
+        foreach (var control in shortcuts.Teleop.StickNudge.controls)
+            if (!IsSimulated(control) && control is Vector2Control stick) y = stick.ReadValue().y;
+        if (Mathf.Abs(y) <= 0.2f) y = 0f;   // deadzone
+        return Mathf.Clamp(y + shortcuts.Teleop.UpDown.ReadValue<float>(), -1f, 1f);
     }
 
     void Haptic(float amp, float sec)
@@ -239,32 +273,18 @@ public class MG400Teleop : MonoBehaviour
 
     void OnDisable()
     {
-        if (udp != null && engaged) Send(TeleopMessages.Release);
+        if (!engaged) return;
+        Send(TeleopMessages.Release);
+        engaged = false;   // a Grip still held on re-enable must be pressed again
+        SetStatus("ปล่อยแล้ว แขนหยุด");
     }
 
     void OnDestroy()
     {
         udp?.Close();
         discovery?.Dispose();
+        shortcuts?.Teleop.Disable();
+        shortcuts?.Dispose();
     }
-
-    // ----- คีย์บอร์ด (เฉพาะทดสอบใน Editor) -----
-#if ENABLE_INPUT_SYSTEM && UNITY_EDITOR
-    static bool K(UnityEngine.InputSystem.Key k) =>
-        UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current[k].isPressed;
-    static bool KeyG() => K(UnityEngine.InputSystem.Key.G);
-    static bool KeyT() => K(UnityEngine.InputSystem.Key.T);
-    static bool KeyH() => K(UnityEngine.InputSystem.Key.H);
-    static bool KeySpace() => K(UnityEngine.InputSystem.Key.Space);
-    static bool KeyR() => K(UnityEngine.InputSystem.Key.R);
-    static bool KeyF() => K(UnityEngine.InputSystem.Key.F);
-#else
-    static bool KeyG() => false;
-    static bool KeyT() => false;
-    static bool KeyH() => false;
-    static bool KeySpace() => false;
-    static bool KeyR() => false;
-    static bool KeyF() => false;
-#endif
 }
 }
