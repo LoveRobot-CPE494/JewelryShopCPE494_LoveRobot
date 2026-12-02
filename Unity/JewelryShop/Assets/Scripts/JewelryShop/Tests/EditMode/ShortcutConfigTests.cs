@@ -55,6 +55,7 @@ namespace JewelryShop.Tests
         [TestCase("ResetLook", "<Keyboard>/r")]
         [TestCase("ClickWalkToggle", "<Keyboard>/m")]
         [TestCase("CameraCut", "<Keyboard>/v")]
+        [TestCase("MicToggle", "<Keyboard>/t")]
         [TestCase("LookHold", "<Mouse>/rightButton")]
         [TestCase("Look", "<Mouse>/delta")]
         [TestCase("Click", "<Mouse>/leftButton")]
@@ -66,10 +67,19 @@ namespace JewelryShop.Tests
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
         }
 
+        // Keyboard layouts (Thai) change the display name; the hint must stay English.
+        [TestCase("MicToggle", "T")]
+        [TestCase("Focus", "F")]
+        public void EnglishKeyName_IsTheBindingPathKey(string action, string expected)
+        {
+            Assert.That(_shortcuts.Staff.Get().FindAction(action, true).EnglishKeyName(),
+                Is.EqualTo(expected));
+        }
+
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(19));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(20));
         }
 
         [Test]

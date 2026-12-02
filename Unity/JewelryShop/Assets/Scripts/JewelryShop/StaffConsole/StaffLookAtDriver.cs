@@ -272,7 +272,7 @@ namespace JewelryShop.StaffConsole
             if (_status == null) return;
             _status.text = "      " + LookAt.StatusText(_isOn, _focus, _customerAvatar != null,
                 CurrentTarget(), InterestTarget != null ? InterestTarget.name : "",
-                _shortcuts.Staff.Focus.GetBindingDisplayString());
+                _shortcuts.Staff.Focus.EnglishKeyName());
         }
     }
 }

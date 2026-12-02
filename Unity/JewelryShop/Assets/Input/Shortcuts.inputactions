@@ -141,6 +141,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "MicToggle",
+                    "type": "Button",
+                    "id": "d8304318-86d5-45d5-b523-48e12ba95c27",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "LookHold",
                     "type": "Button",
                     "id": "f051b31b-14b7-4a27-91fa-3e747d382e2a",
@@ -395,6 +404,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "CameraCut",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "3d6fb76c-f243-4aee-835b-e27fa440bfcd",
+                    "path": "<Keyboard>/t",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "MicToggle",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

@@ -89,7 +89,8 @@ namespace JewelryShop.Core
         }
 
         /// <summary>
-        /// Staff: Cheryll reached the Customer; the Customer moves to In call. Walking (#68) calls this.
+        /// Staff: the Customer moves to In call. VoiceChatBehaviour sends this right after
+        /// Answer (ADR-0030).
         /// </summary>
         public void Arrive()
         {

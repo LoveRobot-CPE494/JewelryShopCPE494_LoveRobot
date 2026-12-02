@@ -201,7 +201,11 @@ The Staff Console state while a Staff Call rings and has not been answered yet
 The Staff Console state from answering a Staff Call until it ends, while Cheryll is out serving the Customer
 
 **In call**:
-The Customer state once Cheryll has reached them, until the Staff Call ends
+The Customer state from Answer until the Staff Call ends; live voice works only here. See [ADR-0030](Docs/adr/0030-staff-opens-the-microphone-voice-fades-with-distance.md)
+
+**Mic Toggle**:
+The Staff's on/off switch for their microphone while Serving, off after Answer
+_Avoid_: push-to-talk, mute key
 
 ### Packing station
 
