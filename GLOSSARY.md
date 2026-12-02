@@ -54,6 +54,26 @@ _Avoid_: gem info, spec sheet, stats
 The floating panel beside a held Gem Model that shows its Gem Details
 _Avoid_: info card, card (that is the Payment Card), popup, tooltip
 
+**Clarity**:
+How free a Gem is of Inclusions, as a catalog grade such as VS1 or Eye-clean
+_Avoid_: purity, cleanliness
+
+**Color Grade**:
+How close to colorless a diamond is, from D (colorless) to Z (Thai: น้ำเพชร). Only the Diamond (the Clear Round Gem) has one; it is not the Color that identifies a Gem
+_Avoid_: water, color (that is the Gem's identity)
+
+**Cut Grade**:
+How well a round diamond is cut, such as Excellent. Only the Diamond has one; it is not the Cut that identifies a Gem
+_Avoid_: cut quality, cut (that is the Gem's identity)
+
+**Inclusion**:
+A natural mark inside a Gem, such as a pinpoint or needle, visible in the Loupe View
+_Avoid_: flaw, defect, blemish (that is on the surface)
+
+**Loupe View**:
+The enlarged copy of the held Gem Model, with its Inclusions, shown beside the Gem Details Panel while the panel is open. See [ADR-0029](Docs/adr/0029-loupe-view-enlarged-gem-with-generated-inclusions.md)
+_Avoid_: magnifier, zoom, 10x view
+
 **Checkout**:
 The step where the Customer pays for an Order by tapping the Payment Card on the Card Terminal. It is approved only once the Hub has accepted the Order
 _Avoid_: payment, paying
