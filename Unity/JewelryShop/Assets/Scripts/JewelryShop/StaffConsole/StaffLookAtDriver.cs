@@ -1,4 +1,5 @@
 using JewelryShop.Core;
+using JewelryShop.ShortcutConfig;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -56,6 +57,7 @@ namespace JewelryShop.StaffConsole
         private readonly CameraAim _cameraAim = new CameraAim();
         private readonly LookAtFocus _focus = new LookAtFocus();
         private readonly GestureLook _gesture = new GestureLook();
+        private Shortcuts _shortcuts;
         private Animator _animator;
         private StaffConsoleMovement _movement;
         private LookAtSettings _settings;
@@ -77,6 +79,7 @@ namespace JewelryShop.StaffConsole
 
         private void Awake()
         {
+            _shortcuts = new Shortcuts();
             if (_config == null)
                 Debug.LogWarning("No Look-At Config assigned; using defaults.", this);
             _settings = _config != null ? _config.Settings : LookAtSettings.Defaults;
@@ -109,18 +112,23 @@ namespace JewelryShop.StaffConsole
             ShowStatus();
         }
 
+        private void OnEnable() => _shortcuts.Staff.Enable();
+
+        private void OnDestroy() => _shortcuts.Dispose();
+
         private void OnDisable()
         {
+            _shortcuts.Staff.Disable();
             if (_hasTurnAnimation && _animator != null)
                 _animator.SetFloat(s_turnAmount, 0f);
         }
 
         private void Update()
         {
-            var keyboard = Keyboard.current;
-            if (keyboard == null || !HasFocus) return;
-            var isLookTogglePressed = keyboard.digit8Key.wasPressedThisFrame;
-            var isFocusTogglePressed = keyboard.fKey.wasPressedThisFrame;
+            if (!HasFocus) return;
+            var staff = _shortcuts.Staff;
+            var isLookTogglePressed = staff.LookAt.WasPressedThisFrame();
+            var isFocusTogglePressed = staff.Focus.WasPressedThisFrame();
             if (isLookTogglePressed)
                 _isOn = LookAt.Toggle(_store, _settings);
 
@@ -140,9 +148,9 @@ namespace JewelryShop.StaffConsole
                     SelectInterestPoint();
             }
             if (isLookTogglePressed || isFocusTogglePressed || previousTarget != CurrentTarget() ||
-                (Mouse.current != null && Mouse.current.rightButton.isPressed))
+                staff.LookHold.IsPressed())
                 _gesture.ResumeBodyFollow();
-            if (keyboard.rKey.wasPressedThisFrame) _gesture.RequestReset();
+            if (staff.ResetLook.WasPressedThisFrame()) _gesture.RequestReset();
             ShowStatus();
         }
 
@@ -263,7 +271,8 @@ namespace JewelryShop.StaffConsole
         {
             if (_status == null) return;
             _status.text = "      " + LookAt.StatusText(_isOn, _focus, _customerAvatar != null,
-                CurrentTarget(), InterestTarget != null ? InterestTarget.name : "");
+                CurrentTarget(), InterestTarget != null ? InterestTarget.name : "",
+                _shortcuts.Staff.Focus.GetBindingDisplayString());
         }
     }
 }

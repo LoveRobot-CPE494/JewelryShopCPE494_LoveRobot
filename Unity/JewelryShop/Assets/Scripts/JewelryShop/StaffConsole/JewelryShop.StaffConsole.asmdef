@@ -4,6 +4,7 @@
     "references": [
         "JewelryShop.Core",
         "JewelryShop.Networking",
+        "JewelryShop.Shortcuts",
         "Unity.InputSystem",
         "UnityEngine.UI",
         "VRM10",

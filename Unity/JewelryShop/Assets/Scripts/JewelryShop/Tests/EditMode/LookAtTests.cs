@@ -171,16 +171,18 @@ namespace JewelryShop.Tests
         public void StatusText_LookAtAndFocus_DisplaysIndependentRows()
         {
             var focus = new LookAtFocus();
-            Assert.That(LookAt.StatusText(true, focus, false, LookAtTarget.Camera, ""),
+            Assert.That(LookAt.StatusText(true, focus, false, LookAtTarget.Camera, "", "F"),
                 Is.EqualTo("Look-At: ON\nF   Focus: OFF"));
 
             focus.Tick(true, false, 0f, s_defaults);
-            Assert.That(LookAt.StatusText(false, focus, false, LookAtTarget.Camera, ""),
+            Assert.That(LookAt.StatusText(false, focus, false, LookAtTarget.Camera, "", "F"),
                 Is.EqualTo("Look-At: OFF\nF   Focus: ON · No target"));
-            Assert.That(LookAt.StatusText(false, focus, true, LookAtTarget.Interest, "Display_01"),
+            Assert.That(
+                LookAt.StatusText(false, focus, true, LookAtTarget.Interest, "Display_01", "F"),
                 Is.EqualTo("Look-At: OFF\nF   Focus: ON · Display_01"));
             focus.Tick(false, true, 2f, s_defaults);
-            Assert.That(LookAt.StatusText(true, focus, true, LookAtTarget.Customer, "Display_01"),
+            Assert.That(
+                LookAt.StatusText(true, focus, true, LookAtTarget.Customer, "Display_01", "F"),
                 Is.EqualTo("Look-At: ON\nF   Focus: ON · Customer"));
         }
 

@@ -281,7 +281,7 @@ namespace JewelryShop.Core
         }
     }
 
-    /// <summary>One gesture: a number-row key digit (1-9) and the Animator state it plays.</summary>
+    /// <summary>One gesture: a number-row key digit (1-6) and the Animator state it plays.</summary>
     [Serializable]
     public struct GestureEntry
     {
@@ -317,8 +317,9 @@ namespace JewelryShop.Core
             var kept = new List<GestureEntry>();
             foreach (var entry in Entries ?? Array.Empty<GestureEntry>())
             {
-                if (entry.Digit < 1 || entry.Digit > 9)
-                    warnings.Add($"Gesture key digit {entry.Digit} is outside 1..9; entry dropped.");
+                if (entry.Digit < 1 || entry.Digit > 6)
+                    warnings.Add(
+                        $"Gesture key digit {entry.Digit} is outside 1..6; entry dropped.");
                 else if (string.IsNullOrWhiteSpace(entry.StateName))
                     warnings.Add($"Gesture key {entry.Digit} has an empty state name; entry dropped.");
                 else if (kept.Exists(k => k.Digit == entry.Digit))

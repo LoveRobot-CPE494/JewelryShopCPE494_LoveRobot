@@ -1,5 +1,6 @@
 using System.Linq;
 using JewelryShop.Core;
+using JewelryShop.ShortcutConfig;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.EventSystems;
@@ -81,7 +82,8 @@ namespace JewelryShop.StaffConsole
         private MovementSettings _movement;
         private CameraSettings _camera;
         private float _blendSeconds;
-        private (Key Key, int State, string Name)[] _gestures;
+        private Shortcuts _shortcuts;
+        private (InputAction Action, int State, string Name)[] _gestures;
         private bool _isManualFirstPerson;
         private bool _isAutoFirstPerson; // a squeeze with no room above: first person for now
         private bool _isFovBoosted; // only then does SetFov write, so other writers are left alone
@@ -116,6 +118,7 @@ namespace JewelryShop.StaffConsole
 
         private void Awake()
         {
+            _shortcuts = new Shortcuts();
             if (_movementConfig == null)
                 Debug.LogWarning("No Movement Config assigned; using defaults.", this);
             _movement = _movementConfig != null ? _movementConfig.Settings :
@@ -128,9 +131,15 @@ namespace JewelryShop.StaffConsole
             var gestureMap = _gestureMapConfig != null ? _gestureMapConfig.Settings :
                 GestureMapSettings.Defaults;
             _blendSeconds = gestureMap.BlendSeconds;
+            var slots = new[]
+            {
+                _shortcuts.Staff.Gesture1, _shortcuts.Staff.Gesture2, _shortcuts.Staff.Gesture3,
+                _shortcuts.Staff.Gesture4, _shortcuts.Staff.Gesture5, _shortcuts.Staff.Gesture6,
+            };
             _gestures = gestureMap.Entries
-                .Select(e => ((Key)((int)Key.Digit1 + e.Digit - 1),
-                    Animator.StringToHash(e.StateName), e.StateName))
+                .Where(e => IsGestureSlot(e, slots.Length))
+                .Select(e => (slots[e.Digit - 1], Animator.StringToHash(e.StateName),
+                    e.StateName))
                 .ToArray();
 
             // RequireComponent does not retrofit scene objects saved before it existed.
@@ -165,7 +174,8 @@ namespace JewelryShop.StaffConsole
             _movementModeStatus = modeObject != null ? modeObject.GetComponent<Text>() : null;
             if (_movementModeStatus == null)
                 Debug.LogWarning(
-                    $"No Text named '{MovementModeStatusName}'; the M toggle still works.", this);
+                    $"No Text named '{MovementModeStatusName}'; the click-to-walk toggle " +
+                    "still works.", this);
             _clickCamera = _staffCamera.GetComponent<Camera>();
             if (_clickCamera == null)
                 Debug.LogWarning("Staff Camera has no Camera component; click-to-walk and the " +
@@ -185,6 +195,15 @@ namespace JewelryShop.StaffConsole
             _cameraDistanceMeters = _initialCameraOffsetMeters.magnitude;
             _initialCameraRotation = _staffCamera.rotation;
             _initialCameraYawDegrees = _initialCameraRotation.eulerAngles.y;
+        }
+
+        private bool IsGestureSlot(GestureEntry entry, int slotCount)
+        {
+            if (entry.Digit >= 1 && entry.Digit <= slotCount)
+                return true;
+            Debug.LogWarning($"Gesture slot {entry.Digit} has no GestureN action; entry " +
+                $"'{entry.StateName}' skipped.", this);
+            return false;
         }
 
         private void SetUpJump()
@@ -218,66 +237,60 @@ namespace JewelryShop.StaffConsole
 
         private void ApplyControls()
         {
-            var keyboard = Keyboard.current;
-            var mouse = Mouse.current;
+            var staff = _shortcuts.Staff;
             var movement = Vector2.zero;
             var isRunRequested = false;
             var isJumping = IsJumping;
             var canMove = true;
-            if (mouse != null && mouse.rightButton.isPressed)
+            if (staff.LookHold.IsPressed())
             {
-                var lookDegrees = mouse.delta.ReadValue() * _camera.LookDegreesPerPixel;
+                var lookDegrees = staff.Look.ReadValue<Vector2>() * _camera.LookDegreesPerPixel;
                 _yawDegrees = Mathf.Repeat(_yawDegrees + lookDegrees.x, 360f);
                 _pitchDegrees = Mathf.Clamp(_pitchDegrees - lookDegrees.y,
                     _camera.MinPitchDegrees, _camera.MaxPitchDegrees);
             }
 
-            if (keyboard != null)
+            var onGround = CanUseGroundKeys;
+            if (onGround && staff.IdleLock.WasPressedThisFrame())
+                SetIdleLock(!_animator.GetBool(s_idleLock));
+
+            if (staff.ClickWalkToggle.WasPressedThisFrame())
+                SetClickToWalk(!_isClickToWalk);
+
+            if (!isJumping && onGround && _jumpTakeoffMetersPerSecond > 0f &&
+                staff.Jump.WasPressedThisFrame())
             {
-                var onGround = CanUseGroundKeys;
-                if (onGround && keyboard.digit7Key.wasPressedThisFrame)
-                    SetIdleLock(!_animator.GetBool(s_idleLock));
-
-                if (keyboard.mKey.wasPressedThisFrame)
-                    SetClickToWalk(!_isClickToWalk);
-
-                if (!isJumping && onGround && _jumpTakeoffMetersPerSecond > 0f &&
-                    keyboard.spaceKey.wasPressedThisFrame)
-                {
-                    if (_hasJumpPoseParameter)
-                        _animator.SetFloat(s_jumpPose, 0f);
-                    _animator.CrossFadeInFixedTime(s_jump, _blendSeconds, 0);
-                    _isTakingOff = true;
-                    _takeoffRemainingSeconds = _movement.JumpTakeoffDelaySeconds;
-                    isJumping = true;
-                    _clickWalk.Cancel();
-                }
-                else if (!isJumping && ((onGround && TryPlayGesture(keyboard)) ||
-                    IsPlayingTag(GestureTag)))
-                {
-                    _horizontalVelocityMetersPerSecond = Vector3.zero;
-                    canMove = false;
-                    _clickWalk.Cancel();
-                }
-
-                var direction = new Vector2(
-                    keyboard.dKey.ReadValue() - keyboard.aKey.ReadValue(),
-                    keyboard.wKey.ReadValue() - keyboard.sKey.ReadValue());
-                HasMovementInput = direction != Vector2.zero;
-                if (HasMovementInput)
-                    _clickWalk.Cancel();
-                if (canMove)
-                {
-                    movement = direction;
-                    isRunRequested = keyboard.leftShiftKey.isPressed ||
-                        keyboard.rightShiftKey.isPressed;
-                }
+                if (_hasJumpPoseParameter)
+                    _animator.SetFloat(s_jumpPose, 0f);
+                _animator.CrossFadeInFixedTime(s_jump, _blendSeconds, 0);
+                _isTakingOff = true;
+                _takeoffRemainingSeconds = _movement.JumpTakeoffDelaySeconds;
+                isJumping = true;
+                _clickWalk.Cancel();
+            }
+            else if (!isJumping && ((onGround && TryPlayGesture()) ||
+                IsPlayingTag(GestureTag)))
+            {
+                _horizontalVelocityMetersPerSecond = Vector3.zero;
+                canMove = false;
+                _clickWalk.Cancel();
             }
 
-            if (_isClickToWalk && canMove && !isJumping && mouse != null &&
-                mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed &&
+            var direction = staff.Move.ReadValue<Vector2>();
+            HasMovementInput = direction != Vector2.zero;
+            if (HasMovementInput)
+                _clickWalk.Cancel();
+            if (canMove)
+            {
+                movement = direction;
+                isRunRequested = staff.Run.IsPressed();
+            }
+        
+
+            if (_isClickToWalk && canMove && !isJumping &&
+                staff.Click.WasPressedThisFrame() && !staff.LookHold.IsPressed() &&
                 CanUseGroundKeys && !IsPointerOverUi())
-                TryStartClickWalk(mouse.position.ReadValue());
+                TryStartClickWalk(staff.Point.ReadValue<Vector2>());
             if (canMove && movement == Vector2.zero && _clickWalk.IsWalking)
                 movement = ClickWalkInput();
 
@@ -366,11 +379,11 @@ namespace JewelryShop.StaffConsole
                 _idleLockStatus.text = IdleLock.StatusText(isIdleLockOn);
         }
 
-        private bool TryPlayGesture(Keyboard keyboard)
+        private bool TryPlayGesture()
         {
-            foreach (var (key, state, stateName) in _gestures)
+            foreach (var (action, state, stateName) in _gestures)
             {
-                if (!keyboard[key].wasPressedThisFrame)
+                if (!action.WasPressedThisFrame())
                     continue;
 
                 _animator.CrossFadeInFixedTime(state, _blendSeconds, 0);
@@ -542,8 +555,7 @@ namespace JewelryShop.StaffConsole
             if (_targetMarker != null && !_clickWalk.IsWalking)
                 _targetMarker.Hide();
 
-            var keyboard = Keyboard.current;
-            if (HasFocus && keyboard != null && keyboard.vKey.wasPressedThisFrame)
+            if (HasFocus && _shortcuts.Staff.CameraCut.WasPressedThisFrame())
             {
                 _isManualFirstPerson = !_isManualFirstPerson;
                 _cameraDistanceMeters = _initialCameraOffsetMeters.magnitude;
@@ -685,14 +697,18 @@ namespace JewelryShop.StaffConsole
             return nearest;
         }
 
+        private void OnEnable() => _shortcuts.Staff.Enable();
+
         private void OnDestroy()
         {
+            _shortcuts.Dispose();
             if (_targetMarker != null)
                 Destroy(_targetMarker.gameObject);
         }
 
         private void OnDisable()
         {
+            _shortcuts.Staff.Disable();
             HasMovementInput = false;
             _clickWalk.Cancel();
             if (_targetMarker != null)

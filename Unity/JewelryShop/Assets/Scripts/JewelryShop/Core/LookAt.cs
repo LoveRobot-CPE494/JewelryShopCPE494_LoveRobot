@@ -185,15 +185,16 @@ namespace JewelryShop.Core
             hasInterest ? LookAtTarget.Interest : LookAtTarget.Camera;
 
         /// <summary>
-        /// The Look-At and Focus rows; <paramref name="interestName"/> names the Interest Target.
+        /// The Look-At and Focus rows; <paramref name="interestName"/> names the Interest
+        /// Target and <paramref name="focusKey"/> the Focus key shown in front of the row.
         /// </summary>
         public static string StatusText(bool isOn, LookAtFocus focus, bool hasCustomer,
-            LookAtTarget target, string interestName)
+            LookAtTarget target, string interestName, string focusKey)
         {
             var focusText = target == LookAtTarget.Customer ? "ON · Customer" :
                 target == LookAtTarget.Interest ? $"ON · {interestName}" :
                 hasCustomer ? "ON · Out of range" : "ON · No target";
-            return $"Look-At: {(isOn ? "ON" : "OFF")}\nF   Focus: " +
+            return $"Look-At: {(isOn ? "ON" : "OFF")}\n{focusKey}   Focus: " +
                 (focus.IsOn ? focusText : "OFF");
         }
     }
