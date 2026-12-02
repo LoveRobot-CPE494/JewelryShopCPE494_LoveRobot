@@ -320,6 +320,7 @@ namespace JewelryShop.Tests
                     new GestureEntry { Digit = 1, StateName = "Base Layer.Wave" },
                     new GestureEntry { Digit = 1, StateName = "Base Layer.Bow" },
                     new GestureEntry { Digit = 0, StateName = "Base Layer.Nod" },
+                    new GestureEntry { Digit = 7, StateName = "Base Layer.Nod" },
                     new GestureEntry { Digit = 10, StateName = "Base Layer.Nod" },
                     new GestureEntry { Digit = 3, StateName = " " },
                     new GestureEntry { Digit = 4, StateName = "Base Layer.Nod" },
@@ -329,7 +330,7 @@ namespace JewelryShop.Tests
             var warnings = new List<string>();
             var v = s.Validated(warnings);
             Assert.That(v.Entries.Select(e => e.Digit), Is.EqualTo(new[] { 1, 4 }));
-            Assert.That(warnings, Has.Count.EqualTo(4));
+            Assert.That(warnings, Has.Count.EqualTo(5));
         }
 
         [Test]

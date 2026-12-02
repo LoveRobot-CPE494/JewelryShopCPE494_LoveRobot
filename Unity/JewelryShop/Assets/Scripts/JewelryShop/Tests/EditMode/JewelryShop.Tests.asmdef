@@ -7,6 +7,8 @@
         "JewelryShop.StaffConsole",
         "JewelryShop.Storefront",
         "JewelryShop.Teleop",
+        "JewelryShop.Shortcuts",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Unity.XR.Interaction.Toolkit",
