@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using JewelryShop.Networking;
@@ -15,10 +16,17 @@ namespace JewelryShop.Tests
     {
         private const string ManagerName = "StaffLinkNetworkManager";
         private GameObject _linkObject;
+        private System.Collections.IList _messageTable;
+        private object[] _savedMessages;
 
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            if (_messageTable != null) // put Netcode's table back, whatever the test did
+            {
+                _messageTable.Clear();
+                foreach (var m in _savedMessages) _messageTable.Add(m);
+            }
             if (_linkObject != null) Object.Destroy(_linkObject); // OnDestroy stops the host
             yield return null; // let the destroy and the host shutdown finish before the next test
             Assert.That(GameObject.Find(ManagerName), Is.Null, "manager outlived its behaviour");
@@ -119,6 +127,39 @@ namespace JewelryShop.Tests
             _linkObject.SetActive(true);
             yield return null;
             yield return null;
+
+            var manager = GameObject.Find(ManagerName).GetComponent("NetworkManager");
+            var isListening = (bool)manager.GetType().GetProperty("IsListening").GetValue(manager);
+            Assert.That(isListening, Is.False);
+        }
+
+        // With an empty message table StartClient only logs an exception (#182). The link must
+        // say what to do once and stop.
+        [UnityTest]
+        public IEnumerator Client_NetcodeMessageTableEmpty_ReportsRestartOnceAndDoesNotRetry()
+        {
+            // By name: the test assembly stays free of Netcode (ADR-0008).
+            var provider = System.AppDomain.CurrentDomain.GetAssemblies()
+                .Select(a => a.GetType("Unity.Netcode.ILPPMessageProvider"))
+                .First(t => t != null);
+            _messageTable = (System.Collections.IList)provider
+                .GetField("__network_message_types", BindingFlags.NonPublic | BindingFlags.Static)
+                .GetValue(null);
+            _savedMessages = _messageTable.Cast<object>().ToArray();
+            _messageTable.Clear();
+            _linkObject = new GameObject("Staff Link");
+            _linkObject.SetActive(false);
+            var behaviour = _linkObject.AddComponent<StaffLinkBehaviour>();
+            SetField(behaviour, "_role", StaffLinkBehaviour.LinkRole.Client);
+            SetField(behaviour, "_hostAddressConfig", LocalhostConfig());
+            SetField(behaviour, "_port", (ushort)7795);
+            LogAssert.Expect(LogType.Warning, new Regex("status text"));
+            LogAssert.Expect(LogType.Error, new Regex("Customer pose prefab not wired"));
+            LogAssert.Expect(LogType.Log, new Regex("Staff link"));
+            LogAssert.Expect(LogType.Error, new Regex("restart the Unity Editor"));
+
+            _linkObject.SetActive(true);
+            yield return new WaitForSecondsRealtime(2.5f); // past the 2 s retry: no second error
 
             var manager = GameObject.Find(ManagerName).GetComponent("NetworkManager");
             var isListening = (bool)manager.GetType().GetProperty("IsListening").GetValue(manager);

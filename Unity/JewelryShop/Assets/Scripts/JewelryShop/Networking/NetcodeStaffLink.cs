@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Reflection;
 using JewelryShop.Core;
 using Unity.Collections;
 using Unity.Netcode;
@@ -72,6 +74,14 @@ namespace JewelryShop.Networking
         {
             // Listening already means hosting, connected, or a client attempt still in flight.
             if (_networkManager.ShutdownInProgress || _networkManager.IsListening) return;
+            // StartHost/StartClient swallow this failure into a Console exception and return
+            // false, so it cannot be caught here; check first and say what to do instead.
+            if (!NetcodeMessageTableReady())
+            {
+                Failed?.Invoke("Netcode's message table is empty or incomplete. "
+                    + "Stop Play and restart the Unity Editor.");
+                return;
+            }
             if (_settings.IsHost)
             {
                 _transport.SetConnectionData(
@@ -83,6 +93,25 @@ namespace JewelryShop.Networking
             }
             _transport.SetConnectionData(_settings.ServerAddress, _settings.Port);
             if (_networkManager.StartClient()) RegisterMessageHandler();
+        }
+
+        /// <summary>
+        /// Editor only (a no-op in players): Netcode fills its message table once per Play and
+        /// empties it on exit, so an empty table makes every start fail. True when it cannot tell.
+        /// </summary>
+        internal static bool NetcodeMessageTableReady()
+        {
+#if UNITY_EDITOR
+            var assembly = typeof(NetworkManager).Assembly;
+            var messageTypes = assembly.GetType("Unity.Netcode.NetworkMessageTypes");
+            var table = assembly.GetType("Unity.Netcode.ILPPMessageProvider")?
+                .GetField("__network_message_types", BindingFlags.NonPublic | BindingFlags.Static)?
+                .GetValue(null) as ICollection;
+            return table == null || messageTypes == null
+                || table.Count == Enum.GetValues(messageTypes).Length;
+#else
+            return true;
+#endif
         }
 
         public void Send(StaffCallMessage message)
