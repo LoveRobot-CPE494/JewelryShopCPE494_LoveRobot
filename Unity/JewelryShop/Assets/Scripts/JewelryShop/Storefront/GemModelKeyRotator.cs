@@ -5,14 +5,14 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Storefront
 {
-    /// <summary>Simulator only: Left Alt + mouse/scroll turns the Gem Model the right Controller
-    /// holds (#59) and the Controller visual with it (#61).</summary>
+    /// <summary>Simulator only: Left Alt + mouse/scroll turns the Gem Model the Controller it is on
+    /// holds (#59) and that Controller's visual with it (#61).</summary>
     [DefaultExecutionOrder(-29992)] // before XRInteractionSimulator (-29991) so the aim freeze lands the same frame
     public class GemModelKeyRotator : MonoBehaviour
     {
         [SerializeField] private XRInteractionSimulator _simulator;
         [SerializeField] private NearFarInteractor _interactor;
-        [Tooltip("Right Controller Visual: turns with the Gem Model. Empty = Gem Model only.")]
+        [Tooltip("This Controller's visual: turns with the Gem Model. Empty = Gem Model only.")]
         [SerializeField] private Transform _controllerVisual;
         [SerializeField] private float _degreesPerPixel = 0.3f;
         [SerializeField] private float _degreesPerScrollUnit = 0.25f;
