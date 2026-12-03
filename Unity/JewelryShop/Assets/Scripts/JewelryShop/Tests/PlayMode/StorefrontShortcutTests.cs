@@ -13,7 +13,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Tests
 {
-    // F on a fake keyboard opens Gem Details while a Gem Model is held through a real XRI selection.
+    // The Viewing Zone, and F on a fake keyboard, open Gem Details while a Gem Model is held
+    // through a real XRI selection.
     [TestFixture]
     public class StorefrontShortcutTests
     {
@@ -90,8 +91,103 @@ namespace JewelryShop.Tests
             var (head, panel) = (NewChild("head"), default(Transform));
             yield return OpenAt(head, new Vector3(0f, 0f, 0.5f), p => panel = p);
 
-            Assert.That(Vector3.Distance(panel.position, new Vector3(-0.15f, 0f, 0.5f)),
-                Is.LessThan(0.01f));
+            // ADR-0031: on either side of the Gem Model, depending on its half of the view.
+            var offset = panel.position - new Vector3(0f, 0f, 0.5f);
+            Assert.That(Mathf.Abs(offset.x), Is.EqualTo(0.15f).Within(0.01f));
+            Assert.That(new Vector2(offset.y, offset.z).magnitude, Is.LessThan(0.01f));
+        }
+
+        // ADR-0031: only the held Gem Model counts, and the panel takes the side opposite it.
+        [UnityTest]
+        public IEnumerator Zone_HeldGemMovedInFront_OpensOnTheOppositeSide_ClosesPastOuterZone()
+        {
+            var head = NewChild("head");
+            var (details, gem, interactor, manager) = Build();
+            Set(details, "_head", head);
+            yield return null;
+            manager.SelectEnter((IXRSelectInteractor)interactor,
+                (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());
+            for (var i = 0; i < 30; i++) yield return null; // grab ease-in
+            gem.GetComponent<XRGrabInteractable>().trackPosition = false;
+            var panel = _root.transform.Find("panel");
+            gem.transform.position = new Vector3(0f, 0f, 2f);
+            yield return null;
+            Assert.That(details.Flow.IsOpen, Is.False, "far from the eyes");
+
+            gem.transform.position = new Vector3(-0.05f, 0f, 0.3f); // left half
+            yield return null;
+            Assert.That(details.Flow.IsOpen, Is.True);
+            Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x),
+                "panel on the right");
+
+            gem.transform.position = new Vector3(-0.05f, 0f, 0.5f); // between inner and outer
+            yield return null;
+            Assert.That(details.Flow.IsOpen, Is.True, "kept");
+
+            gem.transform.position = new Vector3(-0.05f, 0f, 0.8f);
+            yield return null;
+            Assert.That(details.Flow.IsOpen, Is.False, "past the outer zone");
+        }
+
+        // The zone lives in the head's space: a moved and turned head still sees it in front.
+        [UnityTest]
+        public IEnumerator Zone_HeadMovedAndTurned_OpensWithPanelOppositeTheGemRelativeToHead()
+        {
+            var head = NewChild("head");
+            head.position = new Vector3(5f, 0f, 5f);
+            head.rotation = Quaternion.Euler(0f, 90f, 0f);
+            var (details, gem, interactor, manager) = Build();
+            Set(details, "_head", head);
+            yield return HoldFree(gem, interactor, manager);
+
+            gem.transform.position = head.position + head.forward * 0.3f - head.right * 0.05f;
+            yield return null;
+
+            Assert.That(details.Flow.IsOpen, Is.True);
+            var panel = _root.transform.Find("panel");
+            Assert.That(Vector3.Dot(panel.position - gem.transform.position, head.right),
+                Is.GreaterThan(0.05f), "panel on the head's right, the Gem is in its left half");
+        }
+
+        [UnityTest]
+        public IEnumerator Zone_HeadUnwired_UsesMainCamera()
+        {
+            var camera = new GameObject("camera", typeof(Camera)) { tag = "MainCamera" };
+            camera.transform.SetParent(_root.transform);
+            camera.transform.SetPositionAndRotation(
+                new Vector3(0f, 1f, 0f), Quaternion.Euler(0f, 90f, 0f));
+            var (details, gem, interactor, manager) = Build();
+            yield return HoldFree(gem, interactor, manager);
+
+            gem.transform.position = camera.transform.position + camera.transform.forward * 0.3f;
+            yield return null;
+
+            Assert.That(details.Flow.IsOpen, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Zone_GemModelNotHeld_NeverOpens()
+        {
+            var head = NewChild("head");
+            var (details, gem, _, _) = Build();
+            Set(details, "_head", head);
+            yield return null;
+
+            gem.transform.position = new Vector3(0f, 0f, 0.3f); // in the Viewing Zone, in a case
+            yield return null;
+            yield return null;
+
+            Assert.That(details.Flow.IsOpen, Is.False);
+        }
+
+        private IEnumerator HoldFree(
+            GemModel gem, XRDirectInteractor interactor, XRInteractionManager manager)
+        {
+            yield return null;
+            manager.SelectEnter((IXRSelectInteractor)interactor,
+                (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());
+            for (var i = 0; i < 30; i++) yield return null; // grab ease-in
+            gem.GetComponent<XRGrabInteractable>().trackPosition = false;
         }
 
         private Transform NewChild(string name)
@@ -101,7 +197,8 @@ namespace JewelryShop.Tests
             return child;
         }
 
-        private IEnumerator OpenAt(Transform head, Vector3 gemPosition, System.Action<Transform> opened)
+        private IEnumerator OpenAt(
+            Transform head, Vector3 gemPosition, System.Action<Transform> opened)
         {
             var (details, gem, interactor, manager) = Build();
             Set(details, "_head", head);
@@ -112,6 +209,10 @@ namespace JewelryShop.Tests
             for (var i = 0; i < 30; i++) yield return null; // grab ease-in
             gem.GetComponent<XRGrabInteractable>().trackPosition = false;
             gem.transform.position = gemPosition;
+            yield return null;
+            // The grab's ease-in can carry the Gem Model through the Viewing Zone and open the
+            // panel, which then glides; close it so F opens it with a snap to its place.
+            if (details.Flow.IsOpen) yield return Tap(Key.F);
             yield return Tap(Key.F);
             opened(_root.transform.Find("panel"));
         }

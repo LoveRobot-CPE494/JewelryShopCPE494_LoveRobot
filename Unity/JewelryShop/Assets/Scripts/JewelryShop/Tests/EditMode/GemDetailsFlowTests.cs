@@ -27,18 +27,18 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void APressed_NothingHeld_StaysClosedAndRaisesNothing()
+        public void Toggle_NothingHeld_StaysClosedAndRaisesNothing()
         {
-            _flow.APressed();
+            _flow.Toggle();
             Assert.IsFalse(_flow.IsOpen);
             Assert.AreEqual(0, _openedCount);
         }
 
         [Test]
-        public void APressed_GemHeld_OpensForThatEntryOnce()
+        public void Toggle_GemHeld_OpensForThatEntryOnce()
         {
             _flow.Grabbed(Ruby());
-            _flow.APressed();
+            _flow.Toggle();
             Assert.IsTrue(_flow.IsOpen);
             Assert.AreEqual("Ruby", _flow.Shown.Name);
             Assert.AreEqual(1, _openedCount);
@@ -46,30 +46,79 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void APressed_WhenOpen_Closes()
+        public void Toggle_WhenOpen_Closes()
         {
             _flow.Grabbed(Ruby());
-            _flow.APressed();
-            _flow.APressed();
+            _flow.Toggle();
+            _flow.Toggle();
             Assert.IsFalse(_flow.IsOpen);
             Assert.AreEqual(1, _openedCount);
+        }
+
+        [Test]
+        public void ZoneEntered_GemHeld_OpensForThatEntryOnce()
+        {
+            _flow.Grabbed(Ruby());
+            _flow.ZoneEntered();
+            _flow.ZoneEntered();
+            Assert.IsTrue(_flow.IsOpen);
+            Assert.AreEqual("Ruby", _flow.Shown.Name);
+            Assert.AreEqual(1, _openedCount);
+        }
+
+        [Test]
+        public void ZoneEntered_NothingHeld_StaysClosedAndRaisesNothing()
+        {
+            _flow.ZoneEntered();
+            Assert.IsFalse(_flow.IsOpen);
+            Assert.AreEqual(0, _openedCount);
+        }
+
+        [Test]
+        public void ZoneLeft_WhenOpen_Closes()
+        {
+            _flow.Grabbed(Ruby());
+            _flow.ZoneEntered();
+            _flow.ZoneLeft();
+            Assert.IsFalse(_flow.IsOpen);
+        }
+
+        [Test]
+        public void ZoneEntered_AfterToggleClosed_OpensAgain()
+        {
+            _flow.Grabbed(Ruby());
+            _flow.ZoneEntered();
+            _flow.Toggle();
+            _flow.ZoneEntered();
+            Assert.IsTrue(_flow.IsOpen);
+            Assert.AreEqual(2, _openedCount);
+        }
+
+        [Test]
+        public void Toggle_OpenedByTheSimulator_StaysOpenUntilToggledAgain()
+        {
+            _flow.Grabbed(Ruby());
+            _flow.Toggle();
+            Assert.IsTrue(_flow.IsOpen);
+            _flow.Toggle();
+            Assert.IsFalse(_flow.IsOpen);
         }
 
         [Test]
         public void Released_WhenOpen_Closes()
         {
             _flow.Grabbed(Ruby());
-            _flow.APressed();
+            _flow.Toggle();
             _flow.Released();
             Assert.IsFalse(_flow.IsOpen);
         }
 
         [Test]
-        public void APressed_AfterRelease_DoesNotOpen()
+        public void Toggle_AfterRelease_DoesNotOpen()
         {
             _flow.Grabbed(Ruby());
             _flow.Released();
-            _flow.APressed();
+            _flow.Toggle();
             Assert.IsFalse(_flow.IsOpen);
         }
 
@@ -77,19 +126,19 @@ namespace JewelryShop.Tests
         public void Grabbed_SecondGem_StartsClosed()
         {
             _flow.Grabbed(Ruby());
-            _flow.APressed();
+            _flow.Toggle();
             _flow.Grabbed(Emerald());
             Assert.IsFalse(_flow.IsOpen);
         }
 
         [Test]
-        public void APressed_SecondGemHeld_ShowsThatEntryAndRaisesOpenedAgain()
+        public void Toggle_SecondGemHeld_ShowsThatEntryAndRaisesOpenedAgain()
         {
             _flow.Grabbed(Ruby());
-            _flow.APressed();
+            _flow.Toggle();
             _flow.Released();
             _flow.Grabbed(Emerald());
-            _flow.APressed();
+            _flow.Toggle();
             Assert.AreEqual("Emerald", _flow.Shown.Name);
             Assert.AreEqual(2, _openedCount);
             Assert.AreEqual("Emerald", _lastOpened.Name);
@@ -112,7 +161,7 @@ namespace JewelryShop.Tests
         public void ShowsHint_PanelOpened_HidesAtOnce()
         {
             _flow.Grabbed(Ruby());
-            _flow.APressed();
+            _flow.Toggle();
             Assert.IsFalse(_flow.ShowsHint);
         }
 
@@ -137,7 +186,7 @@ namespace JewelryShop.Tests
         public void ShowsHint_AfterPanelOpenedOnce_NeverAgain()
         {
             _flow.Grabbed(Ruby());
-            _flow.APressed();
+            _flow.Toggle();
             _flow.Released();
             _flow.Grabbed(Emerald());
             Assert.IsFalse(_flow.ShowsHint);

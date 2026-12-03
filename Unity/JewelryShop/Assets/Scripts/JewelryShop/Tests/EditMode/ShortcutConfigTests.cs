@@ -104,8 +104,7 @@ namespace JewelryShop.Tests
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
         }
 
-        [TestCase("Storefront", "GemDetails",
-            "<Keyboard>/f|Keyboard&Mouse,<XRController>{RightHand}/primaryButton|XR")]
+        [TestCase("Storefront", "GemDetails", "<Keyboard>/f|Keyboard&Mouse")]
         [TestCase("Storefront", "RollHold", "<Keyboard>/leftAlt|Keyboard&Mouse")]
         [TestCase("Storefront", "Roll", "<Mouse>/delta|Keyboard&Mouse")]
         [TestCase("Storefront", "RollScroll", "<Mouse>/scroll|Keyboard&Mouse")]

@@ -35,7 +35,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 
 | Action | Keyboard and mouse | XR |
 |---|---|---|
-| GemDetails | F [Keyboard] | primaryButton [RightHand XR Controller] |
+| GemDetails | F [Keyboard] | - |
 | RollHold | Left Alt [Keyboard] | - |
 | Roll | Delta [Mouse] | - |
 | RollScroll | Scroll [Mouse] | - |
