@@ -21,6 +21,16 @@ namespace JewelryShop.Core
             return clamped;
         }
 
+        /// <summary>Like Clamp, but 0 (unset in an older asset) falls back to the default.</summary>
+        internal static float ClampUnsetToDefault(string name, float value, float min, float max,
+            float fallback, List<string> warnings)
+        {
+            if (value != 0f)
+                return Clamp(name, value, min, max, fallback, warnings);
+            warnings.Add($"{name} is 0 (unset); using {fallback}.");
+            return fallback;
+        }
+
         /// <summary>Like Clamp, but an out-of-range value falls back to the default.</summary>
         internal static float DefaultIfOutside(string name, float value, float min, float max,
             float fallback, List<string> warnings)
@@ -186,6 +196,12 @@ namespace JewelryShop.Core
         /// the view goes first person instead; 0 turns the check off.
         /// </summary>
         public float HeadClearMeters;
+        /// <summary>Shoulder Views: sideways distance from the eye pivot, mirrored.</summary>
+        public float ShoulderSideMeters;
+        /// <summary>Shoulder Views: distance behind the eye pivot along the camera heading.</summary>
+        public float ShoulderBackMeters;
+        /// <summary>Shoulder Views: height above the eye pivot; 0 is valid.</summary>
+        public float ShoulderHeightMeters;
 
         public static CameraSettings Defaults => new CameraSettings
         {
@@ -207,6 +223,9 @@ namespace JewelryShop.Core
             FovBoostDegrees = 15f,
             MinHeadroomMeters = 0.3f,
             HeadClearMeters = 0.45f,
+            ShoulderSideMeters = 0.45f,
+            ShoulderBackMeters = 1f,
+            ShoulderHeightMeters = 0f,
         };
 
         /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
@@ -277,6 +296,13 @@ namespace JewelryShop.Core
                     MinHeadroomMeters, 0f, 2f, d.MinHeadroomMeters, warnings),
                 HeadClearMeters = ConfigRule.Clamp(nameof(HeadClearMeters),
                     HeadClearMeters, 0f, 2f, d.HeadClearMeters, warnings),
+                // 0 side or back is what an asset saved before #285 reads: warn and default.
+                ShoulderSideMeters = ConfigRule.ClampUnsetToDefault(nameof(ShoulderSideMeters),
+                    ShoulderSideMeters, 0.05f, 2f, d.ShoulderSideMeters, warnings),
+                ShoulderBackMeters = ConfigRule.ClampUnsetToDefault(nameof(ShoulderBackMeters),
+                    ShoulderBackMeters, 0.1f, 5f, d.ShoulderBackMeters, warnings),
+                ShoulderHeightMeters = ConfigRule.Clamp(nameof(ShoulderHeightMeters),
+                    ShoulderHeightMeters, -1f, 2f, d.ShoulderHeightMeters, warnings),
             };
         }
     }
