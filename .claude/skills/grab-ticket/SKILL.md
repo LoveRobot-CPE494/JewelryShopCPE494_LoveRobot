@@ -9,8 +9,8 @@ Dispatch one sub-agent to implement one ticket in one **area** (`unity`, `dobot`
 `coder` skill). Adapted from `grab-ticket` in `where-it-went`, cut down to a single repo.
 
 Repo: `LoveRobot-CPE494/JewelryShopCPE494_LoveRobot` (`<REPO>`); the repo root is `<ROOT>`.
-The sub-agent makes **local changes only**; GitHub (assign, comment, commit, branch, PR) stays with
-the human.
+The sub-agent makes **local changes only**; the main session commits, pushes and opens the PR
+(`CLAUDE.md`, GitHub pen), and a human merges.
 
 **Optional `role=<name>`** (`grab-ticket 13 role=general-coder-unity`) dispatches that Role, a
 subagent in `.claude/agents/`. Confirm the file exists; if not, stop and list the Roles that do.
@@ -74,7 +74,7 @@ comment, and any human pen the work will need.
 - **Open questions** → grill them with the `grilling` skill (the primitive behind `grill-me`), one question at a time with your
   recommended answer, until each is settled. Carry every answer into the dispatch prompt as an
   amendment. If an answer changes the ticket's scope, stop and tell the user to update the issue
-  first (the GitHub pen is theirs).
+  first.
 
 Skip the questions only when the user said to dispatch without them; say that you skipped.
 
@@ -110,9 +110,10 @@ adds its own rules on top. The prompt contains:
 
 ## 6. Relay the result
 
-Summarise: ticket, area, Role (and whether `role=` or `pick-role` chose it), model, comments and
-grill-check answers that changed the work, files changed, criteria met vs. needing a human, and
-the Handoff (`CLAUDE.md`, GitHub pen) for the human to run. Leave the issue untouched.
+Ship the change (`CLAUDE.md`, GitHub pen) once `code-review` is clean and the tests ran green; when
+tests did not run, ask the user before shipping. Then summarise: ticket, area, Role (and whether
+`role=` or `pick-role` chose it), model, comments and grill-check answers that changed the work, files changed, criteria met vs. needing a human, and
+the PR link with what the human must check before merging. Leave the issue untouched.
 
 Call a criterion met only when the evidence shows the full loop ran. A missing `coder: loaded`
 canary, a skipped test run, or `tdd skipped` on a logic change → mark those criteria
