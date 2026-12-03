@@ -49,5 +49,47 @@ namespace JewelryShop.Tests
             Assert.That(e.PriceBaht, Is.EqualTo(priceBaht));
             Assert.That(e.StartingStockCount, Is.EqualTo(5));
         }
+
+        private const string NoneVisible = "no inclusions visible to the naked eye";
+
+        // 023 spec table: color line, clarity explanation and Inclusions of each Gem.
+        [TestCase(GemCut.Round, GemColor.Clear, "", "F", "Excellent", "minor inclusions at 10x",
+            "0:3,1:1")]
+        [TestCase(GemCut.Round, GemColor.Blue, "Royal blue", "", "", "minute inclusions at 10x",
+            "0:2")]
+        [TestCase(GemCut.Emerald, GemColor.Blue, "London blue", "", "",
+            "minute inclusions at 10x", "0:1")]
+        [TestCase(GemCut.Round, GemColor.Red, "Vivid red", "", "", "minor inclusions at 10x",
+            "2:5")]
+        [TestCase(GemCut.Round, GemColor.Pink, "Vivid pink", "", "", "minor inclusions at 10x",
+            "2:4")]
+        [TestCase(GemCut.Emerald, GemColor.Yellow, "Canary yellow", "", "",
+            "minor inclusions at 10x", "2:4")]
+        [TestCase(GemCut.Emerald, GemColor.Green, "Vivid green", "", "", NoneVisible, "3:3,4:1")]
+        [TestCase(GemCut.Emerald, GemColor.Orange, "Golden orange", "", "", NoneVisible, "0:1")]
+        [TestCase(GemCut.Round, GemColor.Purple, "Deep purple", "", "", NoneVisible, "0:2")]
+        public void Catalog_EntryForCutAndColor_MatchesQualityTable(GemCut cut, GemColor color,
+            string colorQuality, string colorGrade, string cutGrade, string explanation,
+            string inclusions)
+        {
+            var e = Entries().Single(x => x.Key.Equals(new GemKey(cut, color)));
+            Assert.That(e.ColorQuality, Is.EqualTo(colorQuality));
+            Assert.That(e.ColorGrade, Is.EqualTo(colorGrade));
+            Assert.That(e.CutGrade, Is.EqualTo(cutGrade));
+            Assert.That(e.ClarityExplanation, Is.EqualTo(explanation));
+            Assert.That(string.Join(",", e.Inclusions.Select(i => $"{(int)i.Kind}:{i.Count}")),
+                Is.EqualTo(inclusions));
+            Assert.That(e.InclusionSeed, Is.Not.Zero);
+        }
+
+        [Test]
+        public void Catalog_Loaded_OnlyTheDiamondHasGradesAndSeedsDiffer()
+        {
+            var entries = Entries();
+            var graded = entries.Where(e => e.ColorGrade != "" || e.CutGrade != "").ToArray();
+            Assert.That(graded.Select(e => e.GemName), Is.EqualTo(new[] { "Diamond" }));
+            Assert.That(entries.Select(e => e.InclusionSeed).Distinct().Count(),
+                Is.EqualTo(CatalogSize));
+        }
     }
 }

@@ -20,3 +20,11 @@ MonoBehaviour:
   _origin: Chanthaburi, Thailand
   _priceBaht: 27500
   _startingStockCount: 5
+  _colorQuality: Canary yellow
+  _colorGrade: 
+  _cutGrade: 
+  _clarityExplanation: minor inclusions at 10x
+  _inclusionSeed: 106
+  _inclusions:
+  - Kind: 2
+    Count: 4

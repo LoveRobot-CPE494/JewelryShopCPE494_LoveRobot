@@ -152,5 +152,51 @@ namespace JewelryShop.Tests
                 "Origin: Myanmar", "฿45,000",
             }, Ruby().Lines());
         }
+
+        private static GemDetails Diamond() =>
+            new GemDetails("Diamond", new GemKey(GemCut.Round, GemColor.Clear), 0.5f, "VS1",
+                "Botswana", 52000, "", "F", "Excellent", "minor inclusions at 10x");
+
+        private static GemDetails BlueSapphire() =>
+            new GemDetails("Blue Sapphire", new GemKey(GemCut.Round, GemColor.Blue), 1.15f, "VVS",
+                "Sri Lanka", 38500, "Royal blue", "", "", "minute inclusions at 10x");
+
+        [Test]
+        public void Lines_Diamond_ShowGradesAndClarityExplanationInOrder()
+        {
+            Assert.AreEqual(new[]
+            {
+                "Diamond", "Cut: Round", "Color: Clear", "Color Grade: F (colorless)",
+                "Cut Grade: Excellent", "Carat: 0.5", "Clarity: VS1 (minor inclusions at 10x)",
+                "Origin: Botswana", "฿52,000",
+            }, Diamond().Lines());
+        }
+
+        [Test]
+        public void Lines_ColoredGem_ShowColorQualityAndNoGrades()
+        {
+            var lines = BlueSapphire().Lines();
+            Assert.AreEqual(new[]
+            {
+                "Blue Sapphire", "Cut: Round", "Color: Blue", "Color quality: Royal blue",
+                "Carat: 1.15", "Clarity: VVS (minute inclusions at 10x)", "Origin: Sri Lanka",
+                "฿38,500",
+            }, lines);
+            CollectionAssert.DoesNotContain(lines, "Cut Grade: Excellent");
+            Assert.That(lines, Has.None.StartsWith("Color Grade"));
+            Assert.That(lines, Has.None.StartsWith("Cut Grade"));
+        }
+
+        [TestCase("D", "colorless")]
+        [TestCase("G", "near colorless")]
+        [TestCase("K", "faint")]
+        [TestCase("N", "very light")]
+        [TestCase("Z", "light")]
+        public void Lines_ColorGradeLetter_NamesItsGiaGroup(string letter, string group)
+        {
+            var details = new GemDetails("Diamond", new GemKey(GemCut.Round, GemColor.Clear), 1f,
+                "VS1", "x", 1, "", letter);
+            Assert.That(details.Lines(), Has.Member($"Color Grade: {letter} ({group})"));
+        }
     }
 }

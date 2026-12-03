@@ -20,3 +20,11 @@ MonoBehaviour:
   _origin: Brazil
   _priceBaht: 3900
   _startingStockCount: 5
+  _colorQuality: Deep purple
+  _colorGrade: 
+  _cutGrade: 
+  _clarityExplanation: no inclusions visible to the naked eye
+  _inclusionSeed: 109
+  _inclusions:
+  - Kind: 0
+    Count: 2

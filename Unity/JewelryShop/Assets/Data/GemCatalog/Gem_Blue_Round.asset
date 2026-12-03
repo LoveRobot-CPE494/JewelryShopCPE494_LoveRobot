@@ -20,3 +20,11 @@ MonoBehaviour:
   _origin: Sri Lanka
   _priceBaht: 38500
   _startingStockCount: 5
+  _colorQuality: Royal blue
+  _colorGrade: 
+  _cutGrade: 
+  _clarityExplanation: minute inclusions at 10x
+  _inclusionSeed: 102
+  _inclusions:
+  - Kind: 0
+    Count: 2

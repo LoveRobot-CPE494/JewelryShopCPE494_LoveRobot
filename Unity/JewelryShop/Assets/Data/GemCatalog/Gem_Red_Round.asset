@@ -20,3 +20,11 @@ MonoBehaviour:
   _origin: Mogok, Myanmar
   _priceBaht: 45900
   _startingStockCount: 5
+  _colorQuality: Vivid red
+  _colorGrade: 
+  _cutGrade: 
+  _clarityExplanation: minor inclusions at 10x
+  _inclusionSeed: 104
+  _inclusions:
+  - Kind: 2
+    Count: 5
