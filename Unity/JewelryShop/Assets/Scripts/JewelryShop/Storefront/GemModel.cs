@@ -9,6 +9,10 @@ namespace JewelryShop.Storefront
     /// <summary>A Gem Model in the Display Case; flies home to it once released (#77).</summary>
     public class GemModel : MonoBehaviour
     {
+        // The visible child: "Visual" in the shipped prefabs, "Greybox" in the base prefab.
+        private const string VisualChildName = "Visual";
+        private const string BaseVisualChildName = "Greybox";
+
         [SerializeField] private GemCatalogEntry _entry;
         [Tooltip("Seconds after release before the Gem Model flies home.")]
         [SerializeField] private float _returnDelaySeconds = 3f;
@@ -19,6 +23,18 @@ namespace JewelryShop.Storefront
         [SerializeField] private float _soldOutTagHeightM = 0.08f;
         [Tooltip("Sold out tag text size.")]
         [SerializeField] private float _soldOutTagFontSize = 0.1f;
+
+        [Header("Held movement (#375)")]
+        [Tooltip("Per physics step, the most the held Gem Model's linear velocity may change "
+            + "(m/s). A cap on the change, not on speed.")]
+        [SerializeField] private float _maxLinearVelocityChangeMetersPerSecond = 10f;
+        [Tooltip("Per physics step, the most its angular velocity may change (rad/s). A cap on "
+            + "the change, not on speed.")]
+        [SerializeField] private float _maxAngularVelocityChangeRadiansPerSecond = 20f;
+        [Tooltip("The visible child XRI moves every frame while the body is held. Unset: the "
+            + "child named Visual (else Greybox); none found: a warning, and only Rigidbody "
+            + "interpolation.")]
+        [SerializeField] private Transform _visuals;
 
         private XRGrabInteractable _grab;
         private TextMeshPro _soldOutTag;
@@ -74,6 +90,27 @@ namespace JewelryShop.Storefront
             _grab = GetComponent<XRGrabInteractable>();
             if (_grab == null)
                 Debug.LogWarning("GemModel: no XRGrabInteractable; it will never return.", this);
+            else
+                ConfigureHeldMovement();
+        }
+
+        // Physics moves the held Gem Model to the Controller, so walls and furniture stop it.
+        private void ConfigureHeldMovement()
+        {
+            _grab.movementType = XRBaseInteractable.MovementType.VelocityTracking;
+            _grab.limitLinearVelocity = true;
+            _grab.maxLinearVelocityDelta = _maxLinearVelocityChangeMetersPerSecond;
+            _grab.limitAngularVelocity = true;
+            _grab.maxAngularVelocityDelta = _maxAngularVelocityChangeRadiansPerSecond;
+            _grab.smoothPosition = false;
+            _grab.smoothRotation = false;
+            if (_body != null) _body.interpolation = RigidbodyInterpolation.Interpolate;
+            if (_visuals == null) _visuals = transform.Find(VisualChildName);
+            if (_visuals == null) _visuals = transform.Find(BaseVisualChildName);
+            if (_visuals == null)
+                Debug.LogWarning("GemModel: no Visual child; held motion may stutter.", this);
+            else
+                _grab.predictedVisualsTransform = _visuals;
         }
 
         private void OnEnable()
@@ -167,7 +204,10 @@ namespace JewelryShop.Storefront
             if (_isFlying) return;
             _isFlying = true;
             _flightStart = new Pose(transform.position, transform.rotation);
-            if (_body != null) _body.isKinematic = true;
+            if (_body == null) return;
+            _body.isKinematic = true;
+            // The flight writes the transform: interpolation would smear the first frame.
+            _body.interpolation = RigidbodyInterpolation.None;
         }
 
         /// <summary>Back to the at-rest Rigidbody state with no leftover motion.</summary>
@@ -175,6 +215,7 @@ namespace JewelryShop.Storefront
         {
             _isFlying = false;
             ApplyRestingBodyState();
+            if (_body != null) _body.interpolation = RigidbodyInterpolation.Interpolate;
             if (_body != null && !_isBodyKinematic)
             {
                 _body.linearVelocity = Vector3.zero;
