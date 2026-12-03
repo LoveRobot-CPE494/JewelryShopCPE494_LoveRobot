@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02c2325c5c7e5f740ab13e3381db8f6a, type: 3}
+  m_Name: MusicConfig
+  m_EditorClassIdentifier: JewelryShop.Networking::JewelryShop.Networking.MusicConfig
+  _settings:
+    DefaultVolume: 0.2
+    DuckFraction: 0.25
+    FadeSeconds: 1
+    NearMeters: 1.5
+    FarMeters: 15
+  _tracks:
+  - {fileID: 8300000, guid: e37fe2d746215e844b64c3b37f38d7a4, type: 3}
+  - {fileID: 8300000, guid: 908d9ad2407ce704f8c68d68d378737e, type: 3}
+  - {fileID: 8300000, guid: 834a38033af3cb949adf26938f4cba67, type: 3}
+  - {fileID: 8300000, guid: 76b43d76180249e48a690bca649c5afc, type: 3}
+  - {fileID: 8300000, guid: acb742f5bec195744af7a2189eb96eca, type: 3}

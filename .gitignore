@@ -42,6 +42,10 @@ venv/
 # Scratch folder for screenshots and temporary files
 _Temp/
 
+# Background music: not ours to publish, shared outside git (see Assets/Audio/README.md)
+/Unity/JewelryShop/Assets/Audio/Music/
+/Unity/JewelryShop/Assets/Audio/Music.meta
+
 # Secrets and per-machine settings
 .env
 .env.*

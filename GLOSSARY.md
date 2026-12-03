@@ -227,6 +227,10 @@ The Customer state from Answer until the Staff Call ends; live voice works only 
 The Staff's on/off switch for their microphone while Serving, off after Answer
 _Avoid_: push-to-talk, mute key
 
+**Music Player**:
+The object in the Storefront that turns the background music on and off when the Customer selects it with a Controller; the Staff turns it on and off from the Music section of the Operator Panel. On/off is separate from each machine's own mute and volume
+_Avoid_: jukebox, radio, speaker
+
 ### Packing station
 
 **Packing Station**:
