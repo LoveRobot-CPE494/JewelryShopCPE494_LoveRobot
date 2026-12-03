@@ -583,6 +583,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "Warp",
+                    "type": "Button",
+                    "id": "6d1f7a52-3c0e-4b8a-9e41-5a7c2b9d0e13",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -638,6 +647,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "RollScroll",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "b84e2c19-7a63-4d05-8f2e-1c9a05d7e346",
+                    "path": "<XRController>{LeftHand}/{Primary2DAxisClick}",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "XR",
+                    "action": "Warp",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

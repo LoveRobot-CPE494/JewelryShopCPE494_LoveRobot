@@ -39,6 +39,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | RollHold | Left Alt [Keyboard] | - |
 | Roll | Delta [Mouse] | - |
 | RollScroll | Scroll [Mouse] | - |
+| Warp | - | Primary2DAxisClick [LeftHand XR Controller] |
 
 ## Teleop
 
