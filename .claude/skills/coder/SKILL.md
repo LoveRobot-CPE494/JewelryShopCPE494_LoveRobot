@@ -32,8 +32,8 @@ Quest ↔ PC protocol), finish your side, then report the other side as a follow
   your know-how file links.
 - **Ponytail:** work in the `ponytail` skill at `full`: the smallest change that fully solves the
   ticket. YAGNI: build only what the ticket needs. Rule of Three: `CODING_STANDARDS.md` §Patterns.
-- **Git is read-only.** `status`, `diff`, `log` only: the human commits, branches, and opens PRs.
-- **The human holds three pens**, and you hand each back as an explicit human task:
+- **Git is read-only.** `status`, `diff`, `log` only: the main session commits, branches, and opens PRs.
+- **You hold none of the three pens** (`CLAUDE.md`); report each piece of pen work back explicitly:
   - **GitHub pen:** commit, push, PR, issues.
   - **Editor pen:** Inspector wiring, placing or connecting scene/prefab elements. You author the
     seam (a `[SerializeField]`, a named event) with a safe fallback when unwired.
