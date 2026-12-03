@@ -55,12 +55,8 @@ The catalog facts of one Cut + Color, such as its name, carat and clarity, shown
 _Avoid_: gem info, spec sheet, stats
 
 **Gem Details Panel**:
-The floating panel next to a held Gem Model in the Viewing Zone that shows its Gem Details
+The floating panel beside a held Gem Model that shows its Gem Details
 _Avoid_: info card, card (that is the Payment Card), popup, tooltip
-
-**Viewing Zone**:
-The invisible space in front of the Customer's eyes that moves with their head. Bringing a held Gem Model into it opens the Gem Details Panel
-_Avoid_: hitbox, trigger, look zone
 
 **Clarity**:
 How free a Gem is of Inclusions, as a catalog grade such as VS1 or Eye-clean
@@ -79,24 +75,8 @@ A natural mark inside a Gem, such as a pinpoint or needle, visible in the Loupe 
 _Avoid_: flaw, defect, blemish (that is on the surface)
 
 **Loupe View**:
-The enlarged copy of the held Gem Model, with its Inclusions, shown just behind the Loupe, as if seen through it, while the Loupe is held up to the Gem Model. See [ADR-0029](Docs/adr/0029-loupe-view-enlarged-gem-with-generated-inclusions.md)
+The enlarged copy of the held Gem Model, with its Inclusions, shown beside the Gem Details Panel while the panel is open. See [ADR-0029](Docs/adr/0029-loupe-view-enlarged-gem-with-generated-inclusions.md)
 _Avoid_: magnifier, zoom, 10x view
-
-**Loupe**:
-The jeweler's small hand-held tool for seeing a Gem enlarged, carried by the Customer in the Loupe Pocket
-_Avoid_: magnifier, magnifying glass, lens
-
-**Loupe Pocket**:
-The Customer's left shirt pocket, where the Loupe rides
-_Avoid_: holster, tool slot
-
-**Card Pocket**:
-The Customer's right hip pocket, where the Payment Card rides until it is taken out
-_Avoid_: wallet, holster, card slot
-
-**Certificate**:
-The shop's own, tongue-in-cheek grading document for one Gem, which the Staff present to the Customer. It names no real laboratory
-_Avoid_: grading report, GIA report, grading card
 
 **Checkout**:
 The step where the Customer pays for an Order by tapping the Payment Card on the Card Terminal. It is approved only once the Hub has accepted the Order
@@ -111,7 +91,7 @@ The fixed amount in baht of one Gem of a given Cut + Color. An Order's total is 
 _Avoid_: cost, value
 
 **Payment Card**:
-The virtual card the Customer carries in the Card Pocket and taps on the Card Terminal to pay. It is never declined for its amount
+The virtual card on the Checkout Counter that the Customer picks up and taps to pay. It is never declined for its amount
 _Avoid_: credit card, card (alone), wallet
 
 **Card Terminal**:
