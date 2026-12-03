@@ -110,6 +110,14 @@ _Avoid_: NPC, bot, character
 The Staff's workstation outside the Storefront, on the Staff PC, from which they serve a Customer live
 _Avoid_: staff app, admin panel, dashboard
 
+**Console Panel**:
+A Staff Console panel the Staff can hide or show on its own: the Header, the Order Panel or the Operator Panel
+_Avoid_: HUD, window, menu
+
+**Call Panel**:
+The Staff Console area with the Staff Call status, Answer and Hang Up. Not a Console Panel: it hides only together with everything else
+_Avoid_: phone panel, call popup
+
 **Idle Lock**:
 A Staff Console toggle (key 7, OFF at every start) that keeps the Staff Avatar in the plain standing pose instead of playing random Standby fidgets
 _Avoid_: freeze, pause pose

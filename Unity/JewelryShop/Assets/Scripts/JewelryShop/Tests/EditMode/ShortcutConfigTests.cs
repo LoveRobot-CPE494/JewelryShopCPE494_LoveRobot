@@ -96,6 +96,10 @@ namespace JewelryShop.Tests
         [TestCase("Look", "<Mouse>/delta")]
         [TestCase("Click", "<Mouse>/leftButton")]
         [TestCase("Point", "<Mouse>/position")]
+        [TestCase("OrderPanelToggle", "<Keyboard>/z")]
+        [TestCase("HeaderToggle", "<Keyboard>/x")]
+        [TestCase("OperatorPanelToggle", "<Keyboard>/c")]
+        [TestCase("ConsolePanelsToggle", "<Keyboard>/tab")]
         public void StaffAction_Bindings_AreUnchanged(string action, string expected)
         {
             var paths = _shortcuts.Staff.Get().FindAction(action, true).bindings
@@ -171,7 +175,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(20));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(24));
         }
 
         [Test]
