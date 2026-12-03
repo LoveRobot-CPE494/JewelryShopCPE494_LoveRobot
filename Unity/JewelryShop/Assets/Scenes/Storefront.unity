@@ -2639,6 +2639,11 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!4 &493012155 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1295757713414069766, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+  m_PrefabInstance: {fileID: 1423653717077487380}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &540872228 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 5215214364429564188, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
@@ -3105,6 +3110,11 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 700691877}
   m_CullTransparentMesh: 1
+--- !u!1 &736157325 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 1614837436}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &757946951
 GameObject:
   m_ObjectHideFlags: 0
@@ -3267,6 +3277,17 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 762187245}
   m_CullTransparentMesh: 1
+--- !u!114 &791794707 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1748222016861356527, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 1614837436}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01f69dc1cb084aa42b2f2f8cd87bc770, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!4 &801115619 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6528530117482412838, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
@@ -6828,6 +6849,9 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 162934686}
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2042095316}
     - targetCorrespondingSourceObject: {fileID: 1767192433, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1217203843}
@@ -8379,12 +8403,26 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 1178791450436251564, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
   m_PrefabInstance: {fileID: 1614837436}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 736157325}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e0cb9aa70a22847b5925ee5f067c10a9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &2042095316
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 736157325}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 706eff4025c04b939ff03fcb674ca216, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.WarpToStartBehaviour
+  _startPoint: {fileID: 493012155}
+  _teleportationProvider: {fileID: 791794707}
 --- !u!1001 &2043215005
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -109,6 +109,7 @@ namespace JewelryShop.Tests
         [TestCase("Storefront", "RollHold", "<Keyboard>/leftAlt|Keyboard&Mouse")]
         [TestCase("Storefront", "Roll", "<Mouse>/delta|Keyboard&Mouse")]
         [TestCase("Storefront", "RollScroll", "<Mouse>/scroll|Keyboard&Mouse")]
+        [TestCase("Storefront", "Warp", "<XRController>{LeftHand}/{Primary2DAxisClick}|XR")]
         [TestCase("Teleop", "Grip",
             "<Keyboard>/g|Keyboard&Mouse,<XRController>{RightHand}/{GripButton}|XR")]
         [TestCase("Teleop", "Trigger",
@@ -147,7 +148,7 @@ namespace JewelryShop.Tests
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
         }
 
-        [TestCase("Storefront", 6)]
+        [TestCase("Storefront", 7)]
         [TestCase("Teleop", 8)]
         [TestCase("Controller Model", 6)]
         public void SceneMap_HasNoOtherActions(string map, int count)

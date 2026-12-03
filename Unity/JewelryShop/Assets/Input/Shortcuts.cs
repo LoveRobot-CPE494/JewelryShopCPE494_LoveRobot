@@ -720,6 +720,16 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": true,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""Warp"",
+                    ""type"": ""Button"",
+                    ""id"": ""6d1f7a52-3c0e-4b8a-9e41-5a7c2b9d0e13"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -863,6 +873,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""b84e2c19-7a63-4d05-8f2e-1c9a05d7e346"",
+                    ""path"": ""<XRController>{LeftHand}/{Primary2DAxisClick}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Warp"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6517,6 +6538,7 @@ namespace JewelryShop.ShortcutConfig
             m_Storefront_RollScroll = m_Storefront.FindAction("RollScroll", throwIfNotFound: true);
             m_Storefront_HandMenuToggle = m_Storefront.FindAction("HandMenuToggle", throwIfNotFound: true);
             m_Storefront_HandMenuStick = m_Storefront.FindAction("HandMenuStick", throwIfNotFound: true);
+            m_Storefront_Warp = m_Storefront.FindAction("Warp", throwIfNotFound: true);
             // Teleop
             m_Teleop = asset.FindActionMap("Teleop", throwIfNotFound: true);
             m_Teleop_Grip = m_Teleop.FindAction("Grip", throwIfNotFound: true);
@@ -7160,6 +7182,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Storefront_RollScroll;
         private readonly InputAction m_Storefront_HandMenuToggle;
         private readonly InputAction m_Storefront_HandMenuStick;
+        private readonly InputAction m_Storefront_Warp;
         /// <summary>
         /// Provides access to input actions defined in input action map "Storefront".
         /// </summary>
@@ -7195,6 +7218,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Storefront/HandMenuStick".
             /// </summary>
             public InputAction @HandMenuStick => m_Wrapper.m_Storefront_HandMenuStick;
+            /// <summary>
+            /// Provides access to the underlying input action "Storefront/Warp".
+            /// </summary>
+            public InputAction @Warp => m_Wrapper.m_Storefront_Warp;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -7239,6 +7266,9 @@ namespace JewelryShop.ShortcutConfig
                 @HandMenuStick.started += instance.OnHandMenuStick;
                 @HandMenuStick.performed += instance.OnHandMenuStick;
                 @HandMenuStick.canceled += instance.OnHandMenuStick;
+                @Warp.started += instance.OnWarp;
+                @Warp.performed += instance.OnWarp;
+                @Warp.canceled += instance.OnWarp;
             }
 
             /// <summary>
@@ -7268,6 +7298,9 @@ namespace JewelryShop.ShortcutConfig
                 @HandMenuStick.started -= instance.OnHandMenuStick;
                 @HandMenuStick.performed -= instance.OnHandMenuStick;
                 @HandMenuStick.canceled -= instance.OnHandMenuStick;
+                @Warp.started -= instance.OnWarp;
+                @Warp.performed -= instance.OnWarp;
+                @Warp.canceled -= instance.OnWarp;
             }
 
             /// <summary>
@@ -10661,6 +10694,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnHandMenuStick(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Warp" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnWarp(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Teleop" which allows adding and removing callbacks.
