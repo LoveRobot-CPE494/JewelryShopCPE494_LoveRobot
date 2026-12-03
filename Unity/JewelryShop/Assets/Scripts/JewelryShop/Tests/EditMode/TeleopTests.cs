@@ -22,20 +22,6 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void Messages_PumpAndEngageWithYawAndScale_MatchTheBridgeWireFormat()
-        {
-            Assert.AreEqual("{\"type\":\"pump\",\"mode\":\"suck\"}",
-                TeleopMessages.Pump(PumpMode.Suck));
-            Assert.AreEqual("{\"type\":\"pump\",\"mode\":\"off\"}",
-                TeleopMessages.Pump(PumpMode.Off));
-            Assert.AreEqual("{\"type\":\"pump\",\"mode\":\"blow\"}",
-                TeleopMessages.Pump(PumpMode.Blow));
-            Assert.AreEqual("{\"type\":\"engage\",\"x\":0.1235,\"y\":-0.5000,\"z\":2.0000,"
-                + "\"yaw\":-90.5000,\"scale\":0.2500}",
-                TeleopMessages.Engage(0.12346f, -0.5f, 2f, -90.5f, 0.25f));
-        }
-
-        [Test]
         public void HasSentRecently_FalseUntilFirstSend()
         {
             Assert.IsFalse(new TeleopSendTracker().HasSentRecently(0));

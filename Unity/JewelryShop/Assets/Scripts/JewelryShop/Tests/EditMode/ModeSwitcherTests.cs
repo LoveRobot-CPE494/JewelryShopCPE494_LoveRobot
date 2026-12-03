@@ -126,41 +126,28 @@ namespace JewelryShop.Tests
             Assert.That(_host.Calls, Is.EqualTo(new[] { "shutdown" }));
         }
 
-        [TestCase(AppMode.Ar, true, false, true)]
+        [TestCase(AppMode.Ar, true, false, false)]
         [TestCase(AppMode.Game, false, true, false)]
-        public void RightMenu_MarksTheCurrentModeAndEnablesHomeInArOnly(
-            AppMode current, bool arIsCurrent, bool gameIsCurrent, bool homeIsEnabled)
+        public void RightMenu_MarksTheCurrentModeAndDisablesHome(
+            AppMode current, bool arIsCurrent, bool gameIsCurrent, bool homeIsCurrent)
         {
-            var slots = RightHandMenu.Build(current, _ => { }, () => { });
+            var slots = RightHandMenu.Build(current, _ => { });
             Assert.That(slots.Count, Is.EqualTo(3));
             Assert.That(slots[0].Label, Is.EqualTo("AR"));
             Assert.That(slots[0].IsCurrent, Is.EqualTo(arIsCurrent));
             Assert.That(slots[1].Label, Is.EqualTo("Game"));
             Assert.That(slots[1].IsCurrent, Is.EqualTo(gameIsCurrent));
             Assert.That(slots[2].Label, Is.EqualTo("Home"));
-            Assert.That(slots[2].IsCurrent, Is.False);
-            Assert.That(slots[2].IsEnabled, Is.EqualTo(homeIsEnabled));
-            Assert.That(slots[2].Reason, Is.EqualTo(homeIsEnabled ? null : "AR Mode only"));
-        }
-
-        [TestCase(AppMode.Ar, 1)]
-        [TestCase(AppMode.Game, 0)]
-        public void RightMenu_SelectingHome_AsksForHomeInArOnly(AppMode current, int expected)
-        {
-            var homes = 0;
-            var menu = new HandMenu(RightHandMenu.Build(current, _ => { }, () => homes++),
-                HandMenuTuning.Default);
-            menu.Open();
-            // Home is at the right.
-            menu.Tick(1f, 0f, 0.2f); menu.Tick(0f, 0f, 0.016f);
-            Assert.That(homes, Is.EqualTo(expected));
+            Assert.That(slots[2].IsCurrent, Is.EqualTo(homeIsCurrent));
+            Assert.That(slots[2].IsEnabled, Is.False);
+            Assert.That(slots[2].Reason, Is.EqualTo("comes with Teleop input (019-03)"));
         }
 
         [Test]
         public void RightMenu_SelectingAModeAsksTheSwitcher_AndTheCurrentOneIsInert()
         {
             var switcher = new ModeSwitcher(AppMode.Game, _host);
-            var menu = new HandMenu(RightHandMenu.Build(AppMode.Game, switcher.Request, () => { }),
+            var menu = new HandMenu(RightHandMenu.Build(AppMode.Game, switcher.Request),
                 HandMenuTuning.Default);
             menu.Open();
             // Game is at the top and current: nothing happens, the menu stays open.

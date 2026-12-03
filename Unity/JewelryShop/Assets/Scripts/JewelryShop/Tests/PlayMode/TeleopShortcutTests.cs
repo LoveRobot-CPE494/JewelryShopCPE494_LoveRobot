@@ -5,7 +5,6 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
 using JewelryShop.Core;
-using JewelryShop.HandMenus;
 using JewelryShop.Networking;
 using JewelryShop.Teleop;
 using NUnit.Framework;
@@ -35,7 +34,7 @@ namespace JewelryShop.Tests
 
         private static readonly Vector3 s_hand = new Vector3(0.1f, 0.2f, 0.3f);
         private static readonly string s_engage =
-            TeleopMessages.Engage(s_hand.x, s_hand.y, s_hand.z, 0f, 1f);
+            TeleopMessages.Engage(s_hand.x, s_hand.y, s_hand.z);
         private static readonly string s_pose = TeleopMessages.Pose(s_hand.x, s_hand.y, s_hand.z);
 
         private readonly List<InputDevice> _devices = new List<InputDevice>();
@@ -133,63 +132,27 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Update_EngageKeyPressedThenPressedAgain_SendsEngagePosesThenRelease()
-        {
-            yield return Begin();
-
-            yield return Hold(Key.E);
-            yield return Hold();
-            AssertEngagedStream(Received());
-            yield return Hold(Key.E);
-
-            Assert.That(Received(), Is.EqualTo(new[] { TeleopMessages.Release }));
-        }
-
-        [UnityTest]
-        public IEnumerator Update_TriggerAndGripKeysWhileNotEngaged_SendNothing()
+        public IEnumerator Update_TriggerKeyHeldThenReleased_SendsPumpOnThenOff()
         {
             yield return Begin();
 
             yield return Hold(Key.T);
-            yield return Hold(Key.G);
             yield return Hold();
-
-            Assert.That(Received(), Is.Empty);
-        }
-
-        [UnityTest]
-        public IEnumerator Update_TriggerThenGripKeysWhileEngaged_SuckHoldBlowHold()
-        {
-            yield return Begin();
-            yield return Hold(Key.E);
-            yield return Hold();
-            Received();
-
-            yield return Hold(Key.T);
-            yield return Hold();
-            yield return Hold(Key.G);
-            yield return Hold();
-
-            Assert.That(Pumps(Received()), Is.EqualTo(new[]
-            {
-                TeleopMessages.Pump(PumpMode.Suck), TeleopMessages.Pump(PumpMode.Off),
-                TeleopMessages.Pump(PumpMode.Blow), TeleopMessages.Pump(PumpMode.Off),
-            }));
-        }
-
-        [UnityTest]
-        public IEnumerator Update_EngageEndedWhileTriggerHeld_HoldsThePumpThenReleases()
-        {
-            yield return Begin();
-            yield return Hold(Key.E);
-            yield return Hold();
-            yield return Hold(Key.T);
-            Received();
-
-            yield return Hold(Key.T, Key.E);
 
             Assert.That(Received(), Is.EqualTo(new[]
-                { TeleopMessages.Pump(PumpMode.Off), TeleopMessages.Release }));
+                { TeleopMessages.Grip(true), TeleopMessages.Grip(false) }));
+        }
+
+        [UnityTest]
+        public IEnumerator Update_GripKeyHeldThenReleased_SendsEngagePosesRelease()
+        {
+            yield return Begin();
+
+            yield return Hold(Key.G);
+            AssertEngagedStream(Received());
+            yield return Hold();
+
+            Assert.That(Last(Received()), Is.EqualTo(TeleopMessages.Release));
         }
 
         [UnityTest]
@@ -197,9 +160,9 @@ namespace JewelryShop.Tests
         {
             yield return Begin();
 
-            yield return Hold(Key.E, Key.R, Key.F);
+            yield return Hold(Key.G, Key.R, Key.F);
             AssertEngagedStream(Received());
-            yield return Hold(Key.R);
+            yield return Hold(Key.G, Key.R);
 
             Assert.That(HeightOf(Last(Received())), Is.GreaterThan(s_hand.y));
         }
@@ -207,11 +170,11 @@ namespace JewelryShop.Tests
         [UnityTest]
         public IEnumerator Update_StickInDeadzoneThenFullDown_KeepsThenLowersTheHeight()
         {
-            var controller = AddTrackedController();
+            var controller = AddController();
             yield return Begin();
 
             Queue(controller, "thumbstick", new Vector2(0f, 0.2f));
-            yield return Hold(Key.E);
+            yield return Hold(Key.G);
             AssertEngagedStream(Received());
             Queue(controller, "thumbstick", new Vector2(0f, -1f));
             yield return Wait();
@@ -220,59 +183,73 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Update_ControllerButtons_EngagePumpAndStop()
+        public IEnumerator Update_ControllerButtons_SendTheSameMessagesAsTheKeys()
         {
-            var controller = AddTrackedController();
+            var controller = AddController();
             yield return Begin();
 
-            Queue(controller, "primaryButton", 1f);
-            yield return Wait();
-            AssertEngagedStream(Received());
             Queue(controller, "triggerButton", 1f);
+            yield return Wait();
+            Queue(controller, "primaryButton", 1f);
             yield return Wait();
             Queue(controller, "secondaryButton", 1f);
             yield return Wait();
 
-            var messages = Received();
-            messages.RemoveAll(m => m == s_pose);
-            Assert.That(messages, Is.EqualTo(new[]
+            Assert.That(Received(), Is.EqualTo(new[]
             {
-                TeleopMessages.Pump(PumpMode.Suck), TeleopMessages.Pump(PumpMode.Off),
+                TeleopMessages.Grip(true), TeleopMessages.Home,
                 TeleopMessages.Stop, TeleopMessages.Stop, TeleopMessages.Stop,
             }));
         }
 
         [UnityTest]
-        public IEnumerator Update_ControllerUntrackedPastTheGrace_SendsRelease()
+        public IEnumerator Update_KeyReleasedWhileControllerGrips_StaysEngagedUntilBothRelease()
         {
-            var controller = AddTrackedController();
+            var controller = AddController();
             yield return Begin();
-            Queue(controller, "primaryButton", 1f);
+
+            yield return Hold(Key.G);
+            Queue(controller, "gripButton", 1f);
             yield return Wait();
+            yield return Hold();
             AssertEngagedStream(Received());
-
-            Queue(controller, "isTracked", 0f);
+            Queue(controller, "gripButton", 0f);
             yield return Wait();
 
-            Assert.That(Received(), Is.EqualTo(new[] { TeleopMessages.Release }));
+            Assert.That(Last(Received()), Is.EqualTo(TeleopMessages.Release));
         }
 
         [UnityTest]
-        public IEnumerator Update_DeviceAddedAfterStopWithEngageHeld_DoesNotEngageAgain()
+        public IEnumerator Update_ControllerLostWhileGripping_SendsRelease()
+        {
+            var controller = AddController();
+            yield return Begin();
+            Queue(controller, "gripButton", 1f);
+            yield return Wait();
+            AssertEngagedStream(Received());
+
+            InputSystem.RemoveDevice(controller);
+            yield return Wait();
+
+            Assert.That(Last(Received()), Is.EqualTo(TeleopMessages.Release));
+        }
+
+        [UnityTest]
+        public IEnumerator Update_DeviceAddedAfterStopWithGripHeld_DoesNotEngageAgain()
         {
             yield return Begin();
-            yield return Hold(Key.E);
-            yield return Hold(Key.E, Key.Space);
+            yield return Hold(Key.G);
+            yield return Hold(Key.G, Key.Space);
             Assert.That(Last(Received()), Is.EqualTo(TeleopMessages.Stop));
 
-            AddTrackedController();
+            AddController();
             yield return Wait();
 
             Assert.That(Received(), Is.Empty);
         }
 
         [UnityTest]
-        public IEnumerator Update_SimulatedControllerPrimaryButton_IsIgnored()
+        public IEnumerator Update_SimulatedControllerGrip_IsIgnored()
         {
             var simulated = InputSystem.AddDevice<XRSimulatedController>();
             _devices.Add(simulated);
@@ -280,55 +257,34 @@ namespace JewelryShop.Tests
             yield return Begin();
 
             InputSystem.QueueStateEvent(simulated,
-                new XRSimulatedControllerState().WithButton(ControllerButton.PrimaryButton));
+                new XRSimulatedControllerState().WithButton(ControllerButton.GripButton));
             yield return Wait();
 
-            Assert.That(simulated.primaryButton.isPressed, Is.True, "precondition");
+            Assert.That(simulated.gripButton.isPressed, Is.True, "precondition");
             Assert.That(Received(), Is.Empty);
         }
 
         [UnityTest]
-        public IEnumerator Update_NoHandWired_EngagesOnlyOnceTheControllerHasAPose()
+        public IEnumerator Update_NoHandWired_WaitsForAControllerPose()
         {
             _teleop.rightController = null;
-            var controller = AddTrackedController();
+            var controller = AddController();
             yield return Begin();
 
-            Queue(controller, "primaryButton", 1f);
-            yield return Wait();
-            Queue(controller, "primaryButton", 0f);
+            Queue(controller, "gripButton", 1f);
             yield return Wait();
             Assert.That(Received(), Is.Empty);
             Queue(controller, "devicePosition", s_hand);
             yield return Wait();
-            Queue(controller, "primaryButton", 1f);
-            yield return Wait();
 
             AssertEngagedStream(Received());
         }
 
         [UnityTest]
-        public IEnumerator Update_HandMenuOpenedWhileEngaged_SendsReleaseAndStaysOffAfterClose()
-        {
-            var menu = AddHandMenu();
-            yield return Begin();
-            yield return Hold(Key.E);
-            AssertEngagedStream(Received());
-
-            menu.Menu.Open();
-            yield return Wait();
-            Assert.That(Received(), Is.EqualTo(new[] { TeleopMessages.Release }));
-            menu.Menu.Close();
-            yield return Wait();
-
-            Assert.That(Received(), Is.Empty);
-        }
-
-        [UnityTest]
-        public IEnumerator OnDisable_Engaged_ReleasesOnceAndNeedsANewPress()
+        public IEnumerator OnDisable_GripHeld_ReleasesOnceAndNeedsANewPress()
         {
             yield return Begin();
-            yield return Hold(Key.E);
+            yield return Hold(Key.G);
             AssertEngagedStream(Received());
 
             _teleop.enabled = false;
@@ -339,7 +295,7 @@ namespace JewelryShop.Tests
             yield return Hold();
             Assert.That(Received(), Is.Empty);
 
-            yield return Hold(Key.E);
+            yield return Hold(Key.G);
             AssertEngagedStream(Received());
         }
 
@@ -358,31 +314,13 @@ namespace JewelryShop.Tests
             Assert.That(Received(), Is.EqualTo(new[] { TeleopMessages.Release }));
         }
 
-        // A real right Controller reports its own tracking; Teleop follows it.
-        private InputDevice AddTrackedController()
+        private InputDevice AddController()
         {
             var controller = InputSystem.AddDevice(ControllerLayout);
             _devices.Add(controller);
             InputSystem.SetDeviceUsage(controller, CommonUsages.RightHand);
-            Queue(controller, "isTracked", 1f);
             return controller;
         }
-
-        // A right Hand Menu in AR Mode, wired to Teleop before either starts.
-        private RightHandMenuBehaviour AddHandMenu()
-        {
-            var menu = _root.AddComponent<RightHandMenuBehaviour>();
-            typeof(RightHandMenuBehaviour)
-                .GetField("_mode", BindingFlags.NonPublic | BindingFlags.Instance)
-                .SetValue(menu, AppMode.Ar);
-            typeof(MG400Teleop)
-                .GetField("_rightHandMenu", BindingFlags.NonPublic | BindingFlags.Instance)
-                .SetValue(_teleop, menu);
-            return menu;
-        }
-
-        private static List<string> Pumps(List<string> messages) =>
-            messages.FindAll(m => m.StartsWith("{\"type\":\"pump\""));
 
         private static void Queue<T>(InputDevice device, string control, T value) where T : struct
         {
