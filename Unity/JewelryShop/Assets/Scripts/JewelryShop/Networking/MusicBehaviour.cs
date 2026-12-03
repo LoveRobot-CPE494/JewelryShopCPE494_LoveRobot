@@ -4,8 +4,9 @@ using UnityEngine;
 namespace JewelryShop.Networking
 {
     /// <summary>
-    /// 2D music on its own AudioSource (never the voice sources): the config's tracks in random
-    /// order, a new one whenever one ends. Ducks while the Staff Call is active and follows the
+    /// Music from where its AudioSource stands (never the voice sources): the config's tracks in
+    /// random order, a new one whenever one ends. It fades with distance like the voice (ADR-0030):
+    /// 3D for the Customer; for the Staff no direction, by how far Cheryll is. Ducks while the Staff Call is active and follows the
     /// saved <see cref="MusicStore"/> choices. With no track it stays silent and warns once; with
     /// no Staff Call wired it never ducks.
     /// </summary>
@@ -17,10 +18,13 @@ namespace JewelryShop.Networking
         [Tooltip("Optional; without it the music never ducks.")]
         [SerializeField] private StaffCallBehaviour _call;
 
+        [Tooltip("Staff Console only: Cheryll. The music is then plain and fades by her distance.")]
+        [SerializeField] private Transform _distanceFrom;
+
         private MusicMixer _mixer;
+        private MusicSettings _settings;
         private AudioClip[] _tracks = { };
         private int _last = -1;
-        private float _defaultVolume;
 
         private void Awake()
         {
@@ -31,11 +35,15 @@ namespace JewelryShop.Networking
                 enabled = false;
                 return;
             }
-            var settings = MusicConfig.SettingsOrDefaults(_config, this);
-            _defaultVolume = settings.DefaultVolume;
-            _mixer = new MusicMixer(settings);
+            _settings = MusicConfig.SettingsOrDefaults(_config, this);
+            _mixer = new MusicMixer(_settings);
             _source.loop = false;
-            _source.spatialBlend = 0f;
+            _source.spatialBlend = _distanceFrom == null ? 1f : 0f;
+            // Linear, never logarithmic: only linear reaches true silence at the far distance.
+            _source.rolloffMode = AudioRolloffMode.Linear;
+            _source.minDistance = _settings.NearMeters;
+            _source.maxDistance = _settings.FarMeters;
+            _source.dopplerLevel = 0f; // no pitch bend when the Customer warps
             _source.playOnAwake = false;
             if (_config != null) _tracks = _config.Tracks;
             if (_tracks.Length == 0)
@@ -66,8 +74,19 @@ namespace JewelryShop.Networking
             var session = _call != null ? _call.Session : null; // null until the call's Start
             _mixer.SetCallActive(MusicMixer.IsDucking(session?.State));
             _mixer.Tick(Time.unscaledDeltaTime);
-            _source.volume = _mixer.Volume;
+            ApplyVolume();
             if (MusicStore.IsOn && !_source.isPlaying && !AudioListener.pause) PlayNext();
+        }
+
+        private void ApplyVolume() => _source.volume = _mixer.Volume * StaffDistanceVolume();
+
+        // The Customer's source fades by itself in 3D.
+        private float StaffDistanceVolume()
+        {
+            if (_distanceFrom == null) return 1f;
+            var offset = _distanceFrom.position - _source.transform.position;
+            return VoiceMath.DistanceVolume(new Vector2(offset.x, offset.z).magnitude,
+                _settings.NearMeters, _settings.FarMeters);
         }
 
         private void PlayNext()
@@ -80,8 +99,8 @@ namespace JewelryShop.Networking
 
         private void Refresh()
         {
-            MusicStore.Apply(_mixer, _defaultVolume);
-            _source.volume = _mixer.Volume;
+            MusicStore.Apply(_mixer, _settings.DefaultVolume);
+            ApplyVolume();
             if (!MusicStore.IsOn) _source.Stop(); // Update starts the next track once it is on
         }
     }

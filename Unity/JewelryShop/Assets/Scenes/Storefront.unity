@@ -4330,7 +4330,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 269002213}
+  m_Father: {fileID: 1756878378}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1011619186
 MonoBehaviour:
@@ -4347,6 +4347,7 @@ MonoBehaviour:
   _source: {fileID: 1011619187}
   _config: {fileID: 11400000, guid: 1cb5c3c8bf3c0484d9a8f2b8cadb0e81, type: 2}
   _call: {fileID: 350033156}
+  _distanceFrom: {fileID: 0}
 --- !u!82 &1011619187
 AudioSource:
   m_ObjectHideFlags: 0
@@ -7779,6 +7780,7 @@ Transform:
   - {fileID: 1986475303}
   - {fileID: 1143079359}
   - {fileID: 1720882346}
+  - {fileID: 1011619185}
   m_Father: {fileID: 269002213}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1756878379
@@ -10479,9 +10481,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8242398283885562118, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1288025576}
-    - targetCorrespondingSourceObject: {fileID: 8242398283885562118, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1011619185}
     - targetCorrespondingSourceObject: {fileID: 8242398283885562118, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1756878378}

@@ -116,13 +116,38 @@ namespace JewelryShop.Tests
         [Test]
         public void Settings_OutOfRange_ClampedWithWarnings()
         {
-            var settings = new MusicSettings { DefaultVolume = 3f, DuckFraction = -1f, FadeSeconds = 0f };
+            var settings = MusicSettings.Defaults;
+            settings.DefaultVolume = 3f;
+            settings.DuckFraction = -1f;
+            settings.FadeSeconds = 0f;
             var warnings = new List<string>();
             var valid = settings.Validated(warnings);
             Assert.That(valid.DefaultVolume, Is.EqualTo(1f));
             Assert.That(valid.DuckFraction, Is.EqualTo(0f));
             Assert.That(valid.FadeSeconds, Is.EqualTo(MusicSettings.Defaults.FadeSeconds));
             Assert.That(warnings.Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void Settings_DistancesUnset_FallBackToDefaults()
+        {
+            var settings = MusicSettings.Defaults;
+            settings.NearMeters = 0f;
+            settings.FarMeters = 0f;
+            var warnings = new List<string>();
+            var valid = settings.Validated(warnings);
+            Assert.That(valid.NearMeters, Is.EqualTo(1.5f));
+            Assert.That(valid.FarMeters, Is.EqualTo(15f));
+            Assert.That(warnings.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void Settings_FarBelowNear_FarFallsBack()
+        {
+            var settings = MusicSettings.Defaults;
+            settings.NearMeters = 20f;
+            settings.FarMeters = 10f;
+            Assert.That(settings.Validated(new List<string>()).FarMeters, Is.EqualTo(20.5f));
         }
 
         [Test]

@@ -16,6 +16,8 @@ MonoBehaviour:
     DefaultVolume: 0.2
     DuckFraction: 0.25
     FadeSeconds: 1
+    NearMeters: 1.5
+    FarMeters: 15
   _tracks:
   - {fileID: 8300000, guid: e37fe2d746215e844b64c3b37f38d7a4, type: 3}
   - {fileID: 8300000, guid: 908d9ad2407ce704f8c68d68d378737e, type: 3}
