@@ -46,6 +46,10 @@ _Avoid_: purchase, cart
 The tray on the Checkout Counter that holds the Gems the Customer has added to the Order
 _Avoid_: basket, cart, drop zone
 
+**Order Panel**:
+The panel that shows the Order: each Gem with its Price, and the total. The Customer's Order Panel floats above the Order Tray; the Staff Console has a read-only one
+_Avoid_: order screen, order display, cart panel
+
 **Gem Details**:
 The catalog facts of one Cut + Color, such as its name, carat and clarity, shown to the Customer
 _Avoid_: gem info, spec sheet, stats
