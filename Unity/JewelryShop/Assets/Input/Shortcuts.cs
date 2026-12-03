@@ -700,6 +700,26 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": true,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""HandMenuToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""78015304-e87e-4622-b10f-b3bb3e7df351"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""HandMenuStick"",
+                    ""type"": ""Value"",
+                    ""id"": ""f158c0a1-cfe1-4f46-a671-6d79fa0d18dc"",
+                    ""expectedControlType"": ""Vector2"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -755,6 +775,94 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""RollScroll"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""68604f24-3e70-40c7-b38f-781f54ce0f25"",
+                    ""path"": ""<Keyboard>/b"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""8c674c14-d33e-4032-acff-3954301748ae"",
+                    ""path"": ""<XRController>{RightHand}/{Primary2DAxisClick}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""HandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": ""Keys"",
+                    ""id"": ""f1fa5a4d-c98e-4f6a-985f-d128ddce64a4"",
+                    ""path"": ""2DVector"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": true,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": ""up"",
+                    ""id"": ""47118bd9-de4f-4a32-a20c-f1139388ac28"",
+                    ""path"": ""<Keyboard>/numpad8"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""down"",
+                    ""id"": ""97013031-3cc2-40c9-9e8e-50bcdd1fac61"",
+                    ""path"": ""<Keyboard>/numpad2"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""left"",
+                    ""id"": ""f3939c04-8752-48de-b92b-a04133eb0590"",
+                    ""path"": ""<Keyboard>/numpad4"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""right"",
+                    ""id"": ""2d11e3c4-cab1-4dfd-819d-7fd9b8b791ce"",
+                    ""path"": ""<Keyboard>/numpad6"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""a6cea1bb-defe-481b-9bbb-f24d38321718"",
+                    ""path"": ""<XRController>{RightHand}/{Primary2DAxis}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""HandMenuStick"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -832,6 +940,16 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": true,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""HandMenuToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""111d02b4-05db-43ff-9348-12065a0c1e38"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
                     ""priority"": 0
                 }
             ],
@@ -976,6 +1094,162 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""Position"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""e566d532-39af-4469-85a7-893607299045"",
+                    ""path"": ""<Keyboard>/b"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""621bf68d-e7f7-4e33-b8a2-61be8688b6ec"",
+                    ""path"": ""<XRController>{RightHand}/{Primary2DAxisClick}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""HandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                }
+            ]
+        },
+        {
+            ""name"": ""Controller Model"",
+            ""id"": ""c2d6ebfa-bf1e-4ee1-b984-d5468d139bcf"",
+            ""actions"": [
+                {
+                    ""name"": ""Left Grip Position"",
+                    ""type"": ""Value"",
+                    ""id"": ""d6c04f0e-3d8e-420e-b75a-9a4981248e6b"",
+                    ""expectedControlType"": ""Vector3"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""Left Grip Rotation"",
+                    ""type"": ""Value"",
+                    ""id"": ""d94bf17b-c496-4663-b941-62bc8f32815e"",
+                    ""expectedControlType"": ""Quaternion"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""Right Grip Position"",
+                    ""type"": ""Value"",
+                    ""id"": ""40316764-c6d6-406d-828f-5ca6c31e569d"",
+                    ""expectedControlType"": ""Vector3"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""Right Grip Rotation"",
+                    ""type"": ""Value"",
+                    ""id"": ""1f58952a-aace-4f6f-854a-b270160046ac"",
+                    ""expectedControlType"": ""Quaternion"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""Left Tracking State"",
+                    ""type"": ""Value"",
+                    ""id"": ""bb1ef4a1-267c-4f0c-8d21-f3c57a7b3c2c"",
+                    ""expectedControlType"": ""Integer"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""Right Tracking State"",
+                    ""type"": ""Value"",
+                    ""id"": ""408ad03a-bce8-40db-83f5-dfc8825a916f"",
+                    ""expectedControlType"": ""Integer"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
+                }
+            ],
+            ""bindings"": [
+                {
+                    ""name"": """",
+                    ""id"": ""7f1bf700-7890-4abf-bd79-b9b32fb2df83"",
+                    ""path"": ""<XRController>{LeftHand}/devicePosition"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Left Grip Position"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""e8c482d0-d9a1-44bf-bacc-0bd4b797677c"",
+                    ""path"": ""<XRController>{LeftHand}/deviceRotation"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Left Grip Rotation"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""02fd2c89-9ad1-498f-8dd8-244d80f368f9"",
+                    ""path"": ""<XRController>{RightHand}/devicePosition"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Right Grip Position"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""675120c2-12cb-4077-a8d9-b1cd12d78f2f"",
+                    ""path"": ""<XRController>{RightHand}/deviceRotation"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Right Grip Rotation"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""6d4e148b-6113-43c2-87b4-f8528e7a3943"",
+                    ""path"": ""<XRController>{LeftHand}/trackingState"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Left Tracking State"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""7aeb8d77-e279-4f62-8b80-2df9e13aaad4"",
+                    ""path"": ""<XRController>{RightHand}/trackingState"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Right Tracking State"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6241,6 +6515,8 @@ namespace JewelryShop.ShortcutConfig
             m_Storefront_RollHold = m_Storefront.FindAction("RollHold", throwIfNotFound: true);
             m_Storefront_Roll = m_Storefront.FindAction("Roll", throwIfNotFound: true);
             m_Storefront_RollScroll = m_Storefront.FindAction("RollScroll", throwIfNotFound: true);
+            m_Storefront_HandMenuToggle = m_Storefront.FindAction("HandMenuToggle", throwIfNotFound: true);
+            m_Storefront_HandMenuStick = m_Storefront.FindAction("HandMenuStick", throwIfNotFound: true);
             // Teleop
             m_Teleop = asset.FindActionMap("Teleop", throwIfNotFound: true);
             m_Teleop_Grip = m_Teleop.FindAction("Grip", throwIfNotFound: true);
@@ -6250,6 +6526,15 @@ namespace JewelryShop.ShortcutConfig
             m_Teleop_UpDown = m_Teleop.FindAction("UpDown", throwIfNotFound: true);
             m_Teleop_StickNudge = m_Teleop.FindAction("StickNudge", throwIfNotFound: true);
             m_Teleop_Position = m_Teleop.FindAction("Position", throwIfNotFound: true);
+            m_Teleop_HandMenuToggle = m_Teleop.FindAction("HandMenuToggle", throwIfNotFound: true);
+            // Controller Model
+            m_ControllerModel = asset.FindActionMap("Controller Model", throwIfNotFound: true);
+            m_ControllerModel_LeftGripPosition = m_ControllerModel.FindAction("Left Grip Position", throwIfNotFound: true);
+            m_ControllerModel_LeftGripRotation = m_ControllerModel.FindAction("Left Grip Rotation", throwIfNotFound: true);
+            m_ControllerModel_RightGripPosition = m_ControllerModel.FindAction("Right Grip Position", throwIfNotFound: true);
+            m_ControllerModel_RightGripRotation = m_ControllerModel.FindAction("Right Grip Rotation", throwIfNotFound: true);
+            m_ControllerModel_LeftTrackingState = m_ControllerModel.FindAction("Left Tracking State", throwIfNotFound: true);
+            m_ControllerModel_RightTrackingState = m_ControllerModel.FindAction("Right Tracking State", throwIfNotFound: true);
             // XRI Head
             m_XRIHead = asset.FindActionMap("XRI Head", throwIfNotFound: true);
             m_XRIHead_Position = m_XRIHead.FindAction("Position", throwIfNotFound: true);
@@ -6430,6 +6715,7 @@ namespace JewelryShop.ShortcutConfig
             UnityEngine.Debug.Assert(!m_Staff.enabled, "This will cause a leak and performance issues, Shortcuts.Staff.Disable() has not been called.");
             UnityEngine.Debug.Assert(!m_Storefront.enabled, "This will cause a leak and performance issues, Shortcuts.Storefront.Disable() has not been called.");
             UnityEngine.Debug.Assert(!m_Teleop.enabled, "This will cause a leak and performance issues, Shortcuts.Teleop.Disable() has not been called.");
+            UnityEngine.Debug.Assert(!m_ControllerModel.enabled, "This will cause a leak and performance issues, Shortcuts.ControllerModel.Disable() has not been called.");
             UnityEngine.Debug.Assert(!m_XRIHead.enabled, "This will cause a leak and performance issues, Shortcuts.XRIHead.Disable() has not been called.");
             UnityEngine.Debug.Assert(!m_XRILeft.enabled, "This will cause a leak and performance issues, Shortcuts.XRILeft.Disable() has not been called.");
             UnityEngine.Debug.Assert(!m_XRILeftInteraction.enabled, "This will cause a leak and performance issues, Shortcuts.XRILeftInteraction.Disable() has not been called.");
@@ -6634,22 +6920,18 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Staff/Point".
             /// </summary>
             public InputAction @Point => m_Wrapper.m_Staff_Point;
-
             /// <summary>
             /// Provides access to the underlying input action "Staff/OrderPanelToggle".
             /// </summary>
             public InputAction @OrderPanelToggle => m_Wrapper.m_Staff_OrderPanelToggle;
-
             /// <summary>
             /// Provides access to the underlying input action "Staff/HeaderToggle".
             /// </summary>
             public InputAction @HeaderToggle => m_Wrapper.m_Staff_HeaderToggle;
-
             /// <summary>
             /// Provides access to the underlying input action "Staff/OperatorPanelToggle".
             /// </summary>
             public InputAction @OperatorPanelToggle => m_Wrapper.m_Staff_OperatorPanelToggle;
-
             /// <summary>
             /// Provides access to the underlying input action "Staff/ConsolePanelsToggle".
             /// </summary>
@@ -6876,6 +7158,8 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Storefront_RollHold;
         private readonly InputAction m_Storefront_Roll;
         private readonly InputAction m_Storefront_RollScroll;
+        private readonly InputAction m_Storefront_HandMenuToggle;
+        private readonly InputAction m_Storefront_HandMenuStick;
         /// <summary>
         /// Provides access to input actions defined in input action map "Storefront".
         /// </summary>
@@ -6903,6 +7187,14 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Storefront/RollScroll".
             /// </summary>
             public InputAction @RollScroll => m_Wrapper.m_Storefront_RollScroll;
+            /// <summary>
+            /// Provides access to the underlying input action "Storefront/HandMenuToggle".
+            /// </summary>
+            public InputAction @HandMenuToggle => m_Wrapper.m_Storefront_HandMenuToggle;
+            /// <summary>
+            /// Provides access to the underlying input action "Storefront/HandMenuStick".
+            /// </summary>
+            public InputAction @HandMenuStick => m_Wrapper.m_Storefront_HandMenuStick;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -6941,6 +7233,12 @@ namespace JewelryShop.ShortcutConfig
                 @RollScroll.started += instance.OnRollScroll;
                 @RollScroll.performed += instance.OnRollScroll;
                 @RollScroll.canceled += instance.OnRollScroll;
+                @HandMenuToggle.started += instance.OnHandMenuToggle;
+                @HandMenuToggle.performed += instance.OnHandMenuToggle;
+                @HandMenuToggle.canceled += instance.OnHandMenuToggle;
+                @HandMenuStick.started += instance.OnHandMenuStick;
+                @HandMenuStick.performed += instance.OnHandMenuStick;
+                @HandMenuStick.canceled += instance.OnHandMenuStick;
             }
 
             /// <summary>
@@ -6964,6 +7262,12 @@ namespace JewelryShop.ShortcutConfig
                 @RollScroll.started -= instance.OnRollScroll;
                 @RollScroll.performed -= instance.OnRollScroll;
                 @RollScroll.canceled -= instance.OnRollScroll;
+                @HandMenuToggle.started -= instance.OnHandMenuToggle;
+                @HandMenuToggle.performed -= instance.OnHandMenuToggle;
+                @HandMenuToggle.canceled -= instance.OnHandMenuToggle;
+                @HandMenuStick.started -= instance.OnHandMenuStick;
+                @HandMenuStick.performed -= instance.OnHandMenuStick;
+                @HandMenuStick.canceled -= instance.OnHandMenuStick;
             }
 
             /// <summary>
@@ -7008,6 +7312,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Teleop_UpDown;
         private readonly InputAction m_Teleop_StickNudge;
         private readonly InputAction m_Teleop_Position;
+        private readonly InputAction m_Teleop_HandMenuToggle;
         /// <summary>
         /// Provides access to input actions defined in input action map "Teleop".
         /// </summary>
@@ -7047,6 +7352,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Teleop/Position".
             /// </summary>
             public InputAction @Position => m_Wrapper.m_Teleop_Position;
+            /// <summary>
+            /// Provides access to the underlying input action "Teleop/HandMenuToggle".
+            /// </summary>
+            public InputAction @HandMenuToggle => m_Wrapper.m_Teleop_HandMenuToggle;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -7094,6 +7403,9 @@ namespace JewelryShop.ShortcutConfig
                 @Position.started += instance.OnPosition;
                 @Position.performed += instance.OnPosition;
                 @Position.canceled += instance.OnPosition;
+                @HandMenuToggle.started += instance.OnHandMenuToggle;
+                @HandMenuToggle.performed += instance.OnHandMenuToggle;
+                @HandMenuToggle.canceled += instance.OnHandMenuToggle;
             }
 
             /// <summary>
@@ -7126,6 +7438,9 @@ namespace JewelryShop.ShortcutConfig
                 @Position.started -= instance.OnPosition;
                 @Position.performed -= instance.OnPosition;
                 @Position.canceled -= instance.OnPosition;
+                @HandMenuToggle.started -= instance.OnHandMenuToggle;
+                @HandMenuToggle.performed -= instance.OnHandMenuToggle;
+                @HandMenuToggle.canceled -= instance.OnHandMenuToggle;
             }
 
             /// <summary>
@@ -7159,6 +7474,157 @@ namespace JewelryShop.ShortcutConfig
         /// Provides a new <see cref="TeleopActions" /> instance referencing this action map.
         /// </summary>
         public TeleopActions @Teleop => new TeleopActions(this);
+
+        // Controller Model
+        private readonly InputActionMap m_ControllerModel;
+        private List<IControllerModelActions> m_ControllerModelActionsCallbackInterfaces = new List<IControllerModelActions>();
+        private readonly InputAction m_ControllerModel_LeftGripPosition;
+        private readonly InputAction m_ControllerModel_LeftGripRotation;
+        private readonly InputAction m_ControllerModel_RightGripPosition;
+        private readonly InputAction m_ControllerModel_RightGripRotation;
+        private readonly InputAction m_ControllerModel_LeftTrackingState;
+        private readonly InputAction m_ControllerModel_RightTrackingState;
+        /// <summary>
+        /// Provides access to input actions defined in input action map "Controller Model".
+        /// </summary>
+        public struct ControllerModelActions
+        {
+            private @Shortcuts m_Wrapper;
+
+            /// <summary>
+            /// Construct a new instance of the input action map wrapper class.
+            /// </summary>
+            public ControllerModelActions(@Shortcuts wrapper) { m_Wrapper = wrapper; }
+            /// <summary>
+            /// Provides access to the underlying input action "ControllerModel/LeftGripPosition".
+            /// </summary>
+            public InputAction @LeftGripPosition => m_Wrapper.m_ControllerModel_LeftGripPosition;
+            /// <summary>
+            /// Provides access to the underlying input action "ControllerModel/LeftGripRotation".
+            /// </summary>
+            public InputAction @LeftGripRotation => m_Wrapper.m_ControllerModel_LeftGripRotation;
+            /// <summary>
+            /// Provides access to the underlying input action "ControllerModel/RightGripPosition".
+            /// </summary>
+            public InputAction @RightGripPosition => m_Wrapper.m_ControllerModel_RightGripPosition;
+            /// <summary>
+            /// Provides access to the underlying input action "ControllerModel/RightGripRotation".
+            /// </summary>
+            public InputAction @RightGripRotation => m_Wrapper.m_ControllerModel_RightGripRotation;
+            /// <summary>
+            /// Provides access to the underlying input action "ControllerModel/LeftTrackingState".
+            /// </summary>
+            public InputAction @LeftTrackingState => m_Wrapper.m_ControllerModel_LeftTrackingState;
+            /// <summary>
+            /// Provides access to the underlying input action "ControllerModel/RightTrackingState".
+            /// </summary>
+            public InputAction @RightTrackingState => m_Wrapper.m_ControllerModel_RightTrackingState;
+            /// <summary>
+            /// Provides access to the underlying input action map instance.
+            /// </summary>
+            public InputActionMap Get() { return m_Wrapper.m_ControllerModel; }
+            /// <inheritdoc cref="UnityEngine.InputSystem.InputActionMap.Enable()" />
+            public void Enable() { Get().Enable(); }
+            /// <inheritdoc cref="UnityEngine.InputSystem.InputActionMap.Disable()" />
+            public void Disable() { Get().Disable(); }
+            /// <inheritdoc cref="UnityEngine.InputSystem.InputActionMap.enabled" />
+            public bool enabled => Get().enabled;
+            /// <summary>
+            /// Implicitly converts an <see ref="ControllerModelActions" /> to an <see ref="InputActionMap" /> instance.
+            /// </summary>
+            public static implicit operator InputActionMap(ControllerModelActions set) { return set.Get(); }
+            /// <summary>
+            /// Adds <see cref="InputAction.started"/>, <see cref="InputAction.performed"/> and <see cref="InputAction.canceled"/> callbacks provided via <param cref="instance" /> on all input actions contained in this map.
+            /// </summary>
+            /// <param name="instance">Callback instance.</param>
+            /// <remarks>
+            /// If <paramref name="instance" /> is <c>null</c> or <paramref name="instance"/> have already been added this method does nothing.
+            /// </remarks>
+            /// <seealso cref="ControllerModelActions" />
+            public void AddCallbacks(IControllerModelActions instance)
+            {
+                if (instance == null || m_Wrapper.m_ControllerModelActionsCallbackInterfaces.Contains(instance)) return;
+                m_Wrapper.m_ControllerModelActionsCallbackInterfaces.Add(instance);
+                @LeftGripPosition.started += instance.OnLeftGripPosition;
+                @LeftGripPosition.performed += instance.OnLeftGripPosition;
+                @LeftGripPosition.canceled += instance.OnLeftGripPosition;
+                @LeftGripRotation.started += instance.OnLeftGripRotation;
+                @LeftGripRotation.performed += instance.OnLeftGripRotation;
+                @LeftGripRotation.canceled += instance.OnLeftGripRotation;
+                @RightGripPosition.started += instance.OnRightGripPosition;
+                @RightGripPosition.performed += instance.OnRightGripPosition;
+                @RightGripPosition.canceled += instance.OnRightGripPosition;
+                @RightGripRotation.started += instance.OnRightGripRotation;
+                @RightGripRotation.performed += instance.OnRightGripRotation;
+                @RightGripRotation.canceled += instance.OnRightGripRotation;
+                @LeftTrackingState.started += instance.OnLeftTrackingState;
+                @LeftTrackingState.performed += instance.OnLeftTrackingState;
+                @LeftTrackingState.canceled += instance.OnLeftTrackingState;
+                @RightTrackingState.started += instance.OnRightTrackingState;
+                @RightTrackingState.performed += instance.OnRightTrackingState;
+                @RightTrackingState.canceled += instance.OnRightTrackingState;
+            }
+
+            /// <summary>
+            /// Removes <see cref="InputAction.started"/>, <see cref="InputAction.performed"/> and <see cref="InputAction.canceled"/> callbacks provided via <param cref="instance" /> on all input actions contained in this map.
+            /// </summary>
+            /// <remarks>
+            /// Calling this method when <paramref name="instance" /> have not previously been registered has no side-effects.
+            /// </remarks>
+            /// <seealso cref="ControllerModelActions" />
+            private void UnregisterCallbacks(IControllerModelActions instance)
+            {
+                @LeftGripPosition.started -= instance.OnLeftGripPosition;
+                @LeftGripPosition.performed -= instance.OnLeftGripPosition;
+                @LeftGripPosition.canceled -= instance.OnLeftGripPosition;
+                @LeftGripRotation.started -= instance.OnLeftGripRotation;
+                @LeftGripRotation.performed -= instance.OnLeftGripRotation;
+                @LeftGripRotation.canceled -= instance.OnLeftGripRotation;
+                @RightGripPosition.started -= instance.OnRightGripPosition;
+                @RightGripPosition.performed -= instance.OnRightGripPosition;
+                @RightGripPosition.canceled -= instance.OnRightGripPosition;
+                @RightGripRotation.started -= instance.OnRightGripRotation;
+                @RightGripRotation.performed -= instance.OnRightGripRotation;
+                @RightGripRotation.canceled -= instance.OnRightGripRotation;
+                @LeftTrackingState.started -= instance.OnLeftTrackingState;
+                @LeftTrackingState.performed -= instance.OnLeftTrackingState;
+                @LeftTrackingState.canceled -= instance.OnLeftTrackingState;
+                @RightTrackingState.started -= instance.OnRightTrackingState;
+                @RightTrackingState.performed -= instance.OnRightTrackingState;
+                @RightTrackingState.canceled -= instance.OnRightTrackingState;
+            }
+
+            /// <summary>
+            /// Unregisters <param cref="instance" /> and unregisters all input action callbacks via <see cref="ControllerModelActions.UnregisterCallbacks(IControllerModelActions)" />.
+            /// </summary>
+            /// <seealso cref="ControllerModelActions.UnregisterCallbacks(IControllerModelActions)" />
+            public void RemoveCallbacks(IControllerModelActions instance)
+            {
+                if (m_Wrapper.m_ControllerModelActionsCallbackInterfaces.Remove(instance))
+                    UnregisterCallbacks(instance);
+            }
+
+            /// <summary>
+            /// Replaces all existing callback instances and previously registered input action callbacks associated with them with callbacks provided via <param cref="instance" />.
+            /// </summary>
+            /// <remarks>
+            /// If <paramref name="instance" /> is <c>null</c>, calling this method will only unregister all existing callbacks but not register any new callbacks.
+            /// </remarks>
+            /// <seealso cref="ControllerModelActions.AddCallbacks(IControllerModelActions)" />
+            /// <seealso cref="ControllerModelActions.RemoveCallbacks(IControllerModelActions)" />
+            /// <seealso cref="ControllerModelActions.UnregisterCallbacks(IControllerModelActions)" />
+            public void SetCallbacks(IControllerModelActions instance)
+            {
+                foreach (var item in m_Wrapper.m_ControllerModelActionsCallbackInterfaces)
+                    UnregisterCallbacks(item);
+                m_Wrapper.m_ControllerModelActionsCallbackInterfaces.Clear();
+                AddCallbacks(instance);
+            }
+        }
+        /// <summary>
+        /// Provides a new <see cref="ControllerModelActions" /> instance referencing this action map.
+        /// </summary>
+        public ControllerModelActions @ControllerModel => new ControllerModelActions(this);
 
         // XRI Head
         private readonly InputActionMap m_XRIHead;
@@ -10181,6 +10647,20 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnRollScroll(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "HandMenuToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnHandMenuToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "HandMenuStick" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnHandMenuStick(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Teleop" which allows adding and removing callbacks.
@@ -10238,6 +10718,63 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnPosition(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "HandMenuToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnHandMenuToggle(InputAction.CallbackContext context);
+        }
+        /// <summary>
+        /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Controller Model" which allows adding and removing callbacks.
+        /// </summary>
+        /// <seealso cref="ControllerModelActions.AddCallbacks(IControllerModelActions)" />
+        /// <seealso cref="ControllerModelActions.RemoveCallbacks(IControllerModelActions)" />
+        public interface IControllerModelActions
+        {
+            /// <summary>
+            /// Method invoked when associated input action "Left Grip Position" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnLeftGripPosition(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Left Grip Rotation" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnLeftGripRotation(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Right Grip Position" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnRightGripPosition(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Right Grip Rotation" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnRightGripRotation(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Left Tracking State" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnLeftTrackingState(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Right Tracking State" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnRightTrackingState(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "XRI Head" which allows adding and removing callbacks.
