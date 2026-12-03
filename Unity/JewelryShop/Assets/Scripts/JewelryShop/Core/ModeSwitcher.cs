@@ -91,18 +91,22 @@ namespace JewelryShop.Core
     /// <summary>The slots of the right Hand Menu (ADR-0026): AR, Game and Home, both modes.</summary>
     public static class RightHandMenu
     {
-        public const string HomeReason = "comes with Teleop input (019-03)";
+        public const string HomeReason = "AR Mode only";
 
         /// <summary>
         /// AR at the left, Game at the top, Home at the right (Back is at the bottom). The current
-        /// mode's slot is marked and does nothing; Home is disabled until 019-03.
+        /// mode's slot is marked and does nothing; Home runs <paramref name="home"/> in AR Mode
+        /// and is disabled in Game Mode, where no arm is driven.
         /// </summary>
-        public static IReadOnlyList<HandMenuSlot> Build(AppMode current, Action<AppMode> switchTo) =>
+        public static IReadOnlyList<HandMenuSlot> Build(
+            AppMode current, Action<AppMode> switchTo, Action home) =>
             new List<HandMenuSlot>
             {
                 new HandMenuSlot("AR", () => switchTo(AppMode.Ar), isCurrent: current == AppMode.Ar),
                 new HandMenuSlot("Game", () => switchTo(AppMode.Game), isCurrent: current == AppMode.Game),
-                new HandMenuSlot("Home", () => { }, isEnabled: false, reason: HomeReason),
+                current == AppMode.Ar
+                    ? new HandMenuSlot("Home", home)
+                    : new HandMenuSlot("Home", () => { }, isEnabled: false, reason: HomeReason),
             };
     }
 }
