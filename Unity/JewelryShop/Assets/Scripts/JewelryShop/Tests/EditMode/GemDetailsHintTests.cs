@@ -1,3 +1,4 @@
+using JewelryShop.ShortcutConfig;
 using JewelryShop.Storefront;
 using NUnit.Framework;
 

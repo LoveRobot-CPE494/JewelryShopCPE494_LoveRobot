@@ -91,8 +91,10 @@ namespace JewelryShop.Tests
             var (head, panel) = (NewChild("head"), default(Transform));
             yield return OpenAt(head, new Vector3(0f, 0f, 0.5f), p => panel = p);
 
-            Assert.That(Vector3.Distance(panel.position, new Vector3(-0.15f, 0f, 0.5f)),
-                Is.LessThan(0.01f));
+            // ADR-0031: on either side of the Gem Model, depending on its half of the view.
+            var offset = panel.position - new Vector3(0f, 0f, 0.5f);
+            Assert.That(Mathf.Abs(offset.x), Is.EqualTo(0.15f).Within(0.01f));
+            Assert.That(new Vector2(offset.y, offset.z).magnitude, Is.LessThan(0.01f));
         }
 
         // ADR-0031: only the held Gem Model counts, and the panel takes the side opposite it.
@@ -207,6 +209,10 @@ namespace JewelryShop.Tests
             for (var i = 0; i < 30; i++) yield return null; // grab ease-in
             gem.GetComponent<XRGrabInteractable>().trackPosition = false;
             gem.transform.position = gemPosition;
+            yield return null;
+            // The grab's ease-in can carry the Gem Model through the Viewing Zone and open the
+            // panel, which then glides; close it so F opens it with a snap to its place.
+            if (details.Flow.IsOpen) yield return Tap(Key.F);
             yield return Tap(Key.F);
             opened(_root.transform.Find("panel"));
         }
