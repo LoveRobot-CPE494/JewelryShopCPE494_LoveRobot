@@ -20,3 +20,11 @@ MonoBehaviour:
   _origin: Madagascar
   _priceBaht: 21900
   _startingStockCount: 5
+  _colorQuality: Vivid pink
+  _colorGrade: 
+  _cutGrade: 
+  _clarityExplanation: minor inclusions at 10x
+  _inclusionSeed: 105
+  _inclusions:
+  - Kind: 2
+    Count: 4

@@ -20,3 +20,11 @@ MonoBehaviour:
   _origin: Brazil
   _priceBaht: 2900
   _startingStockCount: 2
+  _colorQuality: Golden orange
+  _colorGrade: 
+  _cutGrade: 
+  _clarityExplanation: no inclusions visible to the naked eye
+  _inclusionSeed: 108
+  _inclusions:
+  - Kind: 0
+    Count: 1

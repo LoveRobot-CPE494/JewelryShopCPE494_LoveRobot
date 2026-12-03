@@ -20,3 +20,13 @@ MonoBehaviour:
   _origin: Colombia
   _priceBaht: 49000
   _startingStockCount: 5
+  _colorQuality: Vivid green
+  _colorGrade: 
+  _cutGrade: 
+  _clarityExplanation: no inclusions visible to the naked eye
+  _inclusionSeed: 107
+  _inclusions:
+  - Kind: 3
+    Count: 3
+  - Kind: 4
+    Count: 1

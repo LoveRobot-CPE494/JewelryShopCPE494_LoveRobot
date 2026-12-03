@@ -93,7 +93,8 @@ namespace JewelryShop.Storefront
             }
             _gem = gem;
             _flow.Grabbed(new GemDetails(
-                entry.GemName, entry.Key, entry.Carat, entry.Clarity, entry.Origin, entry.PriceBaht));
+                entry.GemName, entry.Key, entry.Carat, entry.Clarity, entry.Origin, entry.PriceBaht,
+                entry.ColorQuality, entry.ColorGrade, entry.CutGrade, entry.ClarityExplanation));
         }
 
         private void LetGo()

@@ -20,3 +20,11 @@ MonoBehaviour:
   _origin: Brazil
   _priceBaht: 4500
   _startingStockCount: 5
+  _colorQuality: London blue
+  _colorGrade: 
+  _cutGrade: 
+  _clarityExplanation: minute inclusions at 10x
+  _inclusionSeed: 103
+  _inclusions:
+  - Kind: 0
+    Count: 1

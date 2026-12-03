@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace JewelryShop.Core
@@ -7,12 +8,17 @@ namespace JewelryShop.Core
     /// Gem Catalog Entry so Core stays free of Unity types.</summary>
     public readonly struct GemDetails
     {
-        /// <summary>Copies one Gem Catalog Entry's facts.</summary>
+        /// <summary>Copies one Gem Catalog Entry's facts. The quality texts are empty when the
+        /// Gem has none (a colored Gem has no Color Grade or Cut Grade).</summary>
         public GemDetails(
-            string name, GemKey key, float carat, string clarity, string origin, int priceBaht)
+            string name, GemKey key, float carat, string clarity, string origin, int priceBaht,
+            string colorQuality = "", string colorGrade = "", string cutGrade = "",
+            string clarityExplanation = "")
         {
             Name = name; Key = key; Carat = carat; Clarity = clarity; Origin = origin;
             PriceBaht = priceBaht;
+            ColorQuality = colorQuality ?? ""; ColorGrade = colorGrade ?? "";
+            CutGrade = cutGrade ?? ""; ClarityExplanation = clarityExplanation ?? "";
         }
 
         /// <summary>Display name, the panel heading.</summary>
@@ -33,17 +39,52 @@ namespace JewelryShop.Core
         /// <summary>Price of one Gem in baht.</summary>
         public int PriceBaht { get; }
 
-        /// <summary>Panel text: the name as heading, the facts, the Price last.</summary>
-        public string[] Lines() => new[]
+        /// <summary>Color in words for a colored Gem; empty for the Diamond.</summary>
+        public string ColorQuality { get; }
+
+        /// <summary>D-Z Color Grade letter; empty for a colored Gem.</summary>
+        public string ColorGrade { get; }
+
+        /// <summary>Cut Grade; empty for a colored Gem.</summary>
+        public string CutGrade { get; }
+
+        /// <summary>Plain words after the Clarity; empty when there are none.</summary>
+        public string ClarityExplanation { get; }
+
+        /// <summary>Panel text: the name as heading, the facts and quality lines, the Price
+        /// last. A quality line with no data is left out.</summary>
+        public string[] Lines()
         {
-            Name,
-            "Cut: " + Key.Cut,
-            "Color: " + Key.Color,
-            "Carat: " + Carat.ToString("0.##", CultureInfo.InvariantCulture),
-            "Clarity: " + Clarity,
-            "Origin: " + Origin,
-            OrderPanelText.FormatBaht(PriceBaht),
-        };
+            var lines = new List<string>
+            {
+                Name,
+                "Cut: " + Key.Cut,
+                "Color: " + Key.Color,
+            };
+            if (ColorGrade.Length > 0)
+                lines.Add("Color Grade: " + ColorGrade + " (" + ColorGroup(ColorGrade) + ")");
+            else if (ColorQuality.Length > 0) lines.Add("Color quality: " + ColorQuality);
+            if (CutGrade.Length > 0) lines.Add("Cut Grade: " + CutGrade);
+            lines.Add("Carat: " + Carat.ToString("0.##", CultureInfo.InvariantCulture));
+            lines.Add(ClarityExplanation.Length > 0
+                ? "Clarity: " + Clarity + " (" + ClarityExplanation + ")"
+                : "Clarity: " + Clarity);
+            lines.Add("Origin: " + Origin);
+            lines.Add(OrderPanelText.FormatBaht(PriceBaht));
+            return lines.ToArray();
+        }
+
+        // GIA groups; a letter outside D-Z reads "ungrouped" rather than a wrong group.
+        private static string ColorGroup(string grade)
+        {
+            char letter = char.ToUpperInvariant(grade[0]);
+            if (letter >= 'D' && letter <= 'F') return "colorless";
+            if (letter >= 'G' && letter <= 'J') return "near colorless";
+            if (letter >= 'K' && letter <= 'M') return "faint";
+            if (letter >= 'N' && letter <= 'R') return "very light";
+            if (letter >= 'S' && letter <= 'Z') return "light";
+            return "ungrouped";
+        }
     }
 
     /// <summary>When the Gem Details Panel is open: A toggles it while a Gem Model is held;

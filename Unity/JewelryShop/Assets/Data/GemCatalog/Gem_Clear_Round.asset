@@ -20,3 +20,13 @@ MonoBehaviour:
   _origin: Botswana
   _priceBaht: 52000
   _startingStockCount: 5
+  _colorQuality: 
+  _colorGrade: F
+  _cutGrade: Excellent
+  _clarityExplanation: minor inclusions at 10x
+  _inclusionSeed: 101
+  _inclusions:
+  - Kind: 0
+    Count: 3
+  - Kind: 1
+    Count: 1

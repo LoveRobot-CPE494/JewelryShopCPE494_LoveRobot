@@ -17,6 +17,19 @@ namespace JewelryShop.Storefront
         [SerializeField] private int _priceBaht;
         [SerializeField] private int _startingStockCount = 5;
 
+        [Tooltip("Colored Gems: the color in words, e.g. Royal blue. Leave empty when the Gem "
+            + "has a Color Grade.")]
+        [SerializeField] private string _colorQuality;
+        [Tooltip("Diamond only: the D-Z Color Grade letter. Empty for every other Gem.")]
+        [SerializeField] private string _colorGrade;
+        [Tooltip("Diamond only: the Cut Grade, e.g. Excellent. Empty for every other Gem.")]
+        [SerializeField] private string _cutGrade;
+        [Tooltip("Plain words after the Clarity, e.g. minor inclusions at 10x.")]
+        [SerializeField] private string _clarityExplanation;
+        [Tooltip("Non-zero seed that places this Gem's Inclusions the same way every time.")]
+        [SerializeField] private int _inclusionSeed;
+        [SerializeField] private InclusionCount[] _inclusions;
+
         /// <summary>Display name only; code never identifies a Gem by it.</summary>
         public string GemName => _gemName;
 
@@ -37,5 +50,23 @@ namespace JewelryShop.Storefront
 
         /// <summary>Stock Count at app start (ADR-0011).</summary>
         public int StartingStockCount => _startingStockCount;
+
+        /// <summary>Color in words for a colored Gem; empty for the Diamond.</summary>
+        public string ColorQuality => _colorQuality ?? "";
+
+        /// <summary>D-Z Color Grade letter; empty unless the Gem is the Diamond.</summary>
+        public string ColorGrade => _colorGrade ?? "";
+
+        /// <summary>Cut Grade; empty unless the Gem is the Diamond.</summary>
+        public string CutGrade => _cutGrade ?? "";
+
+        /// <summary>Plain-words meaning of the Clarity, without brackets.</summary>
+        public string ClarityExplanation => _clarityExplanation ?? "";
+
+        /// <summary>Seed for the Loupe View's Inclusion layout.</summary>
+        public int InclusionSeed => _inclusionSeed;
+
+        /// <summary>Kind and count of each Inclusion the Loupe View draws.</summary>
+        public InclusionCount[] Inclusions => _inclusions ?? new InclusionCount[0];
     }
 }
