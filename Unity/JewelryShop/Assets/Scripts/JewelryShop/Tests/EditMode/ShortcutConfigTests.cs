@@ -120,6 +120,14 @@ namespace JewelryShop.Tests
         [TestCase("Teleop", "UpDown", "<Keyboard>/f|Keyboard&Mouse,<Keyboard>/r|Keyboard&Mouse")]
         [TestCase("Teleop", "StickNudge", "<XRController>{RightHand}/{Primary2DAxis}|XR")]
         [TestCase("Teleop", "Position", "<XRController>{RightHand}/devicePosition|XR")]
+        [TestCase("Storefront", "HandMenuToggle",
+            "<Keyboard>/b|Keyboard&Mouse,<XRController>{RightHand}/{Primary2DAxisClick}|XR")]
+        [TestCase("Storefront", "HandMenuStick",
+            "<Keyboard>/numpad8|Keyboard&Mouse,<Keyboard>/numpad2|Keyboard&Mouse," +
+            "<Keyboard>/numpad4|Keyboard&Mouse,<Keyboard>/numpad6|Keyboard&Mouse," +
+            "<XRController>{RightHand}/{Primary2DAxis}|XR")]
+        [TestCase("Teleop", "HandMenuToggle",
+            "<Keyboard>/b|Keyboard&Mouse,<XRController>{RightHand}/{Primary2DAxisClick}|XR")]
         public void SceneAction_Bindings_AreUnchanged(string map, string action, string expected)
         {
             var paths = _shortcuts.asset.FindActionMap(map, true).FindAction(action, true).bindings
@@ -127,8 +135,8 @@ namespace JewelryShop.Tests
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
         }
 
-        [TestCase("Storefront", 4)]
-        [TestCase("Teleop", 7)]
+        [TestCase("Storefront", 6)]
+        [TestCase("Teleop", 8)]
         public void SceneMap_HasNoOtherActions(string map, int count)
         {
             Assert.That(_shortcuts.asset.FindActionMap(map, true).actions.Count, Is.EqualTo(count));
