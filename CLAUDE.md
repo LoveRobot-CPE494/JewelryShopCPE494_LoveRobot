@@ -36,7 +36,9 @@ A **Role** is a subagent in `.claude/agents/` (the only list), named
   in English. Chat replies are in English unless the user asks for Thai.
 - **GitHub pen:** the main session branches, adds, commits, pushes and opens the PR itself.
   **Humans check the PR and press merge**; hand back the PR link and what to check. Nothing is
-  pushed to `main` directly. Issue and label edits run only when the user asks.
+  pushed to `main` directly. Issues are created or edited only when the user asks.
+  Every issue and PR carries its labels from the moment it is created: PR labels below, issue labels
+  in `Docs/agents/issue-tracker.md`.
   **Ship:** once `code-review` is clean, write the commit message to `.git/COMMIT_MSG` and the
   `pr`-skill body to `.git/PR_BODY.md`, then run:
   `git fetch origin`, `git switch -c <branch> origin/main` (local `main` is often stale; skip
