@@ -1,5 +1,6 @@
 using JewelryShop.Core;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets;
 
 namespace JewelryShop.HandMenus
@@ -77,7 +78,28 @@ namespace JewelryShop.HandMenus
         private void OnOpened()
         {
             if (_rightController != null && _latch.ShouldDisable(_rightController.enabled))
+            {
                 _rightController.enabled = false;
+                CancelAim(_rightController.gameObject);
+            }
+        }
+
+        /// <summary>Drops a teleport aim in progress without teleporting.</summary>
+        public static void CancelAim(GameObject controller)
+        {
+            // The manager only loses its callbacks when disabled, so an aim it already started
+            // would still teleport on release. Deactivating cancels the selection (no teleport).
+            // The only XRRayInteractor on our rig is the teleport one (far grab is near-far).
+            var isAiming = false;
+            foreach (var ray in controller.GetComponentsInChildren<XRRayInteractor>())
+            {
+                ray.gameObject.SetActive(false);
+                isAiming = true;
+            }
+            if (!isAiming) return;
+            // The manager hid the near-far interactor when the aim started.
+            foreach (var nearFar in controller.GetComponentsInChildren<NearFarInteractor>(true))
+                nearFar.gameObject.SetActive(true);
         }
 
         private void Restore()

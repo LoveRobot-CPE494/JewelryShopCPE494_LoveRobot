@@ -3,6 +3,7 @@
     "rootNamespace": "JewelryShop.Tests",
     "references": [
         "JewelryShop.Core",
+        "JewelryShop.HandMenu",
         "JewelryShop.StaffConsole",
         "JewelryShop.Networking",
         "Unity.InputSystem",

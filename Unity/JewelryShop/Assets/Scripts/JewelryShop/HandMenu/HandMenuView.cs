@@ -22,6 +22,10 @@ namespace JewelryShop.HandMenus
         private const float GapDegrees = 5f;
         private const float HighlightScale = 1.2f;
         private const int ArcSegments = 8;
+        // 1 mm em per unit (TMP's 0.1 m per unit x the 0.01 text scale).
+        private const float LabelFontSize = 12f;
+        private const float CentreFontSize = 8f;
+        private const float TextScale = 0.01f;
 
         [SerializeField] private RightHandMenuBehaviour _menu;
         [Tooltip("The Controller that opens the menu (Right Controller). Empty = in front of the head.")]
@@ -149,7 +153,7 @@ namespace JewelryShop.HandMenus
             var count = model.SlotCount;
             var span = Mathf.Max(10f, 360f / count - GapDegrees);
             for (var i = 0; i < count; i++) _wedges.Add(BuildWedge(model.SlotAt(i), model.AngleOf(i), span));
-            if (_centreText == null) _centreText = BuildText("Centre", Vector3.zero, 2f);
+            if (_centreText == null) _centreText = BuildText("Centre", CentreFontSize);
             _builtVersion = model.LevelVersion;
         }
 
@@ -163,25 +167,25 @@ namespace JewelryShop.HandMenus
             go.AddComponent<MeshFilter>().sharedMesh = BuildMesh(angleDegrees, spanDegrees, centre);
             var material = new Material(_baseMaterial);
             go.AddComponent<MeshRenderer>().sharedMaterial = material;
-            var label = BuildText("Label", Vector3.zero, 1.6f);
+            var label = BuildText("Label", LabelFontSize);
             label.transform.SetParent(go.transform, false);
             label.transform.localPosition = new Vector3(0f, 0f, -0.001f);
             label.text = slot.Label;
             return new Wedge { Transform = go.transform, Material = material, Label = label };
         }
 
-        private TextMeshPro BuildText(string name, Vector3 localPosition, float fontSize)
+        private TextMeshPro BuildText(string name, float fontSize)
         {
             var go = new GameObject(name);
             go.transform.SetParent(_root, false);
-            go.transform.localPosition = localPosition + new Vector3(0f, 0f, -0.006f);
-            go.transform.localScale = Vector3.one * 0.01f;
+            go.transform.localPosition = new Vector3(0f, 0f, -0.006f);
+            go.transform.localScale = Vector3.one * TextScale;
             var text = go.AddComponent<TextMeshPro>();
             if (_font != null) text.font = _font;
             text.fontSize = fontSize;
             text.alignment = TextAlignmentOptions.Center;
-            text.textWrappingMode = TextWrappingModes.NoWrap;
-            text.rectTransform.sizeDelta = new Vector2(8f, 3f);
+            text.textWrappingMode = TextWrappingModes.Normal;
+            text.rectTransform.sizeDelta = new Vector2(6f, 6f);
             text.color = Color.white;
             return text;
         }
