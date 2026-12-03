@@ -16,13 +16,14 @@ Amends [ADR-0002](0002-suction-cup-end-effector.md), [ADR-0003](0003-quest-contr
 | Hand position | Arm X/Y/Z, relative to where it was at Engage, 1:1 by default (unchanged from ADR-0017). Turning the wrist does nothing; R stays where it was |
 | Trigger, held | Pump sucks (DO9). Let go: the pump stops and the Gem Piece stays held |
 | Grip, held | Pump blows (DO10) and the Gem Piece drops. Let go: it stops |
-| B | Software stop, unchanged. It does not touch the pump |
+| B | Software stop, and it ends Engage. The pump holds first, as on every Engage end (amended 2026-12-03, #237; first decided as "does not touch the pump") |
 | Stick up/down | Nudge Z while Engaged, unchanged. Left/right is unused |
 | Stick click | Show or hide the right Hand Menu |
 
 On the left Controller, a stick click shows or hides the left Hand Menu in AR Mode, and warps in Game Mode (below).
 
-- **Engage ends on its own** when the right Controller loses tracking, the headset is taken off, or the app loses focus. Opening either Hand Menu, pressing B and leaving AR Mode also end it. Opening a menu is a pause, not an emergency stop. Closing a menu never re-Engages; the operator presses A again.
+- **Engage ends on its own** when the right Controller loses tracking, the headset is taken off, or the app loses focus. Opening either Hand Menu, pressing B and leaving AR Mode also end it. Opening a menu is a pause, not an emergency stop. Closing a menu never re-Engages; the operator presses A again. A brief tracking loss is tolerated: Engage ends only after a few untracked frames in a row (a setting tuned on the headset, 2 by default), and no pose is sent while the Controller is untracked (amended 2026-12-03, #237).
+- **The Quest holds the pump itself when Engage ends** (amended 2026-12-03, #237): it sends `pump off` while still Engaged, then `release`, or `stop` for B, because the Bridge refuses `pump` once Engage has ended. The Bridge's own `stop` still leaves the pump alone; on B the hold comes from the Quest's `pump off`. Before this amendment, B left a held Trigger's pump sucking until the next Engage ended.
 - **The pump works only while Engaged.** Whenever Engage ends, leaving AR Mode included, the pump goes to hold: it stops and the Gem Piece stays on. Nothing ever blows on its own. The Teleop Bridge never drives DO9 and DO10 on together.
 - **"Forward" is where the right Controller points at Engage** (amended 2026-12-03, #235; first decided as the head's facing). The Engage message carries the Controller's forward direction flattened onto the floor, as a yaw in degrees, clockwise seen from above, and the Bridge turns the mapping by it about the vertical axis only, so the fixed `HEADSET_YAW_DEG` is no longer needed. The yaw is taken once and held until Engage ends; turning the Controller during Engage does nothing. Without a yaw the Bridge uses 0. The mapping sends that direction to the arm's front (+X), so the HUD reminds the operator to point the Controller the way the arm reaches, not at the arm, when pressing A.
 - **Scale is 0.25×, 0.5× or 1×**, chosen in the Robot Panel, sent with Engage and shown on the HUD. 1× is the default and the Bridge never accepts more than 1×.
