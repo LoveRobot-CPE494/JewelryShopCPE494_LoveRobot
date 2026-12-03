@@ -17,8 +17,9 @@ Adapted from the `unity-coder` skill of `where-it-went`.
   exception belongs to the main session only, never to a Role sub-agent.)
 - **Compile errors first.** When the build is red, fix with the smallest diff that turns it green
   (an import, a type, a missing reference) before any refactor. Compile errors hide test results.
-- **Input:** Quest Controllers drive both tele-op and the Storefront grab (ADR-0003). Read input
-  through the XR Interaction Toolkit APIs, never hard-coded device buttons scattered across scripts.
+- **Input:** every key, mouse input and Controller button goes only in the Shortcut Config
+  (`Assets/Input/Shortcuts.inputactions`, ADR-0028); never hard-code one in a script. A guard test
+  fails on direct reads. After a binding change, regenerate `Docs/unity/SHORTCUTS.md` (cheat sheet).
 - **Talking to the PC:** all messages to `Dobot/` go through one networking class with a typed
   message per command (order, tele-op pose, suction on/off, stop). A lost connection stops
   tele-op motion and shows it to the user.
