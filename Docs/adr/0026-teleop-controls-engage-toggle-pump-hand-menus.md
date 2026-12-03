@@ -48,6 +48,18 @@ A new `pump` message with mode `suck`, `off` or `blow`. The old `grip` message s
 
 An original sci-fi look of floating translucent panels, not a copy of any game's UI. It shows the mode, Engage state, Scale, pump state (sucking, holding, blowing), the Robot PC link, robot mode and error, and the Stop latch. The Controller gives a short haptic pulse whenever Engage starts or ends. Claude makes the rough layout and the human polishes it ([ADR-0014](0014-claude-rough-layout-via-unity-mcp.md)).
 
+**Amended (grill, 2026-12-04, #239):** the look, layout and HUD Boot are settled.
+
+- **Style:** an original look inspired by an Iron Man–style helmet display and Sword Art Online (SAO), borrowing only the feel. No logos, fonts, exact shapes, names or sounds from either. Cyan and white, with amber for warnings and red for errors, because cyan stands out against most rooms in passthrough.
+- **Helmet layout:** the pieces sit at the edges of a slight curve and leave the centre of view clear for the arm. Top left: the mode, robot mode and error, the Robot PC link and the Stop latch. Top right: Engage, Scale and pump state. Lower centre: HUD Notices. The HUD follows the head with a small, smooth lag, never locked rigidly to it. Panels that slide in are polish; labels pinned to real objects (the arm, the Suction Cup) are left for later.
+- **HUD Notice:** a short message for a change ("ENGAGED", "STOP", "ERR 23") that fades on its own. Short labels and codes are in English; hints and sentences are in Thai.
+- **HUD Boot on every entry to AR Mode:** about 2 s, skippable with any Controller button. The view starts black for at most 0.5 s, then the passthrough and the HUD frames flicker on, and the link, robot mode and pump each come online with a tick or a cross (the link from whether Robot Status arrives, the rest from its fields), so the boot is also a pre-flight check. The black is kept short because the arm may be moving when AR Mode is entered.
+- **Engage waits for the HUD Boot.** A does not start Engage until the boot ends or is skipped. Stop (B) works throughout.
+- **Sound:** soft, original chime-like UI sounds for the boot and HUD Notices, with a distinct tone for errors.
+- **Cut order:** readability first. If time runs short, sound goes first, then the animations.
+
+Considered: a HUD locked to the head (tiring, covers the arm), anchored beside the arm or on the wrist (out of view while driving), and an SAO-style "Link Start" tunnel of light (hides the real room next to a moving robot).
+
 ## Considered Options
 
 - **Keep the Grip-held Deadman:** safer by construction, but it tires the hand over a session. The automatic end of Engage covers the common failures (a dropped Controller, the headset taken off).

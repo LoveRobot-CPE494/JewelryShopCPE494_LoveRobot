@@ -351,6 +351,18 @@ _Avoid_: action menu, pie menu, wheel, wrist panel
 The headset showing the real room through its cameras, where the Maintenance Operator drives the arm in Teleop. Not the Storefront ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
 _Avoid_: AR shop, AR storefront, maintenance scene
 
+**HUD**:
+The translucent display that floats around the Maintenance Operator's view in AR Mode, showing the arm's and the Teleop session's state at the edges of sight ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
+_Avoid_: overlay, status panel, Console Panel (that is the Staff Console's)
+
+**HUD Boot**:
+The short start sequence of the HUD on every entry to AR Mode, which doubles as a pre-flight check of the arm and its link ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
+_Avoid_: intro, splash, Link Start
+
+**HUD Notice**:
+A short HUD message about a change, such as an error or Engage starting ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
+_Avoid_: toast, popup, alert
+
 **Game Mode**:
 The headset showing the Storefront to a Customer; "Game" is its label in the Hand Menu ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
 _Avoid_: VR mode, shop mode
