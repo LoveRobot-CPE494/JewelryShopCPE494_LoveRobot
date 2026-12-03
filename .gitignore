@@ -79,3 +79,12 @@ graphify-out/
 
 # archify working output (drafts, visual-check screenshots); finished figures go in Docs/
 .archify/
+
+# Generated per machine by AR Foundation (XR Simulation) and XR Composition Layers
+/Unity/JewelryShop/Assets/CompositionLayers.meta
+/Unity/JewelryShop/Assets/CompositionLayers/
+/Unity/JewelryShop/Assets/XR/Loaders/SimulationLoader.asset*
+/Unity/JewelryShop/Assets/XR/Resources.meta
+/Unity/JewelryShop/Assets/XR/Resources/XRSimulationRuntimeSettings.asset*
+/Unity/JewelryShop/Assets/XR/UserSimulationSettings.meta
+/Unity/JewelryShop/Assets/XR/UserSimulationSettings/

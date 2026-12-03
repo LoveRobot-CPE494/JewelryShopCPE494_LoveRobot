@@ -6,7 +6,10 @@
         "JewelryShop.Networking",
         "Unity.TextMeshPro",
         "Unity.InputSystem",
-        "JewelryShop.Shortcuts"
+        "JewelryShop.Shortcuts",
+        "Unity.XR.ARFoundation",
+        "Unity.XR.ARSubsystems",
+        "Unity.XR.Management"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -15,6 +18,12 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.xr.arfoundation",
+            "expression": "6.0.0",
+            "define": "JEWELRY_ARFOUNDATION"
+        }
+    ],
     "noEngineReferences": false
 }
