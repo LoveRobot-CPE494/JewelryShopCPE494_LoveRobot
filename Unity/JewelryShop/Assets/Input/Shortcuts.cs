@@ -746,17 +746,6 @@ namespace JewelryShop.ShortcutConfig
                 },
                 {
                     ""name"": """",
-                    ""id"": ""f9c507ff-3a3c-4f93-8bc1-af7df61cf86e"",
-                    ""path"": ""<XRController>{RightHand}/primaryButton"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": ""XR"",
-                    ""action"": ""GemDetails"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
                     ""id"": ""a3210927-4776-4913-b339-23a3afdd8ca1"",
                     ""path"": ""<Keyboard>/leftAlt"",
                     ""interactions"": """",

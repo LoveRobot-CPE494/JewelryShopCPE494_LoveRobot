@@ -45,7 +45,7 @@ namespace JewelryShop.Tests
             yield return null;
             Assert.That(_loupe.Copy, Is.Null, "closed panel, no copy");
 
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_loupe.Copy, Is.Not.Null);
             var size = _loupe.Copy.GetComponentInChildren<MeshRenderer>().bounds.size;
@@ -53,7 +53,7 @@ namespace JewelryShop.Tests
             Assert.That(_legend.text, Is.EqualTo("Inclusions: pinpoints, needle"));
             Assert.That(_legend.gameObject.activeSelf, Is.True);
 
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             yield return null;
             Assert.That(_loupe.Copy, Is.Null);
@@ -66,7 +66,7 @@ namespace JewelryShop.Tests
             Build();
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_loupe.Copy, Is.Not.Null);
 
@@ -84,7 +84,7 @@ namespace JewelryShop.Tests
             Build();
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
 
             var turned = Quaternion.Euler(10f, 70f, 25f);
@@ -100,7 +100,7 @@ namespace JewelryShop.Tests
             Build();
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
 
             var copy = _loupe.Copy.gameObject;
@@ -118,7 +118,7 @@ namespace JewelryShop.Tests
             Build();
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
 
             // No head: the panel and the copy both go to world left (-X) of the Gem.
@@ -135,7 +135,7 @@ namespace JewelryShop.Tests
             Set(_loupe, "_isOn", false);
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
 
             Assert.That(_details.Flow.IsOpen, Is.True);
@@ -152,7 +152,7 @@ namespace JewelryShop.Tests
             _loupe.enabled = true;
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
 
             Assert.That(_details.Flow.IsOpen, Is.True);
@@ -165,7 +165,7 @@ namespace JewelryShop.Tests
             Build();
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_loupe.Copy, Is.Not.Null);
 

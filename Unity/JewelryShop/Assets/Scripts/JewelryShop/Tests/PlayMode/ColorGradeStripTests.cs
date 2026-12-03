@@ -45,11 +45,11 @@ namespace JewelryShop.Tests
             yield return null;
             Assert.That(_strip.activeSelf, Is.False, "closed panel, no strip");
 
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_strip.activeSelf, Is.True);
 
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_strip.activeSelf, Is.False);
         }
@@ -60,22 +60,22 @@ namespace JewelryShop.Tests
             Build("D");
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_marker.localPosition.x, Is.EqualTo(-0.10f).Within(1e-5f));
 
             Set(_gem.Entry, "_colorGrade", "Z");
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             Release();
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_marker.localPosition.x, Is.EqualTo(0.10f).Within(1e-5f));
 
             Set(_gem.Entry, "_colorGrade", "F");
             Release();
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_marker.localPosition.x,
                 Is.EqualTo((2f / 22f - 0.5f) * 0.20f).Within(1e-5f));
@@ -87,7 +87,7 @@ namespace JewelryShop.Tests
             Build("");
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
 
             Assert.That(_details.Flow.IsOpen, Is.True);
@@ -100,7 +100,7 @@ namespace JewelryShop.Tests
             Build("A");
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
 
             Assert.That(_strip.activeSelf, Is.False);
@@ -116,7 +116,7 @@ namespace JewelryShop.Tests
             _stripComponent.enabled = true;
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
 
             Assert.That(_details.Flow.IsOpen, Is.True);
@@ -128,7 +128,7 @@ namespace JewelryShop.Tests
             Build("F");
             yield return null;
             Hold();
-            _details.Flow.APressed();
+            _details.Flow.Toggle();
             yield return null;
             Assert.That(_strip.activeSelf, Is.True);
             var renderer = _strip.GetComponent<MeshRenderer>();
