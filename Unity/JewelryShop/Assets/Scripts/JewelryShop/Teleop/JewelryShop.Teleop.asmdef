@@ -4,7 +4,6 @@
     "references": [
         "JewelryShop.Core",
         "JewelryShop.Networking",
-        "JewelryShop.HandMenu",
         "Unity.TextMeshPro",
         "Unity.InputSystem",
         "JewelryShop.Shortcuts",
