@@ -965,7 +965,7 @@ namespace JewelryShop.Tests
             Assert.That(face.sharedMaterials[0], Is.SameAs(faceMaterial));
             Assert.That(hair.sharedMaterials[0], Is.SameAs(hairMaterial));
 
-            yield return Tap(Key.V);
+            yield return CutViews(3); // Left, Right, then back to Third-Person
 
             Assert.That(_movement.IsFirstPerson, Is.False);
             Assert.That(Vector3.Distance(CameraOf().position, start), Is.LessThan(0.05f));
@@ -1003,7 +1003,7 @@ namespace JewelryShop.Tests
             Assert.That(Vector3.Distance(CameraOf().position, FirstPersonCameraPosition),
                 Is.LessThan(0.05f));
 
-            yield return Tap(Key.V);
+            yield return CutViews(3); // Left, Right, then back to Third-Person
             Assert.That(_movement.IsFirstPerson, Is.False);
             Assert.That(CameraOf().position.y, Is.GreaterThan(CurrentPivot.y + 0.5f));
         }
@@ -1264,6 +1264,226 @@ namespace JewelryShop.Tests
                 Is.EqualTo(CameraSettings.Defaults.FirstPersonMaxLookDownDegrees).Within(0.5f));
         }
 
+        private IEnumerator CutViews(int count)
+        {
+            for (var i = 0; i < count; i++)
+                yield return Tap(Key.V);
+        }
+
+        private static CameraSettings Cam => CameraSettings.Defaults;
+
+        // Where a Shoulder View sits at zero yaw and pitch: side is -1 for left, +1 for right.
+        private static Vector3 ShoulderPosition(float side) => StartPivot +
+            new Vector3(side * Cam.ShoulderSideMeters, Cam.ShoulderHeightMeters,
+                -Cam.ShoulderBackMeters);
+
+        // Height is looser: her CharacterController still settles a few cm after the spawn.
+        private void AssertCameraAt(Vector3 expected, string message = "")
+        {
+            var offset = CameraOf().position - expected;
+            Assert.That(Mathf.Abs(offset.y), Is.LessThan(0.1f), message);
+            offset.y = 0f;
+            Assert.That(offset.magnitude, Is.LessThan(0.02f), message);
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_VKey_CyclesThirdFirstLeftRightThenBack()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            yield return Wait(0.1f);
+            Assert.That(Vector3.Distance(CameraOf().position, CameraStart), Is.LessThan(0.05f));
+
+            yield return CutViews(1);
+            Assert.That(_movement.IsFirstPerson, Is.True);
+            Assert.That(Vector3.Distance(CameraOf().position, FirstPersonCameraPosition),
+                Is.LessThan(0.05f));
+
+            yield return CutViews(1);
+            Assert.That(_movement.IsFirstPerson, Is.False);
+            AssertCameraAt(ShoulderPosition(-1f), "left shoulder");
+
+            yield return CutViews(1);
+            AssertCameraAt(ShoulderPosition(1f), "right shoulder");
+
+            yield return CutViews(1);
+            Assert.That(Vector3.Distance(CameraOf().position, CameraStart), Is.LessThan(0.05f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ShoulderViews_LookLevelAlongHeadingWithBaseFov()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            var baseFov = CameraFov();
+
+            foreach (var taps in new[] { 2, 1 }) // Left, then Right
+            {
+                yield return CutViews(taps);
+                var camera = CameraOf();
+                Assert.That(Vector3.Angle(camera.forward, Vector3.forward), Is.LessThan(0.5f));
+                Assert.That(CameraFov(), Is.EqualTo(baseFov).Within(0.001f));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ShoulderView_KeepsTheLookDirectionOnACut()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            SetField(_movement, "_yawDegrees", 40f);
+            SetField(_movement, "_pitchDegrees", 10f);
+
+            yield return CutViews(2); // Left Shoulder
+
+            var camera = CameraOf();
+            Assert.That(Mathf.DeltaAngle(camera.eulerAngles.y, 40f), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(camera.eulerAngles.x, Is.EqualTo(10f).Within(0.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ShoulderView_OrbitsAboutThePivotStayingOnItsSide()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            yield return CutViews(2); // Left Shoulder
+            SetField(_movement, "_yawDegrees", 90f);
+            SetField(_movement, "_pitchDegrees", 20f);
+
+            yield return Wait(0.1f);
+
+            var camera = CameraOf();
+            var fromPivot = camera.position - CurrentPivot;
+            var restMeters = new Vector2(Cam.ShoulderSideMeters, Cam.ShoulderBackMeters).magnitude;
+            Assert.That(fromPivot.magnitude, Is.EqualTo(restMeters).Within(0.1f));
+            Assert.That(camera.eulerAngles.x, Is.EqualTo(20f).Within(0.5f));
+            Assert.That(Vector3.Dot(fromPivot, camera.right), Is.LessThan(-0.3f),
+                "still to the left of the view");
+            Assert.That(Vector3.Dot(fromPivot, camera.forward), Is.LessThan(-0.8f), "behind");
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ShoulderView_FollowsHeadingNotCheryllsBody()
+        {
+            AddFloor();
+            var cheryll = AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(3); // Right Shoulder
+            cheryll.rotation = Quaternion.Euler(0f, 130f, 0f);
+
+            yield return Wait(0.1f);
+
+            var camera = CameraOf();
+            AssertCameraAt(ShoulderPosition(1f));
+            Assert.That(Vector3.Angle(camera.forward, Vector3.forward), Is.LessThan(0.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ShoulderView_StopsInFrontOfAWallAtOnce()
+        {
+            AddFloor();
+            AddBlockingBox(new Vector3(0f, 1.5f, -1.25f), new Vector3(10f, 3f, 0.5f)); // face z=-1
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(3); // Right Shoulder
+            yield return null;
+
+            var position = CameraOf().position;
+            Assert.That(position.z, Is.EqualTo(-1f + Cam.CollisionRadiusMeters).Within(0.03f));
+            Assert.That(position.x, Is.GreaterThan(0.1f), "still on its side");
+            Assert.That(_movement.IsFirstPerson, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ShoulderView_EasesBackOutAfterTheWallGoes()
+        {
+            AddFloor();
+            var wall = AddBlockingBox(new Vector3(0f, 1.5f, -0.95f), new Vector3(10f, 3f, 0.5f));
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(2); // Left Shoulder, face z=-0.7
+            yield return null;
+            var pulledMeters = (CameraOf().position - CurrentPivot).magnitude;
+            var restMeters = new Vector2(Cam.ShoulderSideMeters, Cam.ShoulderBackMeters).magnitude;
+            Assert.That(pulledMeters, Is.LessThan(restMeters - 0.3f));
+            Assert.That(_movement.IsFirstPerson, Is.False);
+            Object.Destroy(wall);
+
+            yield return null; // the wall is gone
+            yield return null; // one LateUpdate step has run
+            var steppedMeters = (CameraOf().position - CurrentPivot).magnitude;
+            Assert.That(steppedMeters, Is.GreaterThan(pulledMeters));
+            Assert.That(steppedMeters, Is.LessThan(restMeters - 0.01f), "eased, not snapped");
+
+            yield return Wait(1f);
+            AssertCameraAt(ShoulderPosition(-1f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ShoulderView_IsNotPushedByAnOrdinaryObject()
+        {
+            AddFloor();
+            AddBox(new Vector3(0f, 1.5f, -0.95f), new Vector3(10f, 3f, 0.5f)); // Default layer
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(3);
+
+            yield return Wait(0.2f);
+
+            AssertCameraAt(ShoulderPosition(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_ShoulderView_WallInsideHerHead_GoesFirstPersonThenReturns()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(2); // Left Shoulder
+            var wall = AddBlockingBox(new Vector3(0f, 1.5f, -0.65f), new Vector3(10f, 3f, 0.5f));
+
+            yield return Wait(0.2f);
+
+            Assert.That(_movement.IsFirstPerson, Is.True);
+            Assert.That(Vector3.Distance(CameraOf().position, FirstPersonCameraPosition),
+                Is.LessThan(0.05f));
+
+            Object.Destroy(wall);
+            yield return Wait(1f);
+
+            Assert.That(_movement.IsFirstPerson, Is.False);
+            AssertCameraAt(ShoulderPosition(-1f), "the chosen Left Shoulder returned on its own");
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_VKeyDuringHeadFallback_AdvancesFromTheChosenView()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(2); // Left Shoulder
+            var wall = AddBlockingBox(new Vector3(0f, 1.5f, -0.65f), new Vector3(10f, 3f, 0.5f));
+            yield return Wait(0.2f);
+            Assert.That(_movement.IsFirstPerson, Is.True);
+
+            yield return CutViews(1); // chosen Left -> Right, still forced first person
+            Assert.That(_movement.IsFirstPerson, Is.True);
+            Object.Destroy(wall);
+            yield return Wait(1f);
+
+            AssertCameraAt(ShoulderPosition(1f), "Right Shoulder, not Left again");
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_Respawn_KeepsTheChosenShoulderView()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(2); // Left Shoulder
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(
+                "fell below the kill plane"));
+            typeof(StaffConsoleMovement).GetMethod("Respawn",
+                BindingFlags.NonPublic | BindingFlags.Instance).Invoke(_movement, null);
+
+            yield return Wait(0.1f);
+
+            AssertCameraAt(ShoulderPosition(-1f));
+        }
+
         private Transform AddVrmCheryll()
         {
 #if UNITY_EDITOR
@@ -1292,7 +1512,11 @@ namespace JewelryShop.Tests
             camera.SetParent(_root.transform);
             camera.position = CameraStart;
             if (hasCamera)
-                camera.gameObject.AddComponent<Camera>(); // Awake reads its field of view
+            {
+                // Awake reads its field of view. Never rendered: a connected headset would
+                // override the field of view.
+                camera.gameObject.AddComponent<Camera>().enabled = false;
+            }
             _movement = go.AddComponent<StaffConsoleMovement>();
             SetField(_movement, "_animator", _animator);
             SetField(_movement, "_staffCamera", camera);

@@ -46,7 +46,16 @@ Decided:
     - The lift threshold keeps the serialized name `FirstPersonThresholdMeters`.
     - `CeilingMarginMeters`, `FovBoostDegrees`, `MinHeadroomMeters` and `HeadClearMeters` accept 0, so an asset saved
       before #281 reads 0 for them until a human sets them.
-  - V cuts directly between third and first person. The Staff Avatar's head and hair stay visible.
+  - V cycles the Camera Views: Third-Person, First-Person, Left Shoulder, Right Shoulder, then back
+    (#285). Each cut is at once and keeps the look direction; the Staff Console starts in
+    Third-Person View and a respawn keeps the chosen view. The first-person fallback never changes the choice.
+  - A Shoulder View sits `ShoulderSideMeters` (0.45) to one side, `ShoulderBackMeters` (1.0) behind
+    and `ShoulderHeightMeters` (0.0) above the eye pivot, relative to the camera heading, level at zero
+    pitch, with the base field of view. Both sides share the values. Walls pull it in and it eases
+    out at the relax speed; it has no wall lift, FOV boost or side swap. Within `HeadClearMeters` of
+    the eye pivot, first person shows until there is room.
+    - Side and back read 0 on an older asset and get the default with a warning; height accepts 0.
+  - The first V press still cuts from third to first person. The Staff Avatar's head and hair stay visible.
   - The Jewelry shop camera collider uses the solid part of the shell mesh. The exterior glass
     stays in the avatar's collision mesh and the camera can pass through it for a wide view.
 - The two assets must be created in the Editor and assigned on the movement component by a human.

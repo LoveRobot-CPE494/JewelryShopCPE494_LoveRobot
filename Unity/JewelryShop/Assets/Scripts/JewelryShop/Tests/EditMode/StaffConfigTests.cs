@@ -267,6 +267,59 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void CameraShoulderDefaults_AreValidWithoutWarnings()
+        {
+            var warnings = new List<string>();
+            var v = CameraSettings.Defaults.Validated(warnings);
+            Assert.That(v.ShoulderSideMeters, Is.EqualTo(0.45f));
+            Assert.That(v.ShoulderBackMeters, Is.EqualTo(1f));
+            Assert.That(v.ShoulderHeightMeters, Is.EqualTo(0f));
+            Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
+        public void CameraShoulder_OldAssetZeros_SideAndBackDefaultWithWarning_HeightKept()
+        {
+            var s = CameraSettings.Defaults;
+            s.ShoulderSideMeters = 0f; // what an asset saved before the fields existed reads
+            s.ShoulderBackMeters = 0f;
+            s.ShoulderHeightMeters = 0f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.ShoulderSideMeters, Is.EqualTo(0.45f));
+            Assert.That(v.ShoulderBackMeters, Is.EqualTo(1f));
+            Assert.That(v.ShoulderHeightMeters, Is.EqualTo(0f));
+            Assert.That(warnings, Has.Count.EqualTo(2));
+            Assert.That(warnings[0], Does.Contain("ShoulderSideMeters"));
+            Assert.That(warnings[1], Does.Contain("ShoulderBackMeters"));
+        }
+
+        [Test]
+        public void CameraShoulder_BadValues_AreClampedWithWarning()
+        {
+            var s = CameraSettings.Defaults;
+            s.ShoulderSideMeters = -3f;
+            s.ShoulderBackMeters = 50f;
+            s.ShoulderHeightMeters = 9f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.ShoulderSideMeters, Is.EqualTo(0.05f));
+            Assert.That(v.ShoulderBackMeters, Is.EqualTo(5f));
+            Assert.That(v.ShoulderHeightMeters, Is.EqualTo(2f));
+            Assert.That(warnings, Has.Count.EqualTo(3));
+        }
+
+        [Test]
+        public void CameraShoulder_NegativeHeight_IsValid()
+        {
+            var s = CameraSettings.Defaults;
+            s.ShoulderHeightMeters = -0.3f;
+            var warnings = new List<string>();
+            Assert.That(s.Validated(warnings).ShoulderHeightMeters, Is.EqualTo(-0.3f));
+            Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
         public void GestureMapDefaults_EqualOldKeys()
         {
             var d = GestureMapSettings.Defaults;

@@ -84,7 +84,7 @@ namespace JewelryShop.StaffConsole
         private float _blendSeconds;
         private Shortcuts _shortcuts;
         private (InputAction Action, int State, string Name)[] _gestures;
-        private bool _isManualFirstPerson;
+        private CameraView _view; // the Staff's V choice; the forced fallback never changes it
         private bool _isAutoFirstPerson; // a squeeze with no room above: first person for now
         private bool _isFovBoosted; // only then does SetFov write, so other writers are left alone
         private float _baseFovDegrees = 60f; // Unity's default, until the camera is read
@@ -97,7 +97,7 @@ namespace JewelryShop.StaffConsole
         public bool IsJumping => _animator != null && IsPlayingTag(JumpTag);
 
         /// <summary>Whether the camera is first person: chosen with V, or forced by a squeeze.</summary>
-        public bool IsFirstPerson => _isManualFirstPerson || _isAutoFirstPerson;
+        public bool IsFirstPerson => _view == CameraView.FirstPerson || _isAutoFirstPerson;
 
         /// <summary>How much the current ground gait is blended toward running.</summary>
         public float RunBlend { get; private set; }
@@ -108,6 +108,20 @@ namespace JewelryShop.StaffConsole
 
         internal bool HasFocus => !_isFocusRequired || Application.isFocused;
         internal bool HasMovementInput { get; private set; }
+
+        private enum CameraView { ThirdPerson, FirstPerson, LeftShoulder, RightShoulder }
+
+        private bool IsShoulderView => _view >= CameraView.LeftShoulder;
+
+        // Shoulder offset from the pivot in the camera heading's frame; Left negates the side.
+        private Vector3 ShoulderRestOffset => new Vector3(
+            _view == CameraView.LeftShoulder ? -_camera.ShoulderSideMeters :
+                _camera.ShoulderSideMeters,
+            _camera.ShoulderHeightMeters, -_camera.ShoulderBackMeters);
+
+        // Start distance of the eased camera in the current view: no state leaks between views.
+        private float RestMeters => IsShoulderView ? ShoulderRestOffset.magnitude :
+            _initialCameraOffsetMeters.magnitude;
 
         private Vector3 CameraPivot => transform.position + Vector3.up * _camera.EyeHeightMeters;
 
@@ -538,7 +552,7 @@ namespace JewelryShop.StaffConsole
             _verticalMetersPerSecond = 0f;
             _isInJumpArc = false;
             _isTakingOff = false;
-            _cameraDistanceMeters = _initialCameraOffsetMeters.magnitude;
+            _cameraDistanceMeters = RestMeters;
             _wallLiftBlend = 0f;
             // Back to the start camera heading, and no stale walk blend while a key is still held.
             _yawDegrees = 0f;
@@ -557,20 +571,27 @@ namespace JewelryShop.StaffConsole
 
             if (HasFocus && _shortcuts.Staff.CameraCut.WasPressedThisFrame())
             {
-                _isManualFirstPerson = !_isManualFirstPerson;
-                _cameraDistanceMeters = _initialCameraOffsetMeters.magnitude;
+                _view = (CameraView)(((int)_view + 1) % 4);
+                _cameraDistanceMeters = RestMeters;
                 _wallLiftBlend = 0f;
+                _isAutoFirstPerson = false; // the new view decides again below
             }
 
             var yaw = Quaternion.AngleAxis(_yawDegrees, Vector3.up);
             var headingRotation = Quaternion.Euler(0f, _initialCameraYawDegrees, 0f);
             var cameraRight = headingRotation * Vector3.right;
             var pivot = CameraPivot;
-            if (_isManualFirstPerson)
+            if (_view == CameraView.FirstPerson)
             {
                 _isAutoFirstPerson = false;
                 SetFov(_baseFovDegrees);
                 PlaceFirstPerson(pivot, yaw, headingRotation, cameraRight);
+                return;
+            }
+
+            if (IsShoulderView)
+            {
+                PlaceShoulder(pivot, yaw, headingRotation, cameraRight);
                 return;
             }
 
@@ -654,6 +675,28 @@ namespace JewelryShop.StaffConsole
             _staffCamera.SetPositionAndRotation(pivot + offset, rotation);
         }
 
+        // Level at zero pitch, orbiting the eye pivot; walls pull it in, with no lift or FOV boost.
+        private void PlaceShoulder(Vector3 pivot, Quaternion yaw, Quaternion headingRotation,
+            Vector3 cameraRight)
+        {
+            var orbit = yaw * Quaternion.AngleAxis(_pitchDegrees, cameraRight);
+            var rotation = orbit * headingRotation;
+            var restOffset = ShoulderRestOffset;
+            var restMeters = restOffset.magnitude;
+            var direction = orbit * (headingRotation * restOffset / restMeters);
+            var clearMeters = ClearDistanceMeters(pivot, direction, restMeters);
+            _cameraDistanceMeters = clearMeters < _cameraDistanceMeters ? clearMeters :
+                Mathf.MoveTowards(_cameraDistanceMeters, clearMeters,
+                    _camera.CollisionRelaxMetersPerSecond * Time.deltaTime);
+            SetFov(_baseFovDegrees);
+            var offset = direction * _cameraDistanceMeters;
+            _isAutoFirstPerson = offset.magnitude < _camera.HeadClearMeters;
+            if (_isAutoFirstPerson)
+                PlaceFirstPerson(pivot, yaw, headingRotation, cameraRight);
+            else
+                _staffCamera.SetPositionAndRotation(pivot + offset, rotation);
+        }
+
         private void PlaceFirstPerson(Vector3 pivot, Quaternion yaw, Quaternion headingRotation,
             Vector3 cameraRight)
         {
@@ -714,7 +757,7 @@ namespace JewelryShop.StaffConsole
             if (_targetMarker != null)
                 _targetMarker.Hide();
             _horizontalVelocityMetersPerSecond = Vector3.zero;
-            _isManualFirstPerson = false;
+            _view = CameraView.ThirdPerson;
             _isAutoFirstPerson = false;
             _wallLiftBlend = 0f;
             SetFov(_baseFovDegrees);
