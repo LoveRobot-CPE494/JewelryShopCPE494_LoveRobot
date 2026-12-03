@@ -293,6 +293,46 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": true,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""OrderPanelToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""6ccc6257-0196-4dc8-b0fb-e8b0dd0d8126"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""HeaderToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""bbd2eeb0-4e01-498a-8214-55b8e2752c4f"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""OperatorPanelToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""e63eeec6-0ffa-4c89-8e81-a66c799afe38"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""ConsolePanelsToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""7dd6ad13-d668-43d8-911b-7ab730a0099b"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -568,6 +608,50 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""Point"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""283e26f1-24f9-456c-90e9-eb9ac65b4cfe"",
+                    ""path"": ""<Keyboard>/z"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""OrderPanelToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""1b407e59-a374-4f91-8b1c-5cda79e1ff0f"",
+                    ""path"": ""<Keyboard>/x"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HeaderToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""b7995368-98a7-4d3c-8f52-7c1f350aef1a"",
+                    ""path"": ""<Keyboard>/c"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""OperatorPanelToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""4f018908-524f-4b2a-b709-fd24f78afa62"",
+                    ""path"": ""<Keyboard>/tab"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""ConsolePanelsToggle"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6147,6 +6231,10 @@ namespace JewelryShop.ShortcutConfig
             m_Staff_Look = m_Staff.FindAction("Look", throwIfNotFound: true);
             m_Staff_Click = m_Staff.FindAction("Click", throwIfNotFound: true);
             m_Staff_Point = m_Staff.FindAction("Point", throwIfNotFound: true);
+            m_Staff_OrderPanelToggle = m_Staff.FindAction("OrderPanelToggle", throwIfNotFound: true);
+            m_Staff_HeaderToggle = m_Staff.FindAction("HeaderToggle", throwIfNotFound: true);
+            m_Staff_OperatorPanelToggle = m_Staff.FindAction("OperatorPanelToggle", throwIfNotFound: true);
+            m_Staff_ConsolePanelsToggle = m_Staff.FindAction("ConsolePanelsToggle", throwIfNotFound: true);
             // Storefront
             m_Storefront = asset.FindActionMap("Storefront", throwIfNotFound: true);
             m_Storefront_GemDetails = m_Storefront.FindAction("GemDetails", throwIfNotFound: true);
@@ -6451,6 +6539,10 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Staff_Look;
         private readonly InputAction m_Staff_Click;
         private readonly InputAction m_Staff_Point;
+        private readonly InputAction m_Staff_OrderPanelToggle;
+        private readonly InputAction m_Staff_HeaderToggle;
+        private readonly InputAction m_Staff_OperatorPanelToggle;
+        private readonly InputAction m_Staff_ConsolePanelsToggle;
         /// <summary>
         /// Provides access to input actions defined in input action map "Staff".
         /// </summary>
@@ -6542,6 +6634,26 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Staff/Point".
             /// </summary>
             public InputAction @Point => m_Wrapper.m_Staff_Point;
+
+            /// <summary>
+            /// Provides access to the underlying input action "Staff/OrderPanelToggle".
+            /// </summary>
+            public InputAction @OrderPanelToggle => m_Wrapper.m_Staff_OrderPanelToggle;
+
+            /// <summary>
+            /// Provides access to the underlying input action "Staff/HeaderToggle".
+            /// </summary>
+            public InputAction @HeaderToggle => m_Wrapper.m_Staff_HeaderToggle;
+
+            /// <summary>
+            /// Provides access to the underlying input action "Staff/OperatorPanelToggle".
+            /// </summary>
+            public InputAction @OperatorPanelToggle => m_Wrapper.m_Staff_OperatorPanelToggle;
+
+            /// <summary>
+            /// Provides access to the underlying input action "Staff/ConsolePanelsToggle".
+            /// </summary>
+            public InputAction @ConsolePanelsToggle => m_Wrapper.m_Staff_ConsolePanelsToggle;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -6628,6 +6740,18 @@ namespace JewelryShop.ShortcutConfig
                 @Point.started += instance.OnPoint;
                 @Point.performed += instance.OnPoint;
                 @Point.canceled += instance.OnPoint;
+                @OrderPanelToggle.started += instance.OnOrderPanelToggle;
+                @OrderPanelToggle.performed += instance.OnOrderPanelToggle;
+                @OrderPanelToggle.canceled += instance.OnOrderPanelToggle;
+                @HeaderToggle.started += instance.OnHeaderToggle;
+                @HeaderToggle.performed += instance.OnHeaderToggle;
+                @HeaderToggle.canceled += instance.OnHeaderToggle;
+                @OperatorPanelToggle.started += instance.OnOperatorPanelToggle;
+                @OperatorPanelToggle.performed += instance.OnOperatorPanelToggle;
+                @OperatorPanelToggle.canceled += instance.OnOperatorPanelToggle;
+                @ConsolePanelsToggle.started += instance.OnConsolePanelsToggle;
+                @ConsolePanelsToggle.performed += instance.OnConsolePanelsToggle;
+                @ConsolePanelsToggle.canceled += instance.OnConsolePanelsToggle;
             }
 
             /// <summary>
@@ -6699,6 +6823,18 @@ namespace JewelryShop.ShortcutConfig
                 @Point.started -= instance.OnPoint;
                 @Point.performed -= instance.OnPoint;
                 @Point.canceled -= instance.OnPoint;
+                @OrderPanelToggle.started -= instance.OnOrderPanelToggle;
+                @OrderPanelToggle.performed -= instance.OnOrderPanelToggle;
+                @OrderPanelToggle.canceled -= instance.OnOrderPanelToggle;
+                @HeaderToggle.started -= instance.OnHeaderToggle;
+                @HeaderToggle.performed -= instance.OnHeaderToggle;
+                @HeaderToggle.canceled -= instance.OnHeaderToggle;
+                @OperatorPanelToggle.started -= instance.OnOperatorPanelToggle;
+                @OperatorPanelToggle.performed -= instance.OnOperatorPanelToggle;
+                @OperatorPanelToggle.canceled -= instance.OnOperatorPanelToggle;
+                @ConsolePanelsToggle.started -= instance.OnConsolePanelsToggle;
+                @ConsolePanelsToggle.performed -= instance.OnConsolePanelsToggle;
+                @ConsolePanelsToggle.canceled -= instance.OnConsolePanelsToggle;
             }
 
             /// <summary>
@@ -9981,6 +10117,34 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnPoint(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "OrderPanelToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnOrderPanelToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "HeaderToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnHeaderToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "OperatorPanelToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnOperatorPanelToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "ConsolePanelsToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnConsolePanelsToggle(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Storefront" which allows adding and removing callbacks.
