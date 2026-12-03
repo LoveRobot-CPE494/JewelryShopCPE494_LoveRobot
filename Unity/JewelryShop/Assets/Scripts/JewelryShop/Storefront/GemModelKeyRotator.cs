@@ -1,5 +1,5 @@
+using JewelryShop.ShortcutConfig;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
@@ -17,6 +17,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private float _degreesPerPixel = 0.3f;
         [SerializeField] private float _degreesPerScrollUnit = 0.25f;
 
+        private Shortcuts _shortcuts;
         private bool _wasHolding;
         private bool _savedPointAndClick;
         private bool _frozen;
@@ -67,6 +68,7 @@ namespace JewelryShop.Storefront
 
         private void Awake()
         {
+            _shortcuts = new Shortcuts();
             if (_interactor == null) _interactor = GetComponentInChildren<NearFarInteractor>();
             if (_simulator == null) _simulator = FindAnyObjectByType<XRInteractionSimulator>();
             if (_interactor == null) Debug.LogWarning("GemModelKeyRotator: no NearFarInteractor under this Controller.", this);
@@ -74,16 +76,17 @@ namespace JewelryShop.Storefront
 
         private void Update()
         {
-            // Deliberate exception to "input through XRI": the Simulator has no Alt or roll action, and this
-            // path never runs on a Quest (see the guard below).
-            var keyboard = Keyboard.current;
-            var mouse = Mouse.current;
-            if (_interactor == null || _interactor.attachTransform == null || keyboard == null || mouse == null
+            // The Simulator has no Alt or roll action, and this path never runs on a Quest (see the guard).
+            if (_interactor == null || _interactor.attachTransform == null
                 || !IsSimulatorActive(Application.isEditor, _simulator))
                 return;
 
-            var freeze = Step(_interactor.attachTransform, _interactor.hasSelection, keyboard.leftAltKey.isPressed,
-                mouse.delta.ReadValue(), mouse.scroll.ReadValue().y, _controllerVisual);
+            var storefront = _shortcuts.Storefront;
+            storefront.RollHold.Enable(); // enabled only behind the Simulator guard
+            storefront.Roll.Enable();
+            storefront.RollScroll.Enable();
+            var freeze = Step(_interactor.attachTransform, _interactor.hasSelection, storefront.RollHold.IsPressed(),
+                storefront.Roll.ReadValue<Vector2>(), storefront.RollScroll.ReadValue<Vector2>().y, _controllerVisual);
 
             // Point And Click re-aims every frame; switching it off holds the aim. The grab state is untouched.
             if (freeze && !_frozen) { _savedPointAndClick = _simulator.usePointAndClick; _simulator.usePointAndClick = false; }
@@ -96,6 +99,9 @@ namespace JewelryShop.Storefront
             if (_frozen && _simulator != null) _simulator.usePointAndClick = _savedPointAndClick;
             _frozen = false;
             ReleaseHold(_interactor != null ? _interactor.attachTransform : null, _controllerVisual);
+            _shortcuts?.Storefront.Disable();
         }
+
+        private void OnDestroy() => _shortcuts?.Dispose();
     }
 }

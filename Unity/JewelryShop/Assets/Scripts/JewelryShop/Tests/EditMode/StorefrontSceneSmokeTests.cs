@@ -9,6 +9,8 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 
 namespace JewelryShop.Tests
 {
@@ -104,24 +106,50 @@ namespace JewelryShop.Tests
             Assert.That(keys.Distinct().Count(), Is.EqualTo(9), "9 distinct Cut + Color");
         }
 
-        [Test]
-        public void RightController_HasGemModelKeyRotator()
+        T[] All<T>() where T : Component => _scene.GetRootGameObjects()
+            .SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
+
+        [TestCase("Left")]
+        [TestCase("Right")]
+        public void Controller_HasGemModelKeyRotatorWiredToItsOwnHand(string hand)
         {
-            var rotator = _scene.GetRootGameObjects()
-                .SelectMany(r => r.GetComponentsInChildren<GemModelKeyRotator>(true)).SingleOrDefault();
-            Assert.That(rotator, Is.Not.Null, "GemModelKeyRotator on the right Controller");
-            Assert.That(rotator.name, Is.EqualTo("Right Controller"));
+            var rotator = All<GemModelKeyRotator>().SingleOrDefault(r => r.name == hand + " Controller");
+            Assert.That(rotator, Is.Not.Null, "GemModelKeyRotator on each Controller (#189)");
+            var serialized = new SerializedObject(rotator);
+            var interactor = serialized.FindProperty("_interactor").objectReferenceValue as NearFarInteractor;
+            Assert.That(interactor, Is.Not.Null, "_interactor wired");
+            Assert.That(interactor.transform.IsChildOf(rotator.transform), Is.True, "own interactor");
+            var visual = serialized.FindProperty("_controllerVisual").objectReferenceValue as Transform;
+            Assert.That(visual, Is.Not.Null, "_controllerVisual wired (#61)");
+            Assert.That(visual.name, Is.EqualTo(hand + " Controller Visual"));
+            Assert.That(serialized.FindProperty("_simulator").objectReferenceValue, Is.Not.Null);
+        }
+
+        // ADR-0021: left stick walks, right stick teleports, nothing turns.
+        [TestCase("Left", true)]
+        [TestCase("Right", false)]
+        public void Controller_StickWalksOnTheLeftAndTeleportsOnTheRight(string hand, bool walks)
+        {
+            var manager = All<MonoBehaviour>().Single(
+                m => m.GetType().Name == "ControllerInputActionManager" && m.name == hand + " Controller");
+            Assert.That(new SerializedObject(manager).FindProperty("m_SmoothMotionEnabled").boolValue,
+                Is.EqualTo(walks));
         }
 
         [Test]
-        public void GemModelKeyRotator_HasControllerVisualWired()
+        public void TurnProviders_AreOff()
         {
-            var rotator = _scene.GetRootGameObjects()
-                .SelectMany(r => r.GetComponentsInChildren<GemModelKeyRotator>(true)).Single();
-            var visual = new SerializedObject(rotator).FindProperty("_controllerVisual")
-                .objectReferenceValue as Transform;
-            Assert.That(visual, Is.Not.Null, "_controllerVisual wired (#61)");
-            Assert.That(visual.name, Is.EqualTo("Right Controller Visual"));
+            Assert.That(All<SnapTurnProvider>().Where(p => p.enabled), Is.Empty);
+            Assert.That(All<ContinuousTurnProvider>().Where(p => p.enabled), Is.Empty);
+        }
+
+        [Test]
+        public void Simulator_TracksBothControllers()
+        {
+            var sim = new SerializedObject(All<XRInteractionSimulator>().Single());
+            Assert.That(sim.FindProperty("m_LeftControllerIsTracked").boolValue, Is.True);
+            Assert.That(sim.FindProperty("m_LeftControllerTrackingState").intValue, Is.EqualTo(3));
+            Assert.That(sim.FindProperty("m_RightControllerIsTracked").boolValue, Is.True);
         }
 
         [Test]

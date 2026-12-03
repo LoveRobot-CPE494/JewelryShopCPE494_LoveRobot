@@ -13,12 +13,48 @@ namespace JewelryShop.Tests
     [TestFixture]
     public sealed class ShortcutConfigTests
     {
-        // shortcut: GemModelKeyRotator migrates in #276, MG400Teleop in #277; #279 empties
-        // this list.
-        private static readonly string[] s_notMigrated =
+        // shortcut: every file is migrated; #279 removes this list.
+        private static readonly string[] s_notMigrated = { };
+
+        // Clashes the XRI samples already had, copied unchanged (#278): XRI shares one control
+        // between alternative actions and its own components enable only the one in use. The
+        // empty path is XRI's unbound gaze placeholder.
+        private static readonly HashSet<string> s_copiedXriClashes = new HashSet<string>
         {
-            "Storefront/GemModelKeyRotator.cs",
-            "Teleop/MG400Teleop.cs",
+            "XRI Head|<XRHMD>/centerEyePosition",
+            "XRI Head|<XRHMD>/centerEyeRotation",
+            "XRI Head|",
+            "XRI Head|<XRHMD>/trackingState",
+            "XRI Head|<XRHMD>/isTracked",
+            "XRI Left Interaction|<MetaAimHand>{LeftHand}/indexPressed",
+            "XRI Left Interaction|<KHRSimpleController>{LeftHand}/select",
+            "XRI Left Interaction|<XRHandDevice>{LeftHand}/pinchTouched",
+            "XRI Left Interaction|<MetaAimHand>{LeftHand}/pinchStrengthIndex",
+            "XRI Left Interaction|<XRHandDevice>{LeftHand}/pinchValue",
+            "XRI Left Interaction|<XRController>{LeftHand}/{TriggerButton}",
+            "XRI Left Interaction|<XRController>{LeftHand}/{Trigger}",
+            "XRI Left Interaction|<XRController>{LeftHand}/{Primary2DAxis}",
+            "XRI Left Locomotion|<XRController>{LeftHand}/{Primary2DAxis}",
+            "XRI Left Locomotion|<XRController>{LeftHand}/{GripButton}",
+            "XRI Right Interaction|<MetaAimHand>{RightHand}/indexPressed",
+            "XRI Right Interaction|<KHRSimpleController>{RightHand}/select",
+            "XRI Right Interaction|<AndroidMouseInteraction>/click",
+            "XRI Right Interaction|<XRHandDevice>{RightHand}/pinchTouched",
+            "XRI Right Interaction|<MetaAimHand>{RightHand}/pinchStrengthIndex",
+            "XRI Right Interaction|<XRHandDevice>{RightHand}/pinchValue",
+            "XRI Right Interaction|<XRController>{RightHand}/{TriggerButton}",
+            "XRI Right Interaction|<XRController>{RightHand}/{Trigger}",
+            "XRI Right Interaction|<XRController>{RightHand}/{Primary2DAxis}",
+            "XRI Right Locomotion|<XRController>{RightHand}/{Primary2DAxis}",
+            "XRI Right Locomotion|<XRController>{RightHand}/{GripButton}",
+            "Touchscreen Gestures|<TouchscreenGestureInputController>/tapStartPosition",
+            "Touchscreen Gestures|<Mouse>/press",
+            "Touchscreen Gestures|<Mouse>/position",
+            "Android Mouse Interaction|<AndroidMouseInteraction>/click",
+            "Controller|<Keyboard>/i",
+            "Controller|<Keyboard>/k",
+            "Controller|<Keyboard>/j",
+            "Controller|<Keyboard>/l",
         };
 
         // Strings and comments are blanked first so text about a key is not a read of one.
@@ -67,6 +103,62 @@ namespace JewelryShop.Tests
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
         }
 
+        [TestCase("Storefront", "GemDetails",
+            "<Keyboard>/f|Keyboard&Mouse,<XRController>{RightHand}/primaryButton|XR")]
+        [TestCase("Storefront", "RollHold", "<Keyboard>/leftAlt|Keyboard&Mouse")]
+        [TestCase("Storefront", "Roll", "<Mouse>/delta|Keyboard&Mouse")]
+        [TestCase("Storefront", "RollScroll", "<Mouse>/scroll|Keyboard&Mouse")]
+        [TestCase("Teleop", "Grip",
+            "<Keyboard>/g|Keyboard&Mouse,<XRController>{RightHand}/{GripButton}|XR")]
+        [TestCase("Teleop", "Trigger",
+            "<Keyboard>/t|Keyboard&Mouse,<XRController>{RightHand}/{TriggerButton}|XR")]
+        [TestCase("Teleop", "Home",
+            "<Keyboard>/h|Keyboard&Mouse,<XRController>{RightHand}/primaryButton|XR")]
+        [TestCase("Teleop", "Stop",
+            "<Keyboard>/space|Keyboard&Mouse,<XRController>{RightHand}/secondaryButton|XR")]
+        [TestCase("Teleop", "UpDown", "<Keyboard>/f|Keyboard&Mouse,<Keyboard>/r|Keyboard&Mouse")]
+        [TestCase("Teleop", "StickNudge", "<XRController>{RightHand}/{Primary2DAxis}|XR")]
+        [TestCase("Teleop", "Position", "<XRController>{RightHand}/devicePosition|XR")]
+        public void SceneAction_Bindings_AreUnchanged(string map, string action, string expected)
+        {
+            var paths = _shortcuts.asset.FindActionMap(map, true).FindAction(action, true).bindings
+                .Where(b => !b.isComposite).Select(b => $"{b.path}|{b.groups}");
+            Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
+        }
+
+        [TestCase("Storefront", 4)]
+        [TestCase("Teleop", 7)]
+        public void SceneMap_HasNoOtherActions(string map, int count)
+        {
+            Assert.That(_shortcuts.asset.FindActionMap(map, true).actions.Count, Is.EqualTo(count));
+        }
+
+        [TestCase("Starter Assets/XRI Default Input Actions")]
+        [TestCase("XR Interaction Simulator/XR Interaction Controller Controls")]
+        [TestCase("XR Interaction Simulator/XR Interaction Hand Controls")]
+        [TestCase("XR Interaction Simulator/XR Interaction Simulator Controls")]
+        public void CopiedXriMaps_MatchTheSample(string sample)
+        {
+            var source = UnityEditor.AssetDatabase.LoadAssetAtPath<InputActionAsset>(
+                $"Assets/Samples/XR Interaction Toolkit/3.6.1/{sample}.inputactions");
+            Assert.That(source, Is.Not.Null);
+            foreach (var map in source.actionMaps)
+            {
+                var copy = _shortcuts.asset.FindActionMap(map.name, true);
+                Assert.That(copy.actions.Select(Describe), Is.EqualTo(map.actions.Select(Describe)));
+                Assert.That(copy.bindings.Select(Describe),
+                    Is.EqualTo(map.bindings.Select(Describe)));
+            }
+        }
+
+        private static string Describe(InputAction a) =>
+            $"{a.name}|{a.type}|{a.expectedControlType}|{a.processors}|{a.interactions}" +
+            $"|{a.wantsInitialStateCheck}";
+
+        private static string Describe(InputBinding b) =>
+            $"{b.name}|{b.path}|{b.interactions}|{b.processors}|{b.groups}|{b.action}" +
+            $"|{b.isComposite}|{b.isPartOfComposite}";
+
         // Keyboard layouts (Thai) change the display name; the hint must stay English.
         [TestCase("MicToggle", "T")]
         [TestCase("Focus", "F")]
@@ -98,12 +190,14 @@ namespace JewelryShop.Tests
                 var seen = new Dictionary<string, string>();
                 // A binding with no group counts toward every scheme.
                 foreach (var b in map.bindings.Where(b => !b.isComposite &&
-                    (b.groups == "" || b.groups.Split(';').Contains(scheme.bindingGroup))))
+                    (string.IsNullOrEmpty(b.groups) || b.groups.Split(';').Contains(scheme.bindingGroup))))
                 {
-                    if (seen.TryGetValue(b.effectivePath, out var other) && other != b.action)
-                        Assert.Fail($"{map.name}/{scheme.name}: {b.effectivePath} is bound to " +
+                    var path = b.effectivePath ?? "";
+                    if (seen.TryGetValue(path, out var other) && other != b.action &&
+                        !s_copiedXriClashes.Contains($"{map.name}|{path}"))
+                        Assert.Fail($"{map.name}/{scheme.name}: {path} is bound to " +
                             $"both {other} and {b.action}.");
-                    seen[b.effectivePath] = b.action;
+                    seen[path] = b.action;
                 }
             }
         }

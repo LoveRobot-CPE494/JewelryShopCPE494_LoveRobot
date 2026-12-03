@@ -173,6 +173,282 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_InteractionSimulatorUI
+      value: 
+      objectReference: {fileID: 1069232702821855173, guid: 6453ad98ffa23ad45ae1e9145c41746f, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Axis2DInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 8275859971367427353, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_GripInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 5667446173830999989, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_MenuInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 4116954447336496447, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_MousePointInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -6745814794947100691, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ResetInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -2638007419058092452, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TranslateXInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -2435995061748527091, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TranslateYInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 4091624078112751379, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TranslateZInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 8957443236229058949, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_MouseScrollInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 4546399164687744209, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TriggerInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -2439264783773714294, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_GripInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 5667446173830999989, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_MenuInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 4116954447336496447, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ResetInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -2638007419058092452, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_MouseClickInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 5782307508335624352, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleMouseInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -6780995177125596410, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TriggerInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -2439264783773714294, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_XConstraintInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -8086843181801629294, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_YConstraintInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 5691479700773754790, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ZConstraintInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 1644704167276153141, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_CycleDevicesInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -7837977739890211585, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_PrimaryTouchInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -4201894270441249665, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_MouseRotationDeltaInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -5681291154727990353, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_PrimaryButtonInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -3599823989380923159, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_MouseClickInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 5782307508335624352, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SecondaryTouchInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 5188782311186578770, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SecondaryButtonInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -8069514856583376848, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleMouseInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -6780995177125596410, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_XConstraintInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -8086843181801629294, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_YConstraintInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 5691479700773754790, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ZConstraintInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 1644704167276153141, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_CycleDevicesInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -7837977739890211585, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_CycleQuickActionInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 3777898905585145322, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_KeyboardRotationDeltaInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -1273072440521047205, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_PrimaryTouchInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -4201894270441249665, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_LeftDeviceActionsInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -1271653843002399469, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_PrimaryButtonInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -3599823989380923159, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Primary2DAxisClickInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 637922521265743415, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Primary2DAxisTouchInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 2883175194488637904, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SecondaryTouchInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 5188782311186578770, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SecondaryButtonInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -8069514856583376848, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_CycleQuickActionInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 3777898905585145322, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Secondary2DAxisClickInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -8358032100899166728, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Secondary2DAxisTouchInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -851591506940895311, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleManipulateHeadInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -3619485213038975404, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleManipulateLeftInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 2547216639932606815, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_LeftDeviceActionsInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -1271653843002399469, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleManipulateRightInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 743384497930276301, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Primary2DAxisClickInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 637922521265743415, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Primary2DAxisTouchInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 2883175194488637904, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Secondary2DAxisClickInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -8358032100899166728, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_Secondary2DAxisTouchInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -851591506940895311, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleManipulateHeadInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -3619485213038975404, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleManipulateLeftInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 2547216639932606815, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TogglePerformQuickActionInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -3450969811164232283, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleManipulateRightInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 743384497930276301, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TogglePrimary2DAxisTargetInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -7682297331024740639, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleSecondary2DAxisTargetInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 1155009490345466815, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TogglePerformQuickActionInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -3450969811164232283, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_TogglePrimary2DAxisTargetInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -7682297331024740639, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6900676903622151380, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ToggleSecondary2DAxisTargetInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 1155009490345466815, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8031605675589883834, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_RestingHandExpression.m_ToggleInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -9154874258283710783, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8031605675589883834, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_RestingHandExpression.m_ToggleInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -9154874258283710783, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8031605675589883834, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SimulatedHandExpressions.Array.data[0].m_ToggleInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -5976510165261225158, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8031605675589883834, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SimulatedHandExpressions.Array.data[1].m_ToggleInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -8306000708137014372, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8031605675589883834, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SimulatedHandExpressions.Array.data[2].m_ToggleInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -4373459253818063952, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8031605675589883834, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SimulatedHandExpressions.Array.data[0].m_ToggleInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -5976510165261225158, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8031605675589883834, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SimulatedHandExpressions.Array.data[1].m_ToggleInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -8306000708137014372, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8031605675589883834, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_SimulatedHandExpressions.Array.data[2].m_ToggleInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -4373459253818063952, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
     - target: {fileID: 8135023674665499069, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
       propertyPath: m_Name
       value: XR Interaction Simulator
@@ -217,6 +493,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 9147200356447112767, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: m_ActionAssets.Array.size
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9147200356447112767, guid: 58d0a4ac86f2348deb02f3880c71378e, type: 3}
+      propertyPath: 'm_ActionAssets.Array.data[0]'
+      value: 
+      objectReference: {fileID: -944628639613478452, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -571,7 +855,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -700,6 +984,38 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 1319746312, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SelectInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 1263111715868034790, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1319746312, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ActivateInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -4289430672226363583, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1319746312, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SelectInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 1263111715868034790, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1319746312, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ActivateInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -5982496924579745919, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1319746312, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RotateManipulationInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -7363382999065477798, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1319746312, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_DirectionalManipulationInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -8811388872089202044, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 153982007679157697, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_LeftHandMoveInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 6972639530819350904, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 153982007679157697, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RightHandMoveInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -8198699208435500284, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
     - target: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_Name
       value: XR Origin (XR Rig)
@@ -744,6 +1060,266 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 1883230248363655243, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_UIScrollInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -6756787485274679044, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1883230248363655243, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SelectInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -1758520528963094988, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1883230248363655243, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_UIPressInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -5908353012961274365, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1883230248363655243, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ActivateInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 7904272356298805229, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1883230248363655243, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SelectInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 187161793506945269, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1883230248363655243, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_UIPressInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 3279264004350380116, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 1883230248363655243, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ActivateInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 83097790271614945, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 2032798983271290625, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_GrabMoveInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -3742484312079769484, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 2032798983271290625, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_GrabMoveInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -3742484312079769484, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 2449787133337329425, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SelectInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -8061240218431744966, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 2449787133337329425, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ActivateInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 7904272356298805229, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 2449787133337329425, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SelectInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -8061240218431744966, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 2449787133337329425, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ActivateInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 83097790271614945, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 2449787133337329425, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RotateManipulationInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -5913262927076077117, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 2449787133337329425, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_DirectionalManipulationInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -440298646266941818, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 3183670378695798404, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ManipulationInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -440298646266941818, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 3838591909117182087, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_GripInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 6558622148059887818, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 3838591909117182087, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_StickInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -60998027439631388, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 3838591909117182087, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TriggerInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -4289430672226363583, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4083252680172266230, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_GrabMoveInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 15759602096507913, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4083252680172266230, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_GrabMoveInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: 15759602096507913, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4238984354899526239, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_HapticOutput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -8222252007134549311, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4602308928622519009, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_PositionInput.m_Reference
+      value: 
+      objectReference: {fileID: -3326005586356538449, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4602308928622519009, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RotationInput.m_Reference
+      value: 
+      objectReference: {fileID: 5101698808175986029, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4602308928622519009, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TrackingStateInput.m_Reference
+      value: 
+      objectReference: {fileID: -1277054153949319361, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4778211696441940833, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_Move
+      value: 
+      objectReference: {fileID: 6972639530819350904, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4778211696441940833, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_Turn
+      value: 
+      objectReference: {fileID: 1010738217276881514, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4778211696441940833, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SnapTurn
+      value: 
+      objectReference: {fileID: -7374733323251553461, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4778211696441940833, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_UIScroll
+      value: 
+      objectReference: {fileID: 2464016903823916871, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4778211696441940833, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TeleportMode
+      value: 
+      objectReference: {fileID: 1263111715868034790, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4778211696441940833, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TeleportModeCancel
+      value: 
+      objectReference: {fileID: 737890489006591557, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4883220357337963943, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_GripInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -1758520528963094988, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4883220357337963943, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_StickInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -8666952849799569744, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 4883220357337963943, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TriggerInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 7904272356298805229, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5565933394284228635, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ManipulationInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -8811388872089202044, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5663893676086941514, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_Move
+      value: 
+      objectReference: {fileID: -8198699208435500284, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5663893676086941514, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_Turn
+      value: 
+      objectReference: {fileID: -6493913391331992944, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5663893676086941514, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SnapTurn
+      value: 
+      objectReference: {fileID: -8525429354371678379, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5663893676086941514, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_UIScroll
+      value: 
+      objectReference: {fileID: -6756787485274679044, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5663893676086941514, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TeleportMode
+      value: 
+      objectReference: {fileID: -8061240218431744966, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5663893676086941514, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TeleportModeCancel
+      value: 
+      objectReference: {fileID: 2307464322626738743, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5779979655686931531, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_PositionInput.m_Reference
+      value: 
+      objectReference: {fileID: 3220680263695665919, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5779979655686931531, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RotationInput.m_Reference
+      value: 
+      objectReference: {fileID: -5930349909990434036, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5779979655686931531, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TrackingStateInput.m_Reference
+      value: 
+      objectReference: {fileID: 2069149553511882089, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 5967689310316253315, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_HapticOutput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -8785819595477538065, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6232745470614056083, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_PositionInput.m_Reference
+      value: 
+      objectReference: {fileID: 7862207684358717888, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6232745470614056083, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RotationInput.m_Reference
+      value: 
+      objectReference: {fileID: -530380113134220495, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6232745470614056083, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TrackingStateInput.m_Reference
+      value: 
+      objectReference: {fileID: 1031966339891076899, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6480925242510836759, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_LeftHandTurnInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 1010738217276881514, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6480925242510836759, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RightHandTurnInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -6493913391331992944, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6520291404937146767, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: 'm_ActionAssets.Array.data[0]'
+      value: 
+      objectReference: {fileID: -944628639613478452, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6693052528577237899, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_PositionInput.m_Reference
+      value: 
+      objectReference: {fileID: -2024308242397127297, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6693052528577237899, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RotationInput.m_Reference
+      value: 
+      objectReference: {fileID: 8248158260566104461, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 6693052528577237899, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_TrackingStateInput.m_Reference
+      value: 
+      objectReference: {fileID: 684395432459739428, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 7054646180837666701, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_JumpInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -3875704489234743591, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 7054646180837666701, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_JumpInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -3875704489234743591, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 7347985736721345035, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_LeftHandTurnInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -7374733323251553461, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 7347985736721345035, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RightHandTurnInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: -8525429354371678379, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8877177980677234388, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_UIScrollInput.m_InputActionReference
+      value: 
+      objectReference: {fileID: 2464016903823916871, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8877177980677234388, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SelectInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 6558622148059887818, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8877177980677234388, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_UIPressInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: 71106601250685021, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8877177980677234388, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ActivateInput.m_InputActionReferenceValue
+      value: 
+      objectReference: {fileID: -4289430672226363583, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8877177980677234388, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_SelectInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -6131295136447488360, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8877177980677234388, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_UIPressInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -6395602842196007441, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
+    - target: {fileID: 8877177980677234388, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_ActivateInput.m_InputActionReferencePerformed
+      value: 
+      objectReference: {fileID: -5982496924579745919, guid: ef16043b9c6a42709f2d81423db8fa52, type: 3}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

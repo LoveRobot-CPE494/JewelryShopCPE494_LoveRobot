@@ -2,7 +2,10 @@
     "name": "JewelryShop.Editor",
     "rootNamespace": "JewelryShop.Editor",
     "references": [
-        "Unity.XR.Management"
+        "Unity.XR.Management",
+        "JewelryShop.Shortcuts",
+        "Unity.InputSystem",
+        "Unity.XR.Interaction.Toolkit"
     ],
     "includePlatforms": [
         "Editor"
