@@ -9,7 +9,7 @@ Decided (grill, 2026-11-29). Keys were hard-coded in several scripts across the 
 Decided:
 
 - **One Input System asset, `Shortcuts.inputactions`, is the only place a key, mouse input or button is defined.** It covers every scene: Staff Console, Storefront, Teleop, and the XRI controls (the Starter Assets input actions and the XR Interaction Simulator controls, copied in).
-- **One action map per scene** (`Staff`, `Storefront`, `Teleop`) plus the copied XRI maps. A key may repeat across maps, but not inside one.
+- **One action map per scene** (`Staff`, `Storefront`, `Teleop`) plus the copied XRI maps and one `Controller Model` map for grip poses ([ADR-0015](0015-storefront-headset-locomotion.md)). A key may repeat across maps, but not inside one.
 - **XR and XR Sim are control schemes, not separate maps.** Each action carries its `Keyboard&Mouse` binding and, when it is used in the headset, its `XR` (Quest Controller) binding.
 - **Our code reads the asset through its generated C# class**, so there is no Inspector wiring and a renamed action fails to compile. Only XRI components keep `InputActionReference` fields. A one-click Editor menu repoints them at the copied maps; a human saves the scene.
 - **The move is a pure refactor: every key stays as it is.** The Staff Gesture Map keeps which slot plays which gesture; the keys for the slots move to the Shortcut Config.

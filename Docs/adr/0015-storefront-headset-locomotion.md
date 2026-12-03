@@ -31,10 +31,22 @@ Walking with the stick on the headset made the tester dizzy, and the controller'
 
 - **Walking speed is 1.5 m/s**, close to real walking pace. 2.5 m/s was too fast for a small shop.
 - **A Tunneling Vignette darkens the edge of the view while the stick walks.** It is the XRI Starter Assets `TunnelingVignette` under the Main Camera, driven only by the Continuous Move provider (aperture 0.7, ease-in 0.3 s), so turning the real head shows no vignette.
-- **The controller model is turned to lie along the ray.** The ray follows the Quest's aim pose and is correct. The XRI generic controller model's body sits about 25° nose-up from that pose, so each `Controller Visual` is rotated about 25° nose-down (about 2° sideways) around the ray's start. The ray is unchanged. A real Quest Touch Plus model was considered and left for later: it needs a new asset.
+- **The controller model is turned to lie along the ray** (replaced 2026-12-03 below)**.** The ray follows the Quest's aim pose and is correct. The XRI generic controller model's body sits about 25° nose-up from that pose, so each `Controller Visual` is rotated about 25° nose-down (about 2° sideways) around the ray's start. The ray is unchanged. A real Quest Touch Plus model was considered and left for later: it needs a new asset.
 
 These values were also set through Unity MCP at the human's request, as one-off exceptions to the Editor pen, after testing on the headset.
 
 ## Amended 2026-11-22
 
 The right stick now teleports (Floor only, no snap turn), reversing "Teleport alongside walking: rejected" above. See [ADR-0021](0021-two-controllers-in-the-storefront.md).
+
+## Amended 2026-12-03: Touch Plus model at the grip pose, and Multi Pass
+
+This replaces "The controller model is turned to lie along the ray" above. It was confirmed on a Quest 3 over Link.
+
+- **The model is a real Touch Plus at the OpenXR grip pose.** It comes from WebXR Input Profiles (MIT), and `ControllerGripModel` places it. The ray stays on the aim pose. No hand-tuned offset is left to drift.
+- **OpenXR Standalone renders in Multi Pass.** In Single Pass Instanced on Unity 6000.6.5f1 with D3D11, every shader that uses `UnityCG.cginc` (UI, TextMeshPro, the ray) drew in the left eye only. Multi Pass costs more CPU and GPU. Android still uses its single-pass setting and is not tested.
+
+- **The ray starts at the Controller, fully opaque and unstabilized.** Start offset is 0, every gradient starts at alpha 1, and the Near-Far caster does not stabilize. Both Controllers track in `Update` only, so the model and the cast share one pose. This costs a little latency.
+- **Buttons on the model do not animate.** The Touch Plus mesh is static.
+
+The scene values were set through Unity MCP at the human's request, as a one-off exception to the Editor pen. The MCP test runner also saved the scene.
