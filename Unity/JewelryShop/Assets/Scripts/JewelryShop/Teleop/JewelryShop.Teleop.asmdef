@@ -8,6 +8,7 @@
         "Unity.InputSystem",
         "JewelryShop.Shortcuts",
         "Unity.XR.ARFoundation",
+        "Unity.XR.ARSubsystems",
         "Unity.XR.Management"
     ],
     "includePlatforms": [],

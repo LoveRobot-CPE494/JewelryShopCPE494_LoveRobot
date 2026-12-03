@@ -26,6 +26,10 @@ namespace JewelryShop.Teleop
         [SerializeField] private ARCameraManager _cameraManager;
 #endif
 
+        [Tooltip("The virtual floor: hidden while passthrough shows the real one, kept in the "
+            + "plain fallback. Unwired: it stays visible and a warning says so.")]
+        [SerializeField] private Renderer _virtualFloor;
+
         [Tooltip("Seconds to wait for the camera subsystem to run before falling back.")]
         [SerializeField] private float _startTimeoutSeconds = 3f;
 
@@ -42,7 +46,7 @@ namespace JewelryShop.Teleop
 #endif
             var decision = PassthroughDecision.Evaluate(
                 _xrCamera != null, hasManager, isLoaderActive);
-            if (!decision.UsePassthrough)
+            if (!decision.IsPassthrough)
             {
                 Log(decision);
                 yield break;
@@ -61,12 +65,14 @@ namespace JewelryShop.Teleop
                 yield return null;
 
             decision = PassthroughDecision.Confirm(IsSubsystemRunning(), IsSessionUnsupported());
-            if (!decision.UsePassthrough)
+            if (!decision.IsPassthrough)
             {
                 _cameraManager.enabled = false;
                 _xrCamera.clearFlags = plainFlags;
                 _xrCamera.backgroundColor = plainColor;
             }
+            else if (_virtualFloor != null) _virtualFloor.enabled = false;
+            else Debug.LogWarning("[Passthrough] virtual floor not wired; it stays visible.", this);
 #endif
             Log(decision);
         }
@@ -81,7 +87,7 @@ namespace JewelryShop.Teleop
 
         private static void Log(PassthroughDecision decision)
         {
-            if (decision.UsePassthrough) Debug.Log("[Passthrough] " + decision.Reason);
+            if (decision.IsPassthrough) Debug.Log("[Passthrough] " + decision.Reason);
             else Debug.LogWarning("[Passthrough] " + decision.Reason);
         }
     }

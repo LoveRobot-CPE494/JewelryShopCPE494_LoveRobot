@@ -8,14 +8,14 @@ namespace JewelryShop.Core
     public readonly struct PassthroughDecision
     {
         /// <summary>True: show passthrough. False: keep the plain background.</summary>
-        public bool UsePassthrough { get; }
+        public bool IsPassthrough { get; }
 
         /// <summary>Why, in a sentence for the log.</summary>
         public string Reason { get; }
 
         private PassthroughDecision(bool usePassthrough, string reason)
         {
-            UsePassthrough = usePassthrough;
+            IsPassthrough = usePassthrough;
             Reason = reason;
         }
 

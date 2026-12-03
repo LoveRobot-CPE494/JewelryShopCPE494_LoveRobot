@@ -11,7 +11,7 @@ namespace JewelryShop.Tests
         {
             var d = PassthroughDecision.Evaluate(
                 hasCamera: true, hasCameraManager: true, isXrLoaderActive: true);
-            Assert.That(d.UsePassthrough, Is.True);
+            Assert.That(d.IsPassthrough, Is.True);
         }
 
         [TestCase(false, true, true, "camera")]
@@ -21,7 +21,7 @@ namespace JewelryShop.Tests
             bool camera, bool manager, bool loader, string word)
         {
             var d = PassthroughDecision.Evaluate(camera, manager, loader);
-            Assert.That(d.UsePassthrough, Is.False);
+            Assert.That(d.IsPassthrough, Is.False);
             Assert.That(d.Reason, Does.StartWith("plain background").And.Contain(word));
         }
 
@@ -30,7 +30,7 @@ namespace JewelryShop.Tests
         {
             var d = PassthroughDecision.Confirm(
                 isSubsystemRunning: true, isSessionUnsupported: false);
-            Assert.That(d.UsePassthrough, Is.True);
+            Assert.That(d.IsPassthrough, Is.True);
         }
 
         [Test]
@@ -38,7 +38,7 @@ namespace JewelryShop.Tests
         {
             var d = PassthroughDecision.Confirm(
                 isSubsystemRunning: false, isSessionUnsupported: false);
-            Assert.That(d.UsePassthrough, Is.False);
+            Assert.That(d.IsPassthrough, Is.False);
             Assert.That(d.Reason, Does.StartWith("plain background").And.Contain("subsystem"));
         }
 
@@ -47,7 +47,7 @@ namespace JewelryShop.Tests
         {
             var d = PassthroughDecision.Confirm(
                 isSubsystemRunning: true, isSessionUnsupported: true);
-            Assert.That(d.UsePassthrough, Is.False);
+            Assert.That(d.IsPassthrough, Is.False);
             Assert.That(d.Reason, Does.Contain("unsupported"));
         }
     }
