@@ -237,9 +237,11 @@ namespace JewelryShop.Core
         {
             // Both pressed in one frame: suck wins, as blowing drops the Gem Piece. While the
             // Controller is untracked (the grace) a press starts nothing; a release still holds.
-            if (!frame.IsTracked) { }
-            else if (Pressed(frame.IsTriggerHeld, _last.IsTriggerHeld)) SetPump(PumpMode.Suck);
-            else if (Pressed(frame.IsGripHeld, _last.IsGripHeld)) SetPump(PumpMode.Blow);
+            if (frame.IsTracked)
+            {
+                if (Pressed(frame.IsTriggerHeld, _last.IsTriggerHeld)) SetPump(PumpMode.Suck);
+                else if (Pressed(frame.IsGripHeld, _last.IsGripHeld)) SetPump(PumpMode.Blow);
+            }
             if (!frame.IsTriggerHeld && _last.IsTriggerHeld && Pump == PumpMode.Suck)
                 SetPump(PumpMode.Off);
             if (!frame.IsGripHeld && _last.IsGripHeld && Pump == PumpMode.Blow)
