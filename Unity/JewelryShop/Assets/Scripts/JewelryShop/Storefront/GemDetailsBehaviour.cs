@@ -24,6 +24,9 @@ namespace JewelryShop.Storefront
         [SerializeField] private Transform _head;
         [Tooltip("Metres to the Customer's left of the Gem.")]
         [SerializeField] private float _sideOffsetM = 0.15f;
+        [Tooltip("Farthest the panel sits from the head (m): a Gem held by the ray can be far "
+            + "away, behind the Staff Link HUD or the Order Panel. Keep under the HUD's 1.15 m.")]
+        [SerializeField] private float _maxHeadDistanceM = 0.6f;
         [Tooltip("Follow speed; higher is snappier.")]
         [SerializeField] private float _smoothing = 12f;
 
@@ -136,7 +139,11 @@ namespace JewelryShop.Storefront
             var left = head != null
                 ? -Vector3.ProjectOnPlane(head.right, Vector3.up).normalized
                 : Vector3.left;
-            return _gem.transform.position + left * _sideOffsetM;
+            var anchor = _gem.transform.position;
+            if (head != null) // pulled towards the head along the line of sight (#302)
+                anchor = head.position
+                    + Vector3.ClampMagnitude(anchor - head.position, _maxHeadDistanceM);
+            return anchor + left * _sideOffsetM;
         }
     }
 }
