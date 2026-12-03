@@ -16,9 +16,11 @@
       "name": "Suction test",
       "steps": [
         {"type": "move", "x": 300, "y": 0, "z": 50, "r": 0},
-        {"type": "suction", "on": true},
+        {"type": "pump", "mode": "suck"},
         {"type": "wait", "ms": 1000},
-        {"type": "suction", "on": false}
+        {"type": "pump", "mode": "blow"},
+        {"type": "wait", "ms": 500},
+        {"type": "pump", "mode": "off"}
       ]
     },
     {

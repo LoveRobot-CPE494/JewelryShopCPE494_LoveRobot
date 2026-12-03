@@ -159,7 +159,7 @@ A Camera View behind one side of the Staff Avatar, level at zero pitch, followin
 _Avoid_: over-the-shoulder camera
 
 **Shortcut Config**:
-The one Input System asset that defines every key, mouse input and Controller button in every scene, with one action map per scene. Each action has a keyboard or mouse binding, and an XR binding when it is used in the headset. See [ADR-0028](Docs/adr/0028-single-shortcut-config.md)
+The one Input System asset that defines every key, mouse input and Controller button in every scene, with one action map per scene, plus the copied XRI maps and one for the Controller model. Each action has a keyboard or mouse binding, and an XR binding when it is used in the headset. See [ADR-0028](Docs/adr/0028-single-shortcut-config.md)
 _Avoid_: keymap, hotkeys file, key bindings
 
 **Staff Room**:
@@ -304,7 +304,7 @@ The left Hand Menu in AR Mode, whose slots send commands and Preset Actions to t
 _Avoid_: control page, dashboard (that is the MG400's port 29999), robot UI
 
 **Preset Action**:
-A named, numbered list of arm steps (move, suction, wait, home) kept in a file on the Robot PC, checked against the safe workspace when loaded and run by the Teleop Bridge when the Robot Panel sends its id. "Preset" alone means the same ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
+A named, numbered list of arm steps (move, pump, wait, home) kept in a file on the Robot PC, checked against the safe workspace when loaded and run by the Teleop Bridge when the Robot Panel sends its id. "Preset" alone means the same ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
 _Avoid_: macro, script, routine
 
 **Robot Status**:

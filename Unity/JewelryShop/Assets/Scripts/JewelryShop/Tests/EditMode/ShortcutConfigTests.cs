@@ -128,6 +128,18 @@ namespace JewelryShop.Tests
             "<XRController>{RightHand}/{Primary2DAxis}|XR")]
         [TestCase("Teleop", "HandMenuToggle",
             "<Keyboard>/b|Keyboard&Mouse,<XRController>{RightHand}/{Primary2DAxisClick}|XR")]
+        [TestCase("Controller Model", "Left Grip Position",
+            "<XRController>{LeftHand}/devicePosition|XR")]
+        [TestCase("Controller Model", "Left Grip Rotation",
+            "<XRController>{LeftHand}/deviceRotation|XR")]
+        [TestCase("Controller Model", "Right Grip Position",
+            "<XRController>{RightHand}/devicePosition|XR")]
+        [TestCase("Controller Model", "Right Grip Rotation",
+            "<XRController>{RightHand}/deviceRotation|XR")]
+        [TestCase("Controller Model", "Left Tracking State",
+            "<XRController>{LeftHand}/trackingState|XR")]
+        [TestCase("Controller Model", "Right Tracking State",
+            "<XRController>{RightHand}/trackingState|XR")]
         public void SceneAction_Bindings_AreUnchanged(string map, string action, string expected)
         {
             var paths = _shortcuts.asset.FindActionMap(map, true).FindAction(action, true).bindings
@@ -137,6 +149,7 @@ namespace JewelryShop.Tests
 
         [TestCase("Storefront", 6)]
         [TestCase("Teleop", 8)]
+        [TestCase("Controller Model", 6)]
         public void SceneMap_HasNoOtherActions(string map, int count)
         {
             Assert.That(_shortcuts.asset.FindActionMap(map, true).actions.Count, Is.EqualTo(count));

@@ -16,9 +16,13 @@ import time
 
 HELP = """
 จำลอง Controller (เหมือนแว่นส่ง):
-  ctrl [วินาที]      กด Grip -> ขยับ Controller เป็นวงกลมรัศมี 5 cm -> ปล่อย Grip
-  up [cm]            กด Grip -> ยก Controller ขึ้นตรง ๆ -> ปล่อย (ค่าเริ่ม 5 cm)
-  suck 0|1           Trigger (หัวดูด)
+  ctrl [วินาที] [yaw] [scale]   Engage -> ขยับ Controller เป็นวงกลมรัศมี 5 cm -> จบ Engage
+  up [cm] [yaw] [scale]         Engage -> ยก Controller ขึ้นตรง ๆ -> จบ Engage (ค่าเริ่ม 5 cm)
+                     yaw = ทิศ Controller ตอน Engage (องศา ตามเข็มนาฬิกามองจากด้านบน, ค่าเริ่ม 0)
+                     scale = 0.25-1 (ค่าเริ่ม 1)
+  suck 0|1           Trigger: 1 = engage แล้ว grip 1 (ดูด), 0 = grip 0 (หยุด ค้างไว้) แล้ว release
+  pump suck|off|blow ปั๊มสองโหมด: suck/blow = engage แล้วสั่ง, off = สั่งหยุดแล้ว release
+                     (ปั๊มทำงานเฉพาะตอน Engage; release/stop/home ทำให้ปั๊มหยุดเอง)
   home               ปุ่ม A
   stop               ปุ่ม B (หยุดฉุกเฉิน)
 สั่งตรง (ไม่ผ่านแว่น):
@@ -57,7 +61,7 @@ def format_status(s):
         "  <- Robot Status",
         f"     mode     : {s.get('mode', '?')}   error_id: {s.get('error_id', '?')}",
         f"     x y z r  : {mm('x')}  {mm('y')}  {mm('z')}  {mm('r')}",
-        f"     suction  : {'ON' if s.get('suction') else 'off'}",
+        f"     pump     : {s.get('pump', '?')}   (suck = ดูด, off = หยุด ค้างไว้, blow = เป่า)",
         f"     stop     : {'LATCHED (resume เพื่อปลด)' if s.get('stop_latched') else 'no'}",
         f"     last     : {last}",
         f"     preset   : {run or '-'}  |  มี: {presets}",
@@ -99,10 +103,19 @@ def main():
         if show:
             print("  ->", msg)
 
-    def controller_path(fn, dur):
-        """จำลอง Controller ที่ (0, 1.0, 0.3) m แล้วขยับตาม fn(t) -> (dx, dy, dz)"""
-        base = (0.0, 1.0, 0.3)
-        send({"type": "engage", "x": base[0], "y": base[1], "z": base[2]})
+    base = (0.0, 1.0, 0.3)                           # Controller จำลองอยู่ที่ (0, 1.0, 0.3) m
+
+    def engage(yaw=None, scale=None):
+        msg = {"type": "engage", "x": base[0], "y": base[1], "z": base[2]}
+        if yaw is not None:
+            msg["yaw"] = yaw
+        if scale is not None:
+            msg["scale"] = scale
+        send(msg)
+
+    def controller_path(fn, dur, yaw=None, scale=None):
+        """Engage ที่ base แล้วขยับตาม fn(t) -> (dx, dy, dz)"""
+        engage(yaw, scale)
         t0 = time.time()
         try:
             while (t := time.time() - t0) < dur:
@@ -127,16 +140,33 @@ def main():
             continue
         cmd, *args = line.split()
         try:
-            v = [float(x) for x in args] if cmd != "jog" else []   # jog มีชื่อแกน (x|y|z)
+            v = [float(x) for x in args] if cmd not in ("jog", "pump") else []   # มีคำ (x|y|z, suck|off|blow)
+            yaw = v[1] if len(v) > 1 else None
+            scale = v[2] if len(v) > 2 else None
             if cmd == "ctrl":
                 dur = v[0] if v else 8
                 controller_path(lambda t: (0.05 * math.sin(2 * math.pi * t / 4), 0.0,
-                                           0.05 * math.cos(2 * math.pi * t / 4) - 0.05), dur)
+                                           0.05 * math.cos(2 * math.pi * t / 4) - 0.05),
+                                dur, yaw, scale)
             elif cmd == "up":
                 cm = v[0] if v else 5
-                controller_path(lambda t: (0.0, min(t / 2, 1) * cm / 100, 0.0), 3)
+                controller_path(lambda t: (0.0, min(t / 2, 1) * cm / 100, 0.0), 3, yaw, scale)
             elif cmd == "suck":
-                send({"type": "grip", "value": int(v[0])})
+                if int(v[0]):
+                    engage()                         # ปั๊มทำงานเฉพาะตอน Engage
+                    send({"type": "grip", "value": 1})
+                else:
+                    send({"type": "grip", "value": 0})
+                    send({"type": "release"})
+            elif cmd == "pump":
+                mode = args[0]
+                if mode not in ("suck", "off", "blow"):
+                    raise ValueError(mode)
+                if mode != "off":
+                    engage()
+                send({"type": "pump", "mode": mode})
+                if mode == "off":
+                    send({"type": "release"})
             elif cmd == "home":
                 send({"type": "home"})
             elif cmd == "stop":

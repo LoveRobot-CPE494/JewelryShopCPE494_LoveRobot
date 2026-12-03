@@ -55,6 +55,17 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | Position | - | devicePosition [RightHand XR Controller] |
 | HandMenuToggle | B [Keyboard] | Primary2DAxisClick [RightHand XR Controller] |
 
+## Controller Model
+
+| Action | Keyboard and mouse | XR |
+|---|---|---|
+| Left Grip Position | - | devicePosition [LeftHand XR Controller] |
+| Left Grip Rotation | - | deviceRotation [LeftHand XR Controller] |
+| Right Grip Position | - | devicePosition [RightHand XR Controller] |
+| Right Grip Rotation | - | deviceRotation [RightHand XR Controller] |
+| Left Tracking State | - | trackingState [LeftHand XR Controller] |
+| Right Tracking State | - | trackingState [RightHand XR Controller] |
+
 ## XRI Head
 
 | Action | Keyboard and mouse | XR |

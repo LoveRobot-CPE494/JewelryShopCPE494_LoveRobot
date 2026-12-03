@@ -2,7 +2,7 @@
 
 The hub on the PC ([ADR-0001](../Docs/adr/0001-pc-orchestrator-hub.md)):
 - Receives Orders from the Quest (WebSocket/MQTT, not decided yet: Q-02); Teleop goes to the separate Teleop Bridge over UDP (see below)
-- Drives the MG400 over TCP/IP (port 29999 dashboard, 30003 motion, 30004 feedback), including suction on/off through DO ([ADR-0002](../Docs/adr/0002-suction-cup-end-effector.md))
+- Drives the MG400 over TCP/IP (port 29999 dashboard, 30003 motion, 30004 feedback), including the two-mode pump through DO9 (suck) and DO10 (blow) ([ADR-0002](../Docs/adr/0002-suction-cup-end-effector.md), [ADR-0026](../Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
 - Drives the conveyor and reads the bag sensor through the MG400's I/O, and drives the Arduino UNO (Bag Closer servo) over Serial ([ADR-0016](../Docs/adr/0016-mg400-io-runs-conveyor-uno-only-bag-closer.md))
 
 ## Teleop Bridge (`src/hub/teleop/`)
@@ -14,12 +14,20 @@ python -m hub.teleop --dry-run          # no arm: logs each command instead
 python -m hub.teleop --ip 192.168.1.6   # the real arm (--port 9000, --speed 30 by default)
 ```
 
+`--suck-do 9` and `--blow-do 10` (the defaults) name the pump's digital outputs; the Bridge refuses to start when they are equal.
+
 It receives UDP on port 9000 and drives the MG400:
 - `core.py`: no sockets or threads. Clamps every move to the safe workspace (reach 225-365 mm, Z, R), filters jitter, follows only fresh poses, and handles `stop`. All the Teleop limits live here.
 - `mg400_arm.py`: the MG400 adapter over the dashboard (29999) and motion (30003) ports, with the IK check and error recovery.
 - `__main__.py`: the UDP listener, the 10 Hz control loop, and Robot Status (JSON, 4 times a second) to the last sender on UDP 9001 ([ADR-0024](../Docs/adr/0024-robot-panel-presets-and-robot-status.md)).
 
 Robot beacon (`beacon.py`, [ADR-0023](../Docs/adr/0023-lan-host-address-and-udp-discovery.md)): once a second, `--dry-run` included, the Bridge broadcasts an 11-byte beacon (role `robot`, magic `JSRB`) with its LAN IPv4 and the Teleop port to UDP **7778** (the discovery port), so the Quest fills in the Robot Address with Automatic IP in LAN on. With two network cards it announces the one the MG400 (`--ip`) is not on; override with `--beacon-ip`. Firewall: outbound UDP 7778 is allowed by default on Windows; if outbound is blocked, allow it. `setup-lan.ps1 -Role robot` adds no rule for it.
+
+Engage and the pump ([ADR-0026](../Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md)):
+- `engage` (x, y, z of the Controller, m) may carry `yaw` and `scale`. `yaw` is the Controller's forward direction flattened onto the floor, in degrees clockwise seen from above (Unity: `atan2(forward.x, forward.z)`); the Bridge takes it once and turns the floor-plane mapping by it until Engage ends, so a move the way the Controller pointed goes to the arm's front (+X). Up/down is never turned, and turning the Controller during Engage does nothing. Missing means 0. A yaw that is not a finite number is skipped as a bad message (Robot Status: result `refused`, reason `bad message: ...`); nothing moves and any current Engage ends. `scale` multiplies the move and is clamped to 0.25-1; missing or not a number means 1. It is never above 1×.
+- `pump` (`mode`: `suck`, `off` or `blow`) switches DO9 and DO10. Every switch turns the other output off first, so both are never on together. `off` is holding: the Gem Piece stays on by vacuum. The old `grip` (`value` 1 = suck, 0 = off) maps to it.
+- `pump` and `grip` work only while Engaged; otherwise they touch no output and are refused with reason `not engaged`. A `grip` field inside a `pose` message is dropped silently while not Engaged (no Robot Status report). Every end of Engage (`release`, `stop`, `disable`, `home`, `joint`, `jog`, `move_to`, a Preset starting) sets the pump off. Nothing ever blows on its own. `--dry-run` logs each pump change (`[pump] suck`) and its DO calls.
+- Robot Status carries `pump` (`suck`, `off` or `blow`; `off` before the first command) and still `suction` (true only while sucking) until the Unity side moves to `pump`.
 
 Robot Panel commands on 9000: `enable`, `disable`, `clear_error`, `resume`, `jog` (axis `x`/`y`/`z`, step ±1/10/50 mm) and `move_to` (x, y, z, r). After `stop`, every move is refused until `resume` or `engage`; after `disable`, until `enable`. Example messages for every command and Robot Status packets: [`contract/teleop_examples.json`](contract/teleop_examples.json), read by the Python tests (and meant for the Unity tests).
 
@@ -30,15 +38,16 @@ The Robot Panel's Preset buttons run a Preset from [`presets.json`](presets.json
 ```json
 {"presets": [{"id": 1, "name": "Square", "steps": [
   {"type": "move", "x": 250, "y": -25, "z": 50, "r": 0},
-  {"type": "suction", "on": true},
+  {"type": "pump", "mode": "suck"},
   {"type": "wait", "ms": 1000},
   {"type": "home"}
 ]}]}
 ```
 
-- `id` is 1-9 and unique; `name` is the button label. Steps: `move` (x, y, z in mm, r in deg), `suction` (`on` true or false), `wait` (`ms`, 0-60000) and `home` (all joints to 0).
+- `id` is 1-9 and unique; `name` is the button label. Steps: `move` (x, y, z in mm, r in deg), `pump` (`mode` `suck`, `off` or `blow`), `wait` (`ms`, 0-60000) and `home` (all joints to 0). The old `suction` step (`on` true or false) still loads as `pump` `suck` or `off`.
 - Checked on load: every `move` must be inside reach 225-365 mm (distance of x, y from the base), Z from `Z_MIN_MM` to 150 mm and R within +/-170. One bad step rejects the **whole** Preset (never clamped); it shows greyed out with the reason. A repeated id rejects that id (neither copy runs); an id outside 1-9 is skipped and logged; the other Presets still load.
 - A Preset starts only when the arm is enabled and not in error, Stop is not latched and Teleop is not engaged. One runs at a time. `stop` or `engage` cancels it at once, and other moves are refused while it runs. Preset moves run at most 30 % speed whatever `--speed` says; the setting comes back when it ends.
+- A Preset runs the pump without Engage. It starts with the pump off, and when it ends, fails or is cancelled the pump goes off, so it is never left blowing. The shipped "Suction test" releases by blowing for 0.5 s then stopping; 0.5 s is a placeholder until it is tuned on the real pump.
 - `--dry-run` steps through a Preset and logs each call without moving the arm. The shipped Presets are placeholders; real positions wait for the `Z_MIN_MM` calibration (#49).
 
 Reach probe: `python -m hub.teleop.probe_reach --ip 192.168.1.6` (stop the Bridge first; nothing moves) asks the arm's `InverseSolution()` over Z_MIN_MM..Z_MAX_MM and prints the reach band per height, to set `MIN_REACH_MM` and `MAX_REACH_MM` (and the reach above) from data. Measured 2026-11-27 on y = 0: 215-375 mm at every height. The old copies in `teleop/` keep 170-420 and 440 mm; do not reuse them.

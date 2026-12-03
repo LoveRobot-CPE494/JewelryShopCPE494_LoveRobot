@@ -11,9 +11,10 @@ from hub.teleop.core import (
     DEFAULT_ROBOT_POSE,
     MAX_REACH_MM,
     MIN_REACH_MM,
+    PUMP_BLOW_DO,
+    PUMP_SUCK_DO,
     R_MAX_DEG,
     R_MIN_DEG,
-    SUCTION_DO_INDEX,
     Z_MAX_MM,
     Z_MIN_MM,
     Preset,
@@ -90,6 +91,14 @@ class FakeArm:
     @property
     def moves(self) -> list[tuple[object, ...]]:
         return [call[1:] for call in self.calls if call[0] == "move_to"]
+
+    @property
+    def outputs(self) -> list[tuple[object, ...]]:
+        return [call[1:] for call in self.calls if call[0] == "set_digital_output"]
+
+    @property
+    def calls_without_outputs(self) -> list[tuple[object, ...]]:
+        return [call for call in self.calls if call[0] != "set_digital_output"]
 
 
 @pytest.fixture
@@ -270,7 +279,7 @@ def test_stop_resets_the_arm_at_once_and_blocks_poses_and_home_until_engage(
     send(core, type="home")
     core.tick()
 
-    assert arm.calls == [("reset",)]
+    assert arm.calls_without_outputs == [("reset",)]
 
     send(core, type="engage", x=0.0, y=1.0, z=0.3)
     send(core, type="pose", frame="headset", x=0.0, y=1.0, z=0.3)
@@ -299,28 +308,13 @@ def test_stop_still_blocks_motion_when_the_reset_command_fails(
     assert "E-stop" in caplog.text
 
 
-def test_grip_switches_suction_only_on_change(core: TeleopCore, arm: FakeArm) -> None:
-    send(core, type="grip", value=1)
-    send(core, type="grip", value=1)
-    send(core, type="grip", value=0)
-    core.tick()
-    send(core, type="pose", frame="robot", x=300.0, y=0.0, z=50.0, grip=1)
-    core.tick()
-
-    assert [c for c in arm.calls if c[0] == "set_digital_output"] == [
-        ("set_digital_output", SUCTION_DO_INDEX, True),
-        ("set_digital_output", SUCTION_DO_INDEX, False),
-        ("set_digital_output", SUCTION_DO_INDEX, True),
-    ]
-
-
 def test_home_joint_and_speed_commands(core: TeleopCore, arm: FakeArm) -> None:
     send(core, type="home")
     send(core, type="joint", j1=10, j2=20, j3=30)
     send(core, type="speed", value=40)
     core.tick()
 
-    assert arm.calls == [
+    assert arm.calls_without_outputs == [
         ("move_joints", 0, 0, 0, 0),
         ("move_joints", 10.0, 20.0, 30.0, 0.0),
         ("set_speed", 40),
@@ -418,7 +412,7 @@ def test_enable_disable_and_clear_error_reach_the_arm(core: TeleopCore, arm: Fak
     send(core, type="disable")
     core.tick()
 
-    assert arm.calls == [("enable",), ("clear_error",), ("disable",)]
+    assert arm.calls_without_outputs == [("enable",), ("clear_error",), ("disable",)]
 
 
 def test_disable_blocks_motion_until_enable(core: TeleopCore, arm: FakeArm) -> None:
@@ -629,8 +623,8 @@ def test_robot_error_is_reported_as_refused(core: TeleopCore, arm: FakeArm) -> N
 def test_status_carries_mode_pose_suction_and_last_result(clock: Clock) -> None:
     arm = FakeArm(pose=(310.0, 1.0, 50.0, 2.0, 0.0, 0.0))
     core = TeleopCore(arm, clock)
-    send(core, type="grip", value=1)
-    send(core, type="jog", axis="x", step=10)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    send(core, type="pump", mode="suck")
     core.tick()
 
     assert core.status() == {
@@ -642,8 +636,9 @@ def test_status_carries_mode_pose_suction_and_last_result(clock: Clock) -> None:
         "z": 50.0,
         "r": 2.0,
         "suction": True,
+        "pump": "suck",
         "stop_latched": False,
-        "last_command": "jog",
+        "last_command": "pump",
         "result": "done",
         "reason": "",
         "presets": [],
@@ -679,12 +674,18 @@ def test_status_matches_the_shared_examples(clock: Clock) -> None:
                 assert type(value) is type(status[key]), (example["name"], key)
 
 
+def send_engaged_if_pump(core: TeleopCore, message: dict) -> None:
+    if message["type"] in ("pump", "grip"):  # the pump works only while Engaged (ADR-0026)
+        send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    send(core, **message)
+
+
 @pytest.mark.parametrize("example", EXAMPLES["commands"], ids=lambda e: e["name"])
 def test_every_example_command_is_accepted(
     core: TeleopCore, caplog: pytest.LogCaptureFixture, example: dict
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        send(core, **example["message"])
+        send_engaged_if_pump(core, example["message"])
         core.tick()
 
     assert "skipped" not in caplog.text
@@ -696,7 +697,7 @@ def test_every_example_command_is_accepted(
 @pytest.mark.parametrize("example", EXAMPLES["commands"], ids=lambda e: e["name"])
 def test_dry_run_accepts_every_example_command(clock: Clock, example: dict) -> None:
     core = TeleopCore(DryRunArm(), clock, load_presets(PRESETS_FILE))
-    send(core, **example["message"])
+    send_engaged_if_pump(core, example["message"])
     core.tick()
 
     if example["message"]["type"] != "pose":
@@ -824,7 +825,8 @@ def test_a_missing_or_unreadable_file_gives_no_presets_and_logs(
 def steps_of(*steps: dict) -> tuple[tuple[object, ...], ...]:
     parsed = {
         "move": lambda s: ("move", s["x"], s["y"], s["z"], s["r"]),
-        "suction": lambda s: ("suction", s["on"]),
+        "suction": lambda s: ("pump", "suck" if s["on"] else "off"),
+        "pump": lambda s: ("pump", s["mode"]),
         "wait": lambda s: ("wait", s["ms"] / 1000),
         "home": lambda s: ("home",),
     }
@@ -851,10 +853,15 @@ def test_a_preset_runs_its_steps_in_order_one_per_tick(arm: FakeArm, clock: Cloc
         core.tick()
 
     assert [c for c in arm.calls if c[0] != "set_speed"] == [
+        ("set_digital_output", PUMP_SUCK_DO, False),  # a Preset starts with the pump off
+        ("set_digital_output", PUMP_BLOW_DO, False),
         ("move_to", 250, 0, 50, 0),
-        ("set_digital_output", SUCTION_DO_INDEX, True),
+        ("set_digital_output", PUMP_BLOW_DO, False),
+        ("set_digital_output", PUMP_SUCK_DO, True),
         ("move_to", 300, 0, 50, 0),
         ("move_joints", 0, 0, 0, 0),
+        ("set_digital_output", PUMP_SUCK_DO, False),  # the pump is never left on after a Preset
+        ("set_digital_output", PUMP_BLOW_DO, False),
     ]
     status = core.status()
     assert status["running_preset"] is None
@@ -995,13 +1002,13 @@ def test_an_arm_error_aborts_the_preset_and_is_reported(arm: FakeArm, clock: Clo
 def test_dry_run_steps_through_a_preset_without_the_arm(clock: Clock) -> None:
     core = TeleopCore(DryRunArm(), clock, load_presets(PRESETS_FILE))
     run_preset(core, 2)
-    assert core.status()["running_preset"] == {"id": 2, "step": 2, "of": 4}
-    for _ in range(4):
+    assert core.status()["running_preset"] == {"id": 2, "step": 2, "of": 6}
+    for _ in range(6):
         clock.now += 5.0
         core.tick()
 
     assert core.status()["running_preset"] is None
-    assert core.status()["suction"] is False
+    assert (core.status()["pump"], core.status()["suction"]) == ("off", False)
 
 
 def test_status_lists_presets_sorted_with_reasons_and_progress(arm: FakeArm, clock: Clock) -> None:
@@ -1021,3 +1028,479 @@ def test_status_lists_presets_sorted_with_reasons_and_progress(arm: FakeArm, clo
     assert status["running_preset"] == {"id": 1, "step": 1, "of": 2}
     assert status["running_preset"].keys() == example["running_preset"].keys()
     assert any(not p["valid"] and p["reason"] for p in example["presets"])
+
+
+# --- Two-mode pump and Engage yaw and scale (019-01, ADR-0026) ---
+
+SUCK, BLOW = PUMP_SUCK_DO, PUMP_BLOW_DO
+
+
+def engaged_core(arm: FakeArm, clock: Clock, **engage: object) -> TeleopCore:
+    core = TeleopCore(arm, clock)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3, **engage)
+    core.tick()
+    return core
+
+
+def assert_never_both_on(arm: FakeArm) -> None:
+    state = {SUCK: False, BLOW: False}
+    for index, is_on in arm.outputs:
+        state[index] = is_on
+        assert not (state[SUCK] and state[BLOW]), arm.outputs
+
+
+def test_the_default_pump_outputs_are_do9_suck_and_do10_blow() -> None:
+    assert (PUMP_SUCK_DO, PUMP_BLOW_DO) == (9, 10)
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("suck", [(BLOW, False), (SUCK, True)]),
+        ("blow", [(SUCK, False), (BLOW, True)]),
+        ("off", [(SUCK, False), (BLOW, False)]),
+    ],
+)
+def test_pump_turns_the_other_output_off_first_then_the_target_on(
+    arm: FakeArm, clock: Clock, mode: str, expected: list
+) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="pump", mode=mode)
+    core.tick()
+
+    assert arm.outputs == expected
+    assert core.status()["result"] == "done"
+
+
+def test_pump_switching_never_turns_both_on_and_skips_repeats(arm: FakeArm, clock: Clock) -> None:
+    core = engaged_core(arm, clock)
+    for mode in ("suck", "suck", "blow", "suck", "off", "off", "blow"):
+        send(core, type="pump", mode=mode)
+    core.tick()
+
+    assert_never_both_on(arm)
+    assert arm.outputs == [
+        (BLOW, False), (SUCK, True),
+        (SUCK, False), (BLOW, True),
+        (BLOW, False), (SUCK, True),
+        (SUCK, False), (BLOW, False),
+        (SUCK, False), (BLOW, True),
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(("value", "mode"), [(1, "suck"), (0, "off")])
+def test_grip_behaves_as_pump_suck_or_off(clock: Clock, value: int, mode: str) -> None:
+    grip_arm, pump_arm = FakeArm(), FakeArm()
+    grip_core, pump_core = engaged_core(grip_arm, clock), engaged_core(pump_arm, clock)
+    send(grip_core, type="grip", value=value)
+    send(pump_core, type="pump", mode=mode)
+    grip_core.tick()
+    pump_core.tick()
+
+    assert grip_arm.outputs == pump_arm.outputs != []
+    assert grip_core.status()["pump"] == mode
+
+
+@pytest.mark.parametrize(
+    "message", [{"type": "pump", "mode": "blow"}, {"type": "grip", "value": 1}], ids=str
+)
+def test_pump_while_not_engaged_never_touches_an_output_and_is_refused(
+    core: TeleopCore, arm: FakeArm, message: dict
+) -> None:
+    send(core, **message)
+    core.tick()
+
+    status = core.status()
+    assert arm.outputs == []
+    assert (status["last_command"], status["result"], status["reason"]) == (
+        message["type"],
+        "refused",
+        "not engaged",
+    )
+
+
+def test_pump_after_release_is_refused(arm: FakeArm, clock: Clock) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="release")
+    core.tick()
+    written = list(arm.outputs)
+    send(core, type="pump", mode="suck")
+    core.tick()
+
+    assert arm.outputs == written
+    assert core.status()["reason"] == "not engaged"
+
+
+@pytest.mark.parametrize("mode", ["", "vent", 1, None])
+def test_a_bad_pump_mode_is_refused(arm: FakeArm, clock: Clock, mode: object) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="pump", mode=mode)
+    core.tick()
+
+    assert arm.outputs == []
+    assert core.status()["reason"].startswith("bad message")
+
+
+ENDS_ENGAGE = [
+    {"type": "release"},
+    {"type": "stop"},
+    {"type": "disable"},
+    {"type": "home"},
+    {"type": "joint", "j1": 10, "j2": 20, "j3": 30},
+    {"type": "jog", "axis": "x", "step": 10},
+    {"type": "move_to", "x": 300, "y": 0, "z": 50, "r": 0},
+]
+
+
+@pytest.mark.parametrize("pump", ["suck", "blow"])
+@pytest.mark.parametrize("end", ENDS_ENGAGE, ids=lambda m: m["type"])
+def test_every_end_of_engage_sets_the_pump_off(
+    arm: FakeArm, clock: Clock, pump: str, end: dict
+) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="pump", mode=pump)
+    core.tick()
+    send(core, **end)
+    core.tick()
+
+    assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
+    assert (core.status()["pump"], core.status()["suction"]) == ("off", False)
+    assert_never_both_on(arm)
+
+
+def test_stop_resets_at_once_and_sets_the_pump_off_on_the_next_tick(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="pump", mode="suck")
+    core.tick()
+    calls_before = len(arm.calls)
+    send(core, type="stop")
+
+    assert arm.calls[calls_before:] == [("reset",)]  # no output from the UDP thread
+    core.tick()
+    assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
+    assert (BLOW, True) not in arm.outputs  # B never blows
+
+
+def test_calibrate_does_not_change_the_pump(arm: FakeArm, clock: Clock) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="pump", mode="suck")
+    send(core, type="calibrate", x=0.0, y=1.0, z=0.3)
+    core.tick()
+
+    assert core.status()["pump"] == "suck"
+
+
+def test_status_reports_the_pump_off_before_any_command(core: TeleopCore) -> None:
+    assert (core.status()["pump"], core.status()["suction"]) == ("off", False)
+
+
+@pytest.mark.parametrize(("mode", "suction"), [("suck", True), ("off", False), ("blow", False)])
+def test_status_reports_the_pump_mode_and_suction_only_while_sucking(
+    arm: FakeArm, clock: Clock, mode: str, suction: bool
+) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="pump", mode=mode)
+    core.tick()
+
+    assert (core.status()["pump"], core.status()["suction"]) == (mode, suction)
+
+
+def test_the_pump_outputs_come_from_config(clock: Clock) -> None:
+    arm = FakeArm()
+    core = TeleopCore(arm, clock, suck_do=3, blow_do=4)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    send(core, type="pump", mode="suck")
+    core.tick()
+
+    assert arm.outputs == [(4, False), (3, True)]
+
+
+def test_the_same_output_for_suck_and_blow_is_refused(clock: Clock) -> None:
+    with pytest.raises(ValueError, match="suck and blow"):
+        TeleopCore(FakeArm(), clock, suck_do=9, blow_do=9)
+
+
+def test_the_bridge_refuses_to_start_with_the_same_output_for_suck_and_blow(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from hub.teleop.__main__ import main
+
+    with pytest.raises(SystemExit):
+        main(["--dry-run", "--suck-do", "9", "--blow-do", "9"])
+    assert "--suck-do" in capsys.readouterr().err
+
+
+def test_dry_run_logs_every_pump_change(clock: Clock, caplog: pytest.LogCaptureFixture) -> None:
+    core = TeleopCore(DryRunArm(), clock)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    with caplog.at_level(logging.INFO):
+        for mode in ("suck", "blow", "off"):
+            send(core, type="pump", mode=mode)
+        core.tick()
+
+    for mode in ("suck", "blow", "off"):
+        assert f"[pump] {mode}" in caplog.text
+    assert "set_digital_output(10, True)" in caplog.text
+
+
+# Presets and the pump
+
+
+def test_preset_pump_steps_load_and_the_old_suction_step_maps_to_the_pump(tmp_path: Path) -> None:
+    steps = [
+        {"type": "pump", "mode": "suck"},
+        {"type": "pump", "mode": "blow"},
+        {"type": "pump", "mode": "off"},
+        {"type": "suction", "on": True},
+        {"type": "suction", "on": False},
+    ]
+    (preset,) = load_presets(write_presets(tmp_path, {"id": 1, "name": "P", "steps": steps}))
+
+    assert preset.steps == (
+        ("pump", "suck"),
+        ("pump", "blow"),
+        ("pump", "off"),
+        ("pump", "suck"),
+        ("pump", "off"),
+    )
+
+
+@pytest.mark.parametrize("step", [{"type": "pump", "mode": "vent"}, {"type": "pump"}], ids=str)
+def test_a_bad_pump_step_rejects_the_preset(tmp_path: Path, step: dict) -> None:
+    (preset,) = load_presets(write_presets(tmp_path, {"id": 1, "name": "P", "steps": [step]}))
+
+    assert preset.reason
+
+
+def test_the_shipped_suction_test_releases_by_blowing_then_stops() -> None:
+    steps = by_id(load_presets(PRESETS_FILE))[2].steps
+
+    assert [s for s in steps if s[0] == "pump"] == [
+        ("pump", "suck"),
+        ("pump", "blow"),
+        ("pump", "off"),
+    ]
+    blow = steps.index(("pump", "blow"))
+    assert steps[blow + 1] == ("wait", 0.5)
+
+
+def test_presets_run_the_pump_while_not_engaged(arm: FakeArm, clock: Clock) -> None:
+    core = preset_core(arm, clock, {"type": "pump", "mode": "suck"}, {"type": "wait", "ms": 5000})
+    run_preset(core)
+    core.tick()
+
+    assert core.status()["pump"] == "suck"
+    assert arm.outputs[-1] == (SUCK, True)
+
+
+@pytest.mark.parametrize(
+    "cancel",
+    [{"type": "stop"}, {"type": "engage", "x": 0, "y": 1, "z": 0.3}, {"type": "disable"}],
+    ids=lambda m: m["type"],
+)
+def test_a_cancelled_preset_never_leaves_the_pump_blowing(
+    arm: FakeArm, clock: Clock, cancel: dict
+) -> None:
+    core = preset_core(arm, clock, {"type": "pump", "mode": "blow"}, {"type": "wait", "ms": 5000})
+    run_preset(core)
+    core.tick()
+    assert core.status()["pump"] == "blow"
+
+    send(core, **cancel)
+    core.tick()
+
+    assert core.status()["pump"] == "off"
+    assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
+
+
+def test_a_preset_that_ends_blowing_leaves_the_pump_off(arm: FakeArm, clock: Clock) -> None:
+    core = preset_core(arm, clock, {"type": "pump", "mode": "blow"})
+    run_preset(core)
+    core.tick()
+
+    assert core.status()["running_preset"] is None
+    assert core.status()["pump"] == "off"
+    assert_never_both_on(arm)
+
+
+# Engage yaw and scale
+
+
+ROBOT_AT = (300.0, 0.0, 50.0, 0.0, 0.0, 0.0)
+
+
+def follow(core: TeleopCore, dx: float = 0.0, dy: float = 0.0, dz: float = 0.0) -> None:
+    send(core, type="pose", frame="headset", x=dx, y=1.0 + dy, z=0.3 + dz)
+    core.tick()
+
+
+@pytest.mark.parametrize(
+    ("delta", "expected"),
+    [
+        ({"dx": 0.05}, (350.0, 0.0, 50.0, 0.0)),  # toward Unity +X: the arm's front
+        ({"dz": 0.05}, (300.0, 50.0, 50.0, 0.0)),  # toward Unity +Z: the arm's left
+        ({"dy": 0.05}, (300.0, 0.0, 100.0, 0.0)),  # up is never turned
+    ],
+)
+def test_engage_yaw_90_turns_the_mapping(clock: Clock, delta: dict, expected: tuple) -> None:
+    arm = FakeArm(pose=ROBOT_AT)
+    core = engaged_core(arm, clock, yaw=90)
+    follow(core, **delta)
+
+    assert arm.moves == [approx(expected)]
+
+
+def test_engage_without_yaw_maps_forward_to_the_arm_front(clock: Clock) -> None:
+    arm = FakeArm(pose=ROBOT_AT)
+    core = engaged_core(arm, clock)
+    follow(core, dz=0.05)
+
+    assert arm.moves == [approx((350.0, 0.0, 50.0, 0.0))]
+
+
+def test_the_yaw_is_held_until_engage_ends(clock: Clock) -> None:
+    arm = FakeArm(pose=ROBOT_AT)
+    core = engaged_core(arm, clock, yaw=90)
+    send(core, type="pose", frame="headset", x=0.05, y=1.0, z=0.3, yaw=0)  # turning does nothing
+    core.tick()
+
+    assert arm.moves == [approx((350.0, 0.0, 50.0, 0.0))]
+
+
+@pytest.mark.parametrize("yaw", [float("nan"), float("inf"), "90", True])
+def test_a_bad_yaw_is_refused_and_never_engages(clock: Clock, yaw: object) -> None:
+    arm = FakeArm(pose=ROBOT_AT)
+    core = engaged_core(arm, clock, yaw=yaw)
+    follow(core, dz=0.05)
+
+    status = core.status()
+    assert arm.moves == []
+    assert (status["last_command"], status["result"]) == ("engage", "refused")
+    assert status["reason"].startswith("bad message")
+
+
+@pytest.mark.parametrize(
+    ("scale", "factor"),
+    [
+        (0.5, 0.5),
+        (0.25, 0.25),
+        (1, 1.0),
+        (0.1, 0.25),
+        (0, 0.25),
+        (-1, 0.25),
+        (2.0, 1.0),
+        (float("nan"), 1.0),
+        (float("inf"), 1.0),
+        ("big", 1.0),
+        (None, 1.0),
+    ],
+)
+def test_engage_scale_is_clamped_to_a_quarter_to_one(
+    clock: Clock, scale: object, factor: float
+) -> None:
+    arm = FakeArm(pose=ROBOT_AT)
+    core = engaged_core(arm, clock, scale=scale)
+    follow(core, dz=0.06, dy=0.08)
+
+    assert arm.moves == [approx((300.0 + 60 * factor, 0.0, 50.0 + 80 * factor, 0.0))]
+
+
+def test_engage_without_scale_is_one_to_one(clock: Clock) -> None:
+    arm = FakeArm(pose=ROBOT_AT)
+    core = engaged_core(arm, clock)
+    follow(core, dz=0.04)
+
+    assert arm.moves == [approx((340.0, 0.0, 50.0, 0.0))]
+
+
+def test_yaw_and_scale_reset_on_the_next_engage(clock: Clock) -> None:
+    arm = FakeArm(pose=ROBOT_AT)
+    core = engaged_core(arm, clock, yaw=90, scale=0.5)
+    send(core, type="release")
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+    follow(core, dz=0.05)
+
+    assert arm.moves == [approx((350.0, 0.0, 50.0, 0.0))]
+
+
+def test_a_bad_yaw_on_a_second_engage_ends_the_first(clock: Clock) -> None:
+    arm = FakeArm(pose=ROBOT_AT)
+    core = engaged_core(arm, clock)
+    send(core, type="pump", mode="suck")
+    send(core, type="engage", x=0.0, y=1.0, z=0.3, yaw=float("nan"))
+    core.tick()
+    follow(core, dz=0.05)
+
+    assert arm.moves == []
+    assert core.status()["pump"] == "off"
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan"), "1", None])
+def test_a_bad_grip_value_is_refused_without_stopping_the_loop(
+    arm: FakeArm, clock: Clock, value: object
+) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="grip", value=value)
+    core.tick()
+    send(core, type="pose", frame="headset", x=0.0, y=1.0, z=0.3, grip=value)
+    core.tick()
+
+    assert arm.outputs == []
+    assert core.status()["reason"].startswith("bad message")
+
+
+def test_disable_ends_engage_even_when_the_disable_command_fails(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = engaged_core(arm, clock)
+
+    def fail() -> None:
+        raise OSError("link down")
+
+    arm.disable = fail  # type: ignore[method-assign]
+    send(core, type="disable")
+    send(core, type="enable")
+    core.tick()
+    follow(core, dz=0.05)
+
+    assert arm.moves == []
+
+
+@pytest.mark.parametrize(
+    "pump", [{"type": "pump", "mode": "suck"}, {"type": "grip", "value": 1}], ids=str
+)
+def test_a_suck_right_after_engage_cancels_a_preset_is_kept(
+    arm: FakeArm, clock: Clock, pump: dict
+) -> None:
+    core = preset_core(arm, clock, {"type": "pump", "mode": "blow"}, {"type": "wait", "ms": 5000})
+    run_preset(core)
+    core.tick()
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    send(core, **pump)
+    core.tick()
+    core.tick()
+
+    assert core.status()["pump"] == "suck"
+    assert_never_both_on(arm)
+
+
+def test_disable_sets_the_pump_off_even_when_the_disable_command_fails(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = engaged_core(arm, clock)
+    send(core, type="pump", mode="suck")
+    core.tick()
+
+    def fail() -> None:
+        raise OSError("link down")
+
+    arm.disable = fail  # type: ignore[method-assign]
+    send(core, type="disable")
+    core.tick()
+
+    assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
+    assert core.status()["pump"] == "off"
+    assert core.status()["result"] == "refused"
