@@ -59,6 +59,8 @@ namespace JewelryShop.Core
         public const int MaxTrackingGraceFrames = 10;
 
         private const int StopRepeats = 3;   // UDP may drop one
+        private const int ReleaseRepeats = 2;   // after the first, spaced to outlast a burst loss
+        private const double ReleaseRepeatSeconds = 0.1;
 
         private TeleopFrame _last;
         private int _untrackedFrames;
@@ -67,6 +69,8 @@ namespace JewelryShop.Core
         private float _yawDeg;
         private float _zOffset;
         private double _nextPoseTime;
+        private int _releasesLeft;
+        private double? _nextReleaseTime;   // null = timed from the next Tick
 
         /// <summary>Raised with each Teleop message to send, in order.</summary>
         public event Action<string> Sent;
@@ -110,6 +114,7 @@ namespace JewelryShop.Core
         /// <summary>Feed one frame of input; sends whatever it calls for.</summary>
         public void Tick(TeleopFrame frame)
         {
+            RepeatRelease(frame.Time);
             _untrackedFrames = frame.IsTracked ? 0 : _untrackedFrames + 1;
             if (Pressed(frame.IsStopHeld, _last.IsStopHeld))
             {
@@ -171,6 +176,26 @@ namespace JewelryShop.Core
         public void Interrupt()
         {
             if (IsEngaged) End(TeleopEndReason.Interrupted);
+            // Often no Tick follows: the repeats still owed go out now.
+            for (; _releasesLeft > 0; _releasesLeft--) Send(TeleopMessages.Release);
+        }
+
+        private void OweReleases()
+        {
+            _releasesLeft = ReleaseRepeats;
+            _nextReleaseTime = null;
+        }
+
+        // A lost Release would leave the arm following and the pump on; the Bridge holds the pump
+        // on every Release.
+        private void RepeatRelease(double time)
+        {
+            if (_releasesLeft == 0) return;
+            _nextReleaseTime ??= time + ReleaseRepeatSeconds;
+            if (time < _nextReleaseTime) return;
+            Send(TeleopMessages.Release);
+            _releasesLeft--;
+            _nextReleaseTime = null;
         }
 
         private static bool Pressed(bool isHeld, bool wasHeld) => isHeld && !wasHeld;
@@ -191,6 +216,7 @@ namespace JewelryShop.Core
             if (IsEngaged)
             {
                 HoldPump();
+                OweReleases();   // the Stops go out together and may be lost together
                 IsEngaged = false;
                 LastEnd = TeleopEndReason.Stopped;
             }
@@ -209,6 +235,9 @@ namespace JewelryShop.Core
         private void Start(TeleopFrame frame)
         {
             _yawDeg = YawDegrees(frame.ForwardX, frame.ForwardZ);
+            // Owed repeats: one goes first (engage alone leaves the pump as it is), none after.
+            if (_releasesLeft > 0) Send(TeleopMessages.Release);
+            _releasesLeft = 0;
             _zOffset = 0f;
             _nextPoseTime = frame.Time;
             Send(TeleopMessages.Engage(frame.X, frame.Y, frame.Z, _yawDeg, Scale));
@@ -220,6 +249,7 @@ namespace JewelryShop.Core
         {
             HoldPump();
             Send(TeleopMessages.Release);
+            OweReleases();
             IsEngaged = false;
             LastEnd = reason;
             HapticRequested?.Invoke(TeleopHaptic.EngageEnd);

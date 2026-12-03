@@ -85,16 +85,25 @@ public class MG400Teleop : MonoBehaviour
     /// </summary>
     public double LastSentTime => sendTracker.LastSentTime;
 
+    /// <summary>The app (in the Editor, the Editor itself) has focus; tests may swap it.</summary>
+    public Func<bool> HasFocus { get; set; }
+
     InputDevice right;   // ใช้สั่งสั่นและอ่านทิศเท่านั้น
     private InputDevice _head;    // userPresence only
     Shortcuts shortcuts;
     private bool _hasFocus = true;
+    private bool _hasSeenController;   // a real right Controller, at any time
     string status = "";
 
     void Awake()
     {
         _session.Sent += Send;
         _session.HapticRequested += Haptic;
+#if UNITY_EDITOR
+        HasFocus ??= () => UnityEditorInternal.InternalEditorUtility.isApplicationActive;
+#else
+        HasFocus ??= () => _hasFocus;
+#endif
     }
 
     void OnEnable()
@@ -201,8 +210,7 @@ public class MG400Teleop : MonoBehaviour
             IsHomeHeld = IsHeld(shortcuts.Teleop.Home),
             StickY = Stick(),
             IsUserPresent = IsUserPresent(),
-            // In the Editor, clicking the Inspector takes focus; only a build ends on it.
-            HasFocus = _hasFocus || Application.isEditor,
+            HasFocus = HasFocus(),
         };
         if (IsTracked() && TryGetPosition(out var pos))
         {
@@ -231,13 +239,19 @@ public class MG400Teleop : MonoBehaviour
         mode == PumpMode.Suck ? "sucking" : mode == PumpMode.Blow ? "blowing" : "holding";
 
     // The real right Controller's own tracking flag. With no such device (the Editor with the
-    // Simulator or keys) a wired hand counts as tracked; in a build no device means untracked.
+    // Simulator or keys) a wired Controller counts as tracked, until a real one has been seen:
+    // after that, and always in a build, no device means untracked.
     private bool IsTracked()
     {
         foreach (var control in shortcuts.Teleop.Position.controls)
             if (!IsSimulated(control) && control.device is TrackedDevice tracked)
+            {
+                // Engaged without it: its pose would make the arm jump.
+                if (!_hasSeenController) _session.Interrupt();
+                _hasSeenController = true;
                 return tracked.isTracked.isPressed;
-        return Application.isEditor;
+            }
+        return Application.isEditor && !_hasSeenController;
     }
 
     // Not reported by every headset: then the headset counts as worn.

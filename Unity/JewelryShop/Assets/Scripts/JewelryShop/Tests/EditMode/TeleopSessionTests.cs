@@ -82,7 +82,7 @@ namespace JewelryShop.Tests
             Assert.That(_sent, Is.EqualTo(new[] { TeleopMessages.Release }));
             Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.Toggled));
             Tick();
-            Assert.That(_sent, Has.Count.EqualTo(1), "no pose after the end");
+            Assert.That(_sent, Is.All.EqualTo(TeleopMessages.Release), "no pose after the end");
         }
 
         [Test]
@@ -124,6 +124,68 @@ namespace JewelryShop.Tests
             Assert.That(_sent, Has.Exactly(1).StartsWith("{\"type\":\"engage\""));
         }
 
+        [Test]
+        public void Tick_AfterAnEnd_RepeatsReleaseTwiceThenStaysQuiet()
+        {
+            Press(Button.Engage);
+            Press(Button.Engage);
+            _sent.Clear();
+
+            _frame.Time += 0.05;
+            _session.Tick(_frame);
+            Assert.That(_sent, Is.Empty, "not before 0.1 s");
+            Tick();
+            Assert.That(_sent, Has.Count.EqualTo(1), "spaced, not a burst");
+            for (var i = 0; i < 10; i++) Tick();
+
+            Assert.That(_sent,
+                Is.EqualTo(new[] { TeleopMessages.Release, TeleopMessages.Release }));
+        }
+
+        [Test]
+        public void Tick_EngagedAgainBeforeTheRepeats_SendsNoLateRelease()
+        {
+            Press(Button.Engage);
+            Press(Button.Engage);
+            _sent.Clear();
+
+            Press(Button.Engage);
+            for (var i = 0; i < 10; i++) Tick();
+
+            // At least one goes out before engage, so a lost end cannot leave the pump on.
+            var engageAt = _sent.IndexOf(s_engage);
+            Assert.That(engageAt, Is.GreaterThanOrEqualTo(1));
+            Assert.That(_sent.LastIndexOf(TeleopMessages.Release), Is.LessThan(engageAt));
+            Assert.That(_session.IsEngaged, Is.True);
+        }
+
+        [Test]
+        public void Interrupt_WithRepeatsOwed_SendsThemAtOnce()
+        {
+            Press(Button.Engage);
+            Press(Button.Engage);
+            _sent.Clear();
+
+            _session.Interrupt();
+            _session.Interrupt();
+
+            Assert.That(_sent,
+                Is.EqualTo(new[] { TeleopMessages.Release, TeleopMessages.Release }));
+        }
+
+        [Test]
+        public void Tick_BPressedWhileEngaged_RepeatsReleaseAfterTheStops()
+        {
+            Press(Button.Engage);
+            Press(Button.Stop);
+            _sent.Clear();
+
+            for (var i = 0; i < 10; i++) Tick();
+
+            Assert.That(_sent,
+                Is.EqualTo(new[] { TeleopMessages.Release, TeleopMessages.Release }));
+        }
+
         // ----- Z nudge -----
 
         [Test]
@@ -145,6 +207,7 @@ namespace JewelryShop.Tests
             Tick();
             _frame.StickY = 0f;
             Press(Button.Engage);
+            for (var i = 0; i < 10; i++) Tick();   // past the Release repeats
             _sent.Clear();
 
             Press(Button.Engage);
@@ -299,7 +362,7 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void Tick_TriggerStillHeldAfterTheEnd_SendsNothingEvenWhenReleased()
+        public void Tick_TriggerStillHeldAfterTheEnd_SendsNoPumpEvenWhenReleased()
         {
             Press(Button.Engage);
             Hold(Button.Trigger);
@@ -309,7 +372,7 @@ namespace JewelryShop.Tests
             Tick();
             Let(Button.Trigger);
 
-            Assert.That(_sent, Is.Empty);
+            Assert.That(_sent, Is.All.EqualTo(TeleopMessages.Release));
         }
 
         [Test]
@@ -365,6 +428,7 @@ namespace JewelryShop.Tests
 
             Press(Button.Engage);
 
+            _sent.RemoveAll(m => m == TeleopMessages.Release);   // owed from B, before engage
             Assert.That(_sent, Is.EqualTo(new[] { s_engage, s_pose }));
         }
 
@@ -587,7 +651,10 @@ namespace JewelryShop.Tests
 
             _session.Interrupt();
 
-            Assert.That(_sent, Is.EqualTo(new[] { s_pumpOff, TeleopMessages.Release }));
+            Assert.That(_sent, Is.EqualTo(new[]
+            {
+                s_pumpOff, TeleopMessages.Release, TeleopMessages.Release, TeleopMessages.Release,
+            }));
             Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.Interrupted));
         }
 

@@ -38,6 +38,10 @@ namespace JewelryShop.Tests
             TeleopMessages.Engage(s_hand.x, s_hand.y, s_hand.z, 0f, 1f);
         private static readonly string s_pose = TeleopMessages.Pose(s_hand.x, s_hand.y, s_hand.z);
 
+        // Sent once and repeated twice.
+        private static readonly string[] s_releases =
+            { TeleopMessages.Release, TeleopMessages.Release, TeleopMessages.Release };
+
         private readonly List<InputDevice> _devices = new List<InputDevice>();
         private InputSettings.BackgroundBehavior _backgroundBehavior;
         private InputSettings.EditorInputBehaviorInPlayMode _editorInputBehavior;
@@ -84,6 +88,7 @@ namespace JewelryShop.Tests
             _root = new GameObject("TeleopTestRoot");
             _root.SetActive(false); // the config must be there before Start
             _teleop = _root.AddComponent<MG400Teleop>();
+            _teleop.HasFocus = () => true;   // the test runner may be unfocused
             typeof(MG400Teleop)
                 .GetField("hostAddressConfig", BindingFlags.NonPublic | BindingFlags.Instance)
                 .SetValue(_teleop, _config);
@@ -142,7 +147,7 @@ namespace JewelryShop.Tests
             AssertEngagedStream(Received());
             yield return Hold(Key.E);
 
-            Assert.That(Received(), Is.EqualTo(new[] { TeleopMessages.Release }));
+            Assert.That(Received(), Is.EqualTo(s_releases));
         }
 
         [UnityTest]
@@ -189,7 +194,10 @@ namespace JewelryShop.Tests
             yield return Hold(Key.T, Key.E);
 
             Assert.That(Received(), Is.EqualTo(new[]
-                { TeleopMessages.Pump(PumpMode.Off), TeleopMessages.Release }));
+            {
+                TeleopMessages.Pump(PumpMode.Off),
+                TeleopMessages.Release, TeleopMessages.Release, TeleopMessages.Release,
+            }));
         }
 
         [UnityTest]
@@ -239,6 +247,7 @@ namespace JewelryShop.Tests
             {
                 TeleopMessages.Pump(PumpMode.Suck), TeleopMessages.Pump(PumpMode.Off),
                 TeleopMessages.Stop, TeleopMessages.Stop, TeleopMessages.Stop,
+                TeleopMessages.Release, TeleopMessages.Release,
             }));
         }
 
@@ -254,7 +263,53 @@ namespace JewelryShop.Tests
             Queue(controller, "isTracked", 0f);
             yield return Wait();
 
-            Assert.That(Received(), Is.EqualTo(new[] { TeleopMessages.Release }));
+            Assert.That(Received(), Is.EqualTo(s_releases));
+        }
+
+        [UnityTest]
+        public IEnumerator Update_ControllerRemovedWhileEngaged_SendsReleaseAndRefusesEngage()
+        {
+            var controller = AddTrackedController();
+            yield return Begin();
+            Queue(controller, "primaryButton", 1f);
+            yield return Wait();
+            AssertEngagedStream(Received());
+
+            InputSystem.RemoveDevice(controller);
+            yield return Wait();
+
+            Assert.That(Received(), Is.EqualTo(s_releases));
+            yield return Hold(Key.E);
+            Assert.That(Received(), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator Update_ControllerAppearsWhileEngagedByKey_SendsRelease()
+        {
+            yield return Begin();
+            yield return Hold(Key.E);
+            AssertEngagedStream(Received());
+
+            AddTrackedController();
+            yield return Wait();
+
+            Assert.That(Received(), Is.EqualTo(s_releases));
+        }
+
+        [UnityTest]
+        public IEnumerator Update_FocusLostWhileEngaged_SendsReleaseAndRefusesEngage()
+        {
+            yield return Begin();
+            yield return Hold(Key.E);
+            yield return Hold();
+            AssertEngagedStream(Received());
+
+            _teleop.HasFocus = () => false;
+            yield return Wait();
+
+            Assert.That(Received(), Is.EqualTo(s_releases));
+            yield return Hold(Key.E);
+            Assert.That(Received(), Is.Empty);
         }
 
         [UnityTest]
@@ -263,7 +318,7 @@ namespace JewelryShop.Tests
             yield return Begin();
             yield return Hold(Key.E);
             yield return Hold(Key.E, Key.Space);
-            Assert.That(Last(Received()), Is.EqualTo(TeleopMessages.Stop));
+            Assert.That(Received(), Has.Exactly(3).EqualTo(TeleopMessages.Stop));
 
             AddTrackedController();
             yield return Wait();
@@ -317,7 +372,7 @@ namespace JewelryShop.Tests
 
             menu.Menu.Open();
             yield return Wait();
-            Assert.That(Received(), Is.EqualTo(new[] { TeleopMessages.Release }));
+            Assert.That(Received(), Is.EqualTo(s_releases));
             menu.Menu.Close();
             yield return Wait();
 
@@ -399,10 +454,10 @@ namespace JewelryShop.Tests
             yield return Wait();
         }
 
-        // Long enough for a few 20 Hz poses.
+        // Long enough for a few 20 Hz poses and for the Release repeats.
         private static IEnumerator Wait()
         {
-            yield return new WaitForSecondsRealtime(0.25f);
+            yield return new WaitForSecondsRealtime(0.4f);
             yield return null;
         }
 

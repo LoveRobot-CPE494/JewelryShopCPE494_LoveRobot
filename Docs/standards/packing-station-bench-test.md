@@ -40,8 +40,8 @@ again.
 
 ## 1b. Controller B stops the MG400 mid-motion
 
-- **Setup:** Start Teleop with the Maintenance Operator wearing the Quest. Hold Grip and move
-  the arm slowly in an open area of the table, away from the Gem Stock.
+- **Setup:** Start Teleop with the Maintenance Operator wearing the Quest. Press A to
+  Engage and move the arm slowly in an open area of the table, away from the Gem Stock.
 - **Action:** While the arm is still moving, press B on the Controller.
 - **Expected:** The MG400 stops in the middle of its path. It does not finish the move. It does
   not move again until the test is restarted.
@@ -51,8 +51,8 @@ again.
 
 ## 2. Ending Engage stops Teleop motion
 
-Until [ADR-0026](../adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md) is built, Engage is
-Grip held, and ending it is releasing Grip.
+A toggles Engage ([ADR-0026](../adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md)). Grip
+does not Engage: while Engaged it blows, and a held Gem Piece drops.
 
 - **Setup:** Start Teleop. Press A to Engage and move the arm slowly in an open area.
 - **Action:** Press A again while the arm is moving.
@@ -67,7 +67,7 @@ Grip held, and ending it is releasing Grip.
 - **Setup:** Record the configured minimum Z: `____ mm` (from the safety limiter config).
   Note: this value is pending calibration on the real Packing Station. Check it again after
   calibration.
-- **Action:** In Teleop, hold Grip and push the thumbstick down in small steps, past the
+- **Action:** In Teleop, press A to Engage and push the thumbstick down in small steps, past the
   recorded height.
 - **Expected:** The arm stops at or above the recorded value. It never touches the table or the
   Gem Stock.
@@ -80,11 +80,11 @@ Grip held, and ending it is releasing Grip.
 - **Setup:** Put several Gem Pieces of one Cut + Color in one Stock Slot. Check that its label
   matches them. Count the Gem Pieces in the Stock Slot: `____`. Keep any Dropped Gem away from
   the pick point.
-- **Action:** In Teleop, move the Suction Cup over the Stock Slot. Press Trigger to suck, then
-  lift. Count the Gem Pieces left in the Stock Slot.
+- **Action:** In Teleop, press A to Engage and move the Suction Cup over the Stock Slot. Hold
+  Trigger to suck, then lift. Count the Gem Pieces left in the Stock Slot.
 - **Expected:** Exactly one Gem Piece is lifted. The count in the Stock Slot goes down by one.
   No second Gem Piece comes with it, and no Dropped Gem is created.
-- **Clean up:** Release the Gem Piece back into the same Stock Slot.
+- **Clean up:** While Engaged, hold Grip to blow the Gem Piece back into the same Stock Slot.
 
 - [ ] Pass
 - [ ] Fail. Note: ____
