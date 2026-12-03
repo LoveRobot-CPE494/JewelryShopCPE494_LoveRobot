@@ -24,7 +24,7 @@ On the left Controller, a stick click shows or hides the left Hand Menu in AR Mo
 
 - **Engage ends on its own** when the right Controller loses tracking, the headset is taken off, or the app loses focus. Opening either Hand Menu, pressing B and leaving AR Mode also end it. Opening a menu is a pause, not an emergency stop. Closing a menu never re-Engages; the operator presses A again.
 - **The pump works only while Engaged.** Whenever Engage ends, leaving AR Mode included, the pump goes to hold: it stops and the Gem Piece stays on. Nothing ever blows on its own. The Teleop Bridge never drives DO9 and DO10 on together.
-- **"Forward" is where the head faces at Engage.** The Engage message carries the head's yaw, and the Bridge turns the mapping by it, so the fixed `HEADSET_YAW_DEG` is no longer needed. The HUD reminds the operator to face the arm when pressing A.
+- **"Forward" is where the right Controller points at Engage** (amended 2026-12-03, #235; first decided as the head's facing). The Engage message carries the Controller's forward direction flattened onto the floor, as a yaw in degrees, clockwise seen from above, and the Bridge turns the mapping by it about the vertical axis only, so the fixed `HEADSET_YAW_DEG` is no longer needed. The yaw is taken once and held until Engage ends; turning the Controller during Engage does nothing. Without a yaw the Bridge uses 0. The mapping sends that direction to the arm's front (+X), so the HUD reminds the operator to point the Controller the way the arm reaches, not at the arm, when pressing A.
 - **Scale is 0.25×, 0.5× or 1×**, chosen in the Robot Panel, sent with Engage and shown on the HUD. 1× is the default and the Bridge never accepts more than 1×.
 
 ## Hand Menus

@@ -304,7 +304,7 @@ The left Hand Menu in AR Mode, whose slots send commands and Preset Actions to t
 _Avoid_: control page, dashboard (that is the MG400's port 29999), robot UI
 
 **Preset Action**:
-A named, numbered list of arm steps (move, suction, wait, home) kept in a file on the Robot PC, checked against the safe workspace when loaded and run by the Teleop Bridge when the Robot Panel sends its id. "Preset" alone means the same ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
+A named, numbered list of arm steps (move, pump, wait, home) kept in a file on the Robot PC, checked against the safe workspace when loaded and run by the Teleop Bridge when the Robot Panel sends its id. "Preset" alone means the same ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
 _Avoid_: macro, script, routine
 
 **Robot Status**:
