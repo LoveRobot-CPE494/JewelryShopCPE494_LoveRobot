@@ -16,9 +16,10 @@ from pathlib import Path
 from hub.dashboard import TcpDashboard
 from hub.teleop.beacon import start_beacon
 from hub.teleop.core import (
+    PUMP_BLOW_DO,
+    PUMP_SUCK_DO,
     STATUS_HZ,
     STATUS_PORT,
-    SUCTION_DO_INDEX,
     UDP_PORT,
     TeleopCore,
     load_presets,
@@ -131,7 +132,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--dry-run", action="store_true", help="no arm: log each command")
     parser.add_argument("--beacon-ip", help="LAN address to announce (default: auto-picked)")
+    parser.add_argument(
+        "--suck-do", type=int, default=PUMP_SUCK_DO, help="the pump's suck output (DO number)"
+    )
+    parser.add_argument(
+        "--blow-do", type=int, default=PUMP_BLOW_DO, help="the pump's blow output (DO number)"
+    )
     args = parser.parse_args(argv)
+    if args.suck_do == args.blow_do:
+        parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     mg400 = None
@@ -140,7 +149,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         mg400.enable()
         mg400.set_speed(args.speed)
     core = TeleopCore(
-        mg400 or DryRunArm(), presets=load_presets(args.presets), speed_percent=args.speed
+        mg400 or DryRunArm(),
+        presets=load_presets(args.presets),
+        speed_percent=args.speed,
+        suck_do=args.suck_do,
+        blow_do=args.blow_do,
     )
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -159,10 +172,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             stop_beacon.set()
         if mg400:
             try:
-                mg400.set_digital_output(SUCTION_DO_INDEX, False)
+                mg400.set_digital_output(args.blow_do, False)  # never left blowing
+                mg400.set_digital_output(args.suck_do, False)
                 mg400.disable()
             except OSError as error:
-                logger.warning("could not switch suction off and disable on exit: %s", error)
+                logger.warning("could not switch the pump off and disable on exit: %s", error)
             mg400.close()
 
 

@@ -23,7 +23,10 @@ DEADBAND_MM = 3.0  # smaller moves are not sent (jitter)
 R_DEADBAND_DEG = 2.0
 SMOOTHING = 0.5  # 0 = no filter, near 1 = smooth but slow to follow
 STALE_S = 0.5  # a pose older than this is not followed
-SUCTION_DO_INDEX = 1  # the Suction Cup's digital output (ADR-0002)
+# The two-mode pump (ADR-0026): defaults for the Bridge's --suck-do and --blow-do.
+PUMP_SUCK_DO = 9
+PUMP_BLOW_DO = 10
+PUMP_MODES = ("suck", "off", "blow")  # off = holding: the Gem Piece stays on by vacuum
 JOG_STEPS_MM = (1, 10, 50)
 PRESET_MAX_SPEED_PCT = 30  # a Preset never moves faster, whatever the speed setting (ADR-0024)
 PRESET_MAX_WAIT_MS = 60_000
@@ -43,9 +46,8 @@ JOINT_LIMITS_DEG = {
     "j4": (-360.0, 360.0),
 }
 
-# Controller to arm mapping.
-HEADSET_SCALE = 1.0  # 1 cm of Controller movement is 1 cm of arm movement
-HEADSET_YAW_DEG = 0.0  # offset when the operator faces away from the arm's front
+# Controller to arm mapping. Engage carries the scale; never above 1 (it magnifies tremor).
+MIN_SCALE, MAX_SCALE = 0.25, 1.0
 DEFAULT_ROBOT_POSE = (300.0, 0.0, 50.0, 0.0)  # used when the arm pose cannot be read (dry-run)
 _DEFAULT_CONTROLLER_ORIGIN_M = (0.0, 1.0, 0.3)
 
@@ -97,7 +99,7 @@ class Arm(Protocol):
 class Preset:
     """One Preset Action; `reason` is non-empty when the load check rejected it (ADR-0024).
 
-    A step is ("move", x, y, z, r), ("suction", on), ("wait", seconds) or ("home",).
+    A step is ("move", x, y, z, r), ("pump", mode), ("wait", seconds) or ("home",).
     """
 
     id: int
@@ -145,6 +147,24 @@ def _number(value: Any) -> float:
     return float(value)
 
 
+def _pump_mode(mode: Any) -> str:
+    if mode not in PUMP_MODES:
+        raise ValueError(f"pump mode must be one of {PUMP_MODES}, got {mode!r}")
+    return mode
+
+
+def _on_off_mode(value: Any) -> str:
+    # The old one-output grip: 1 sucks, 0 holds.
+    return "suck" if value else "off"
+
+
+def _engage_scale(value: Any) -> float:
+    # A garbled scale falls back to 1:1 rather than refusing the engage.
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return MAX_SCALE
+    return min(max(float(value), MIN_SCALE), MAX_SCALE)
+
+
 def _parse_step(step: Any) -> tuple[Any, ...]:
     kind = step.get("type") if isinstance(step, dict) else None
     if kind == "move":
@@ -158,10 +178,12 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
         if not R_MIN_DEG <= r <= R_MAX_DEG:
             raise ValueError(f"move r={r:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg")
         return ("move", x, y, z, r)
-    if kind == "suction":
+    if kind == "pump":
+        return ("pump", _pump_mode(step.get("mode")))
+    if kind == "suction":  # the old one-output step
         if not isinstance(step.get("on"), bool):
             raise ValueError("suction needs on: true or false")
-        return ("suction", step["on"])
+        return ("pump", _on_off_mode(step["on"]))
     if kind == "wait":
         ms = _number(step.get("ms"))
         if not 0 <= ms <= PRESET_MAX_WAIT_MS:
@@ -219,11 +241,16 @@ class TeleopCore:
         clock: Callable[[], float] = time.monotonic,
         presets: Sequence[Preset] = (),
         speed_percent: int = PRESET_MAX_SPEED_PCT,
+        suck_do: int = PUMP_SUCK_DO,
+        blow_do: int = PUMP_BLOW_DO,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
         `speed_percent` is the arm's current speed setting, so a Preset can cap it and restore it.
+        `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
         """
+        if suck_do == blow_do:
+            raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
         self._arm = arm
         self._clock = clock
         self._presets = {p.id: p for p in presets}
@@ -240,8 +267,11 @@ class TeleopCore:
         self._last_result = ("", "", "")  # last command, "done" / "refused", reason
         self._last_sent: Pose | None = None
         self._filtered: Pose | None = None
-        self._is_suction_on: bool | None = None
+        self._suck_do, self._blow_do = suck_do, blow_do
+        self._pump: str | None = None  # None until the first command writes both outputs
         self._controller_origin_m = _DEFAULT_CONTROLLER_ORIGIN_M
+        self._yaw_rad = 0.0  # taken at Engage, held until it ends
+        self._scale = MAX_SCALE
         self._robot_origin_mm = DEFAULT_ROBOT_POSE[:3]
         self._origin_r_deg = DEFAULT_ROBOT_POSE[3]
 
@@ -281,8 +311,8 @@ class TeleopCore:
             self._safe(self._follow, pose[0])
         reason = self._safe(self._step_preset, {"type": "preset"})
         if reason is not None:
-            self._running = None
             self._last_result = ("preset", "refused", reason)
+            self._safe(lambda _: self._end_preset(), {"type": "pump"})
         if self._is_speed_capped and self._running is None:  # a stop cancels from the UDP thread
             self._is_speed_capped = False
             self._safe(lambda _: self._arm.set_speed(self._speed), {"type": "speed"})
@@ -305,7 +335,9 @@ class TeleopCore:
             "y": float(y),
             "z": float(z),
             "r": float(r),
-            "suction": bool(self._is_suction_on),
+            # TODO(#239): drop "suction" once the Unity HUD reads "pump".
+            "suction": self._pump == "suck",
+            "pump": self._pump or "off",
             "stop_latched": self._is_stopped,
             "last_command": command,
             "result": result,
@@ -352,11 +384,33 @@ class TeleopCore:
             return (pose[0], pose[1], pose[2], pose[3])
         return self._last_sent or DEFAULT_ROBOT_POSE
 
-    def _set_suction(self, value: Any) -> None:
-        is_on = int(value) != 0
-        if is_on != self._is_suction_on:
-            self._arm.set_digital_output(SUCTION_DO_INDEX, is_on)
-            self._is_suction_on = is_on
+    def _set_pump(self, mode: str) -> None:
+        # The other output goes off first, so suck and blow are never on together.
+        if mode == self._pump:
+            return
+        logger.info("[pump] %s", mode)
+        self._pump = None  # unknown until both writes land
+        if mode == "suck":
+            self._arm.set_digital_output(self._blow_do, False)
+            self._arm.set_digital_output(self._suck_do, True)
+        elif mode == "blow":
+            self._arm.set_digital_output(self._suck_do, False)
+            self._arm.set_digital_output(self._blow_do, True)
+        else:
+            self._arm.set_digital_output(self._suck_do, False)
+            self._arm.set_digital_output(self._blow_do, False)
+        self._pump = mode
+
+    def _end_preset(self) -> None:
+        # A Preset that ends, fails or is cancelled never leaves the pump on; a stop does this on
+        # its queued tick, since the UDP thread cancels without touching the outputs.
+        self._running = None
+        self._set_pump("off")
+
+    def _end_engage(self) -> None:
+        # Whenever Engage ends the pump holds (ADR-0026); nothing ever blows on its own.
+        self._is_engaged = False
+        self._set_pump("off")
 
     def _restart_motion(self) -> None:
         self._last_sent = self._filtered = None
@@ -389,6 +443,7 @@ class TeleopCore:
         self._restart_motion()
         self._is_speed_capped = True  # set first: tick() restores the setting if the cap fails
         self._arm.set_speed(min(self._speed, PRESET_MAX_SPEED_PCT))  # a failure means no Preset
+        self._set_pump("off")  # the Preset's own steps may turn it on
         self._running = _Running(preset)
         logger.info("[preset] %d %s started", preset.id, preset.name)
 
@@ -402,15 +457,15 @@ class TeleopCore:
                 return
             run.until, run.index = None, run.index + 1
         if run.index >= len(run.preset.steps):
-            self._running = None
+            self._end_preset()
             return
         step = run.preset.steps[run.index]
         if self._is_stopped:  # a stop may land from the UDP thread between ticks
             return
         if step[0] == "move":
             self._arm.move_to(*_safe_target(*step[1:]))
-        elif step[0] == "suction":
-            self._set_suction(step[1])
+        elif step[0] == "pump":
+            self._set_pump(step[1])
         elif step[0] == "wait":
             run.until = self._clock() + step[1]
             return
@@ -418,13 +473,13 @@ class TeleopCore:
             self._arm.move_joints(0, 0, 0, 0)
         run.index += 1
         if run.index >= len(run.preset.steps):
-            self._running = None
+            self._end_preset()
 
     def _move_once(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
         # A Robot Panel move (jog, move_to): ends engage, then one clamped MovJ.
         self._check_can_move()
         target = _safe_target(x_mm, y_mm, z_mm, r_deg)
-        self._is_engaged = False
+        self._end_engage()
         self._filtered = None
         self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
         self._arm.move_to(*target)
@@ -432,8 +487,18 @@ class TeleopCore:
     def _start_following(
         self, event: dict[str, Any], robot_origin_mm: tuple[float, float, float]
     ) -> None:
-        # The Controller position right now is the arm position right now (ADR-0017).
-        self._controller_origin_m = (float(event["x"]), float(event["y"]), float(event["z"]))
+        # The Controller position right now is the arm position right now (ADR-0017). Its yaw
+        # (the Controller's forward on the floor, clockwise from above) and the scale are held
+        # until Engage ends (ADR-0026).
+        try:
+            controller_m = (float(event["x"]), float(event["y"]), float(event["z"]))
+            yaw_deg = _number(event.get("yaw", 0.0))
+        except (KeyError, ValueError, TypeError):
+            self._end_engage()  # a bad engage never goes on following the last one
+            raise
+        self._controller_origin_m = controller_m
+        self._yaw_rad = math.radians(yaw_deg)
+        self._scale = _engage_scale(event.get("scale"))
         self._robot_origin_mm = robot_origin_mm
         self._is_engaged, self._is_stopped = True, False
         self._restart_motion()
@@ -441,7 +506,8 @@ class TeleopCore:
     def _handle_event(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
         if kind == "engage":
-            self._running = None  # engage cancels a Preset
+            if self._running:
+                self._end_preset()  # engage cancels a Preset
             if self._is_disabled:
                 raise RefusedError("disabled")  # engage releases Stop, never Disable
             pose = self._current_robot_pose()
@@ -451,23 +517,30 @@ class TeleopCore:
         elif kind == "release":
             if self._is_engaged:
                 logger.info("[release] stopped following")
-            self._is_engaged = False
+            self._end_engage()
         elif kind == "calibrate":
             self._check_can_move()
             self._start_following(event, DEFAULT_ROBOT_POSE[:3])
             logger.info("[calibrate] Controller origin = %s", self._controller_origin_m)
         elif kind == "stop":
-            self._halt()  # the arm was reset in receive()
-        elif kind == "grip":
-            self._set_suction(event["value"])
+            self._halt()  # the arm was reset in receive(); outputs stay on this thread
+            self._set_pump("off")
+        elif kind in ("pump", "grip"):
+            if kind == "pump":
+                mode = _pump_mode(event.get("mode"))
+            else:
+                mode = _on_off_mode(_number(event["value"]))
+            if not self._is_engaged:
+                raise RefusedError("not engaged")
+            self._set_pump(mode)
         elif kind == "home":
             self._check_can_move()
-            self._is_engaged = False
+            self._end_engage()
             self._arm.move_joints(0, 0, 0, 0)
             self._restart_motion()
         elif kind == "joint":
             self._check_can_move()
-            self._is_engaged = False
+            self._end_engage()
             self._arm.move_joints(
                 float(event["j1"]),
                 float(event["j2"]),
@@ -489,7 +562,10 @@ class TeleopCore:
         elif kind == "disable":
             self._is_disabled, self._is_engaged = True, False
             self._running = None
-            self._arm.disable()
+            try:
+                self._arm.disable()  # first: a failed output write never blocks it
+            finally:
+                self._set_pump("off")  # and the pump holds even when disable fails
         elif kind == "clear_error":
             self._arm.clear_error()
         elif kind == "jog":
@@ -520,18 +596,16 @@ class TeleopCore:
         self, x_m: float, y_m: float, z_m: float
     ) -> tuple[float, float, float]:
         # Unity: X right, Y up, Z forward (m) -> MG400: X forward, Y left, Z up (mm), relative
-        # to where engage happened.
+        # to where engage happened. The floor-plane move is turned by -yaw, so a move the way the
+        # Controller pointed at Engage goes to the arm's front; up is never turned.
         origin_m = self._controller_origin_m
-        right_mm = (x_m - origin_m[0]) * 1000 * HEADSET_SCALE
-        up_mm = (y_m - origin_m[1]) * 1000 * HEADSET_SCALE
-        forward_mm = (z_m - origin_m[2]) * 1000 * HEADSET_SCALE
-        left_mm = -right_mm
-        if HEADSET_YAW_DEG:
-            yaw_rad = math.radians(HEADSET_YAW_DEG)
-            forward_mm, left_mm = (
-                forward_mm * math.cos(yaw_rad) - left_mm * math.sin(yaw_rad),
-                forward_mm * math.sin(yaw_rad) + left_mm * math.cos(yaw_rad),
-            )
+        mm_per_m = 1000 * self._scale
+        dx_mm, up_mm, dz_mm = (
+            (v - o) * mm_per_m for v, o in zip((x_m, y_m, z_m), origin_m, strict=True)
+        )
+        cos_yaw, sin_yaw = math.cos(self._yaw_rad), math.sin(self._yaw_rad)
+        forward_mm = dz_mm * cos_yaw + dx_mm * sin_yaw
+        left_mm = dz_mm * sin_yaw - dx_mm * cos_yaw
         x0_mm, y0_mm, z0_mm = self._robot_origin_mm
         return x0_mm + forward_mm, y0_mm + left_mm, z0_mm + up_mm
 
@@ -570,8 +644,8 @@ class TeleopCore:
             self._last_sent = self._filtered  # set first: a target that errors is not resent
             self._arm.move_to(*self._filtered)
 
-        if "grip" in message:
-            self._set_suction(message["grip"])
+        if "grip" in message and self._is_engaged:  # the pump works only while Engaged
+            self._set_pump(_on_off_mode(_number(message["grip"])))
 
     def _safe(
         self, handler: Callable[[dict[str, Any]], None], message: dict[str, Any]
