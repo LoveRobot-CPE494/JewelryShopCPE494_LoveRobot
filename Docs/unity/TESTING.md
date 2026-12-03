@@ -110,6 +110,12 @@ After any run, check `git status`: Unity sometimes rewrites tracked project file
 those incidental changes. A PlayMode run started from `unity-mcp` can leave an
 `Assets/InitTestScene<guid>.unity` (+ `.meta`) behind; delete it.
 
+## Shortcut cheat sheet
+
+`Docs/unity/SHORTCUTS.md` is generated from `Assets/Input/Shortcuts.inputactions`;
+`ShortcutCheatSheetTests` fails when it is stale. After changing a binding, run the Unity menu
+`JewelryShop > Write Shortcut Cheat Sheet` and commit the page.
+
 ## Vendored UniVRM packages ship without their tests
 
 `Packages/com.vrmc.gltf` and `Packages/com.vrmc.vrm` are embedded copies of UniVRM 0.131.4. Their

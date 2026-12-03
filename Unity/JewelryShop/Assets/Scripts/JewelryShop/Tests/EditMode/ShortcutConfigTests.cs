@@ -13,9 +13,6 @@ namespace JewelryShop.Tests
     [TestFixture]
     public sealed class ShortcutConfigTests
     {
-        // shortcut: every file is migrated; #279 removes this list.
-        private static readonly string[] s_notMigrated = { };
-
         // Clashes the XRI samples already had, copied unchanged (#278): XRI shares one control
         // between alternative actions and its own components enable only the one in use. The
         // empty path is XRI's unbound gaze placeholder.
@@ -209,22 +206,10 @@ namespace JewelryShop.Tests
         [Test]
         public void RuntimeCode_DoesNotReadTheKeyboardOrMouseDirectly()
         {
-            var offenders = RuntimeScripts().Where(f => !s_notMigrated.Any(f.EndsWith))
+            var offenders = RuntimeScripts()
                 .Where(f => ReadsInputDirectly(File.ReadAllText(f)));
             Assert.That(offenders, Is.Empty,
                 "Read input through the Shortcut Config (ADR-0028), not directly.");
-        }
-
-        [Test]
-        public void NotMigratedFiles_AreStillCaughtByTheGuard()
-        {
-            // Fails when a ticket migrates a file: remove its row from the allowlist then.
-            foreach (var file in s_notMigrated)
-            {
-                var path = RuntimeScripts().SingleOrDefault(f => f.EndsWith(file));
-                Assert.That(path, Is.Not.Null, file);
-                Assert.That(ReadsInputDirectly(File.ReadAllText(path)), Is.True, file);
-            }
         }
 
         [TestCase("var k = Keyboard.current;", true)]
