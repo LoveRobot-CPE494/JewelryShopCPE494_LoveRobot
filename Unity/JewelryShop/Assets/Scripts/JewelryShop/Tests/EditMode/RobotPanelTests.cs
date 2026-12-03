@@ -67,6 +67,8 @@ namespace JewelryShop.Tests
                 foreach (var kv in d) parts.Add("\"" + kv.Key + "\":" + ToJson(kv.Value));
                 return "{" + string.Join(",", parts) + "}";
             }
+            if (o is List<object> l) return "[" + string.Join(",", l.ConvertAll(ToJson)) + "]";
+            if (o == null) return "null";
             if (o is string s) return "\"" + s + "\"";
             if (o is bool b) return b ? "true" : "false";
             return System.Convert.ToString(o, System.Globalization.CultureInfo.InvariantCulture);
@@ -189,7 +191,11 @@ namespace JewelryShop.Tests
         [Test]
         public void Apply_StatusWithoutPresets_HasEmptyListAndNoneRunning()
         {
-            var view = PanelWith("idle").View(0);
+            var status = (Dictionary<string, object>)Example("status", "idle");
+            Assert.That(status.Remove("presets") && status.Remove("running_preset"), Is.True);
+            var panel = new RobotPanel();
+            Assert.That(panel.Apply(Encoding.UTF8.GetBytes(ToJson(status)), 0), Is.True);
+            var view = panel.View(0);
             Assert.That(view.Presets, Is.Empty);
             Assert.That(view.Running, Is.Null);
         }

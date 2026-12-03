@@ -1557,6 +1557,7 @@ namespace JewelryShop.Tests
             box.transform.SetParent(_root.transform);
             box.transform.SetPositionAndRotation(center, Quaternion.identity);
             box.transform.localScale = size;
+            Physics.SyncTransforms(); // else CharacterController.Move meets it at the origin
             return box;
         }
 
