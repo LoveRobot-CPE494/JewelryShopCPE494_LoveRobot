@@ -125,6 +125,20 @@ namespace JewelryShop.Tests
             Assert.That(serialized.FindProperty("_simulator").objectReferenceValue, Is.Not.Null);
         }
 
+        [TestCase("Left", true)]
+        [TestCase("Right", false)]
+        public void Controller_HasGripModelWiredToItsOwnHand(string hand, bool left)
+        {
+            var model = All<ControllerGripModel>().SingleOrDefault(
+                m => m.transform.parent.name == hand + " Controller Visual");
+            Assert.That(model, Is.Not.Null, "Grip Model under each Controller Visual (#122)");
+            var serialized = new SerializedObject(model);
+            Assert.That(serialized.FindProperty("_isLeftHand").boolValue, Is.EqualTo(left));
+            Assert.That((serialized.FindProperty("_aim").objectReferenceValue as Transform)?.name,
+                Is.EqualTo(hand + " Controller"));
+            Assert.That(model.transform.lossyScale, Is.EqualTo(Vector3.one), "not mirrored");
+        }
+
         // ADR-0021: left stick walks, right stick teleports, nothing turns.
         [TestCase("Left", true)]
         [TestCase("Right", false)]

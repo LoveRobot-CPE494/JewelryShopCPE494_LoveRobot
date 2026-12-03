@@ -33,14 +33,15 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void Warp_Unwired_DoesNothingAndLeavesTheClickOff()
+        public void Warp_Unwired_DoesNothing()
         {
             var go = new GameObject("WarpToStartTest");
             var warp = go.AddComponent<WarpToStartBehaviour>();
 
-            Assert.That(warp.Warp(), Is.False);
-
+            var isQueued = warp.Warp();
             Object.DestroyImmediate(go);
+
+            Assert.That(isQueued, Is.False);
         }
     }
 }

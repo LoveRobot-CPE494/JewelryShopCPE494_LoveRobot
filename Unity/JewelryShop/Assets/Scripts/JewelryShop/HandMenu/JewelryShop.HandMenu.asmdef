@@ -1,0 +1,22 @@
+{
+    "name": "JewelryShop.HandMenu",
+    "rootNamespace": "JewelryShop.HandMenus",
+    "references": [
+        "JewelryShop.Core",
+        "JewelryShop.Networking",
+        "JewelryShop.Shortcuts",
+        "Unity.InputSystem",
+        "Unity.TextMeshPro",
+        "Unity.XR.Interaction.Toolkit",
+        "Unity.XR.Interaction.Toolkit.Samples.StarterAssets"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
