@@ -44,7 +44,8 @@ namespace JewelryShop.Tests
             yield return null;
             Assert.That(_loupe.IsHome, Is.False);
 
-            _manager.SelectExit(_left, Grab(_loupe.gameObject));
+            _manager.SelectExit((IXRSelectInteractor)_left,
+                (IXRSelectInteractable)Grab(_loupe.gameObject));
             yield return new WaitForSeconds(0.4f);
 
             Assert.That(_loupe.IsHome, Is.True);
@@ -61,8 +62,7 @@ namespace JewelryShop.Tests
 
             Select(_left, _loupe);
             _left.transform.position = new Vector3(0.5f, 1.2f, 0.5f);
-            yield return null;
-            yield return null;
+            yield return new WaitForSeconds(0.3f); // past XRI's 0.15 s attach ease-in
 
             Assert.That(_loupe.IsHome, Is.False);
             Assert.That(Vector3.Distance(_loupe.transform.position, _pocket.Pose.position),
@@ -121,7 +121,8 @@ namespace JewelryShop.Tests
             yield return null;
 
             Select(_left, _loupe);
-            _manager.SelectEnter(_right, Grab(gemGo));
+            _manager.SelectEnter((IXRSelectInteractor)_right,
+                (IXRSelectInteractable)Grab(gemGo));
             yield return null;
 
             Assert.That(Grab(_loupe.gameObject).isSelected, Is.True);
@@ -143,7 +144,8 @@ namespace JewelryShop.Tests
             go.GetComponent<XRGrabInteractable>();
 
         private void Select(XRDirectInteractor hand, PocketItem item) =>
-            _manager.SelectEnter(hand, Grab(item.gameObject));
+            _manager.SelectEnter((IXRSelectInteractor)hand,
+                (IXRSelectInteractable)Grab(item.gameObject));
 
         private void Build()
         {
