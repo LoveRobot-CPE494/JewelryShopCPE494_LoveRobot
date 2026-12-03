@@ -72,6 +72,50 @@ namespace JewelryShop.Tests
             Assert.That(details.Flow.IsOpen, Is.False);
         }
 
+        // #302: a far-held Gem put the panel behind the Staff Link HUD, 1.15 m ahead of the head.
+        [UnityTest]
+        public IEnumerator Panel_GemHeldFarAway_StaysNearerThanTheStaffLinkHud()
+        {
+            var (head, panel) = (NewChild("head"), default(Transform));
+            yield return OpenAt(head, new Vector3(0f, 0f, 4f), p => panel = p);
+
+            Assert.That(Vector3.Distance(head.position, panel.position), Is.LessThan(1f));
+            Assert.That(panel.position.x, Is.EqualTo(-0.15f).Within(0.01f), "left of the Gem");
+            Assert.That(panel.position.z, Is.GreaterThan(0f), "towards the Gem");
+        }
+
+        [UnityTest]
+        public IEnumerator Panel_GemHeldInHand_SitsBesideTheGem()
+        {
+            var (head, panel) = (NewChild("head"), default(Transform));
+            yield return OpenAt(head, new Vector3(0f, 0f, 0.5f), p => panel = p);
+
+            Assert.That(Vector3.Distance(panel.position, new Vector3(-0.15f, 0f, 0.5f)),
+                Is.LessThan(0.01f));
+        }
+
+        private Transform NewChild(string name)
+        {
+            var child = new GameObject(name).transform;
+            child.SetParent(_root.transform);
+            return child;
+        }
+
+        private IEnumerator OpenAt(Transform head, Vector3 gemPosition, System.Action<Transform> opened)
+        {
+            var (details, gem, interactor, manager) = Build();
+            Set(details, "_head", head);
+            interactor.transform.position = gemPosition;
+            yield return null;
+            manager.SelectEnter((IXRSelectInteractor)interactor,
+                (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());
+            for (var i = 0; i < 30; i++) yield return null; // grab ease-in
+            gem.GetComponent<XRGrabInteractable>().trackPosition = false;
+            gem.transform.position = gemPosition;
+            yield return Tap(Key.F);
+            opened(_root.transform.Find("panel"));
+        }
+
         private (GemDetailsBehaviour, GemModel, XRDirectInteractor, XRInteractionManager) Build()
         {
             var manager = new GameObject("manager", typeof(XRInteractionManager))
