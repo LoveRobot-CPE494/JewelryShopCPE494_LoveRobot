@@ -15,7 +15,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private string _clarity;
         [SerializeField] private string _origin;
         [SerializeField] private int _priceBaht;
-        [SerializeField] private int _startingStockCount = 5;
+        [SerializeField] private int _startingStockCount = 2;
 
         [Tooltip("Colored Gems: the color in words, e.g. Royal blue. Leave empty when the Gem "
             + "has a Color Grade.")]
