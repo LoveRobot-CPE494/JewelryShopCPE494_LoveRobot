@@ -17,7 +17,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private bool _isOn = true;
         [Tooltip("Metres: the copy's largest horizontal size.")]
         [SerializeField] private float _widthM = 0.20f;
-        [Tooltip("Metres to the Customer's left of the panel's center; the panel is 0.24 wide.")]
+        [Tooltip("Metres to the Customer's left of the Gem Details Panel's center.")]
         [SerializeField] private float _sideOffsetM = 0.27f;
         [Tooltip("0-1: how far Inclusions stand out from the Gem color (dark on a light Gem, "
             + "light on a dark one).")]
