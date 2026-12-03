@@ -48,6 +48,26 @@
       "problemMatcher": []
     },
     {
+      "label": "Robot: Dry Run (this PC)",
+      "detail": "no arm: Teleop Bridge here logs each command; set the Robot Address to 127.0.0.1, Automatic off; Ctrl+C stops it",
+      "type": "process",
+      "command": "${workspaceFolder}\\Dobot\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "hub.teleop", "--dry-run"],
+      "options": { "cwd": "${workspaceFolder}\\Dobot" },
+      "presentation": { "panel": "dedicated", "reveal": "always", "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Robot: Dry Run Sender (this PC)",
+      "detail": "pc_sender.py against 127.0.0.1, without the headset; stop Unity Play first (both use UDP 9001)",
+      "type": "process",
+      "command": "${workspaceFolder}\\Dobot\\.venv\\Scripts\\python.exe",
+      "args": ["teleop\\pc_sender.py"],
+      "options": { "cwd": "${workspaceFolder}\\Dobot" },
+      "presentation": { "panel": "dedicated", "reveal": "always", "focus": true },
+      "problemMatcher": []
+    },
+    {
       "label": "Robot: Stop",
       "detail": "disable the arm, then stop the Bridge (scripts\\stop-bridge.cmd)",
       "type": "process",

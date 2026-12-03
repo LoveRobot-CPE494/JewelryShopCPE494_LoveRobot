@@ -44,6 +44,18 @@ cd .. && git switch main && git pull
 
 **Ctrl+C ไม่หยุด Bridge ผ่าน SSH** ต้องใช้ Robot: Stop เท่านั้น
 
+### ซ้อมแบบ dry run บน PC นี้ (ไม่แตะแขน)
+
+รันได้จาก **Tasks: Run Task** ไม่ต้องต่อ Robot PC:
+
+1. ปิด Bridge บน Robot PC ก่อน (**Robot: Stop**)
+2. รัน **Robot: Dry Run (this PC)** ต้องเห็น `listening on port 9000`
+3. ใน Settings ในแว่น (ต่อผ่าน Link / Air Link): เอาติ๊ก Automatic IP in LAN ออก แล้วตั้ง Robot Address เป็น `127.0.0.1`
+4. เล่น Teleop: ทุกคำสั่งขึ้นเป็น `[dry-run]` ใน terminal; หยุดด้วย Ctrl+C
+5. ไม่ใส่แว่น: หยุด Play ใน Unity ก่อน แล้วรัน **Robot: Dry Run Sender (this PC)**
+
+**ก่อนกลับไปใช้แขนจริง** ตั้ง Robot Address หรือ Automatic IP in LAN กลับเป็นค่าเดิม
+
 ## 4. ทำเหมือนกันโดยไม่ใช้ VS Code
 
 รันที่ repo root (`R` คือคำสั่งด้านล่าง):
