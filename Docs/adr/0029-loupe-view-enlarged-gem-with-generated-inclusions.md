@@ -4,6 +4,8 @@ status: accepted
 
 # The Loupe View is an enlarged copy of the held Gem with generated Inclusions
 
+Amended by [ADR-0032](0032-hand-held-loupe-in-the-loupe-pocket.md): the Loupe is now hand-held, and the Loupe View appears behind it instead of beside the Gem Details Panel; the "hand-held loupe" option below is no longer rejected.
+
 Decided (grill, 2026-12-02). The Gem Details Panel ([ADR-0013](0013-gem-details-extra-feature.md)) showed Clarity as a bare grade and no Color Grade, and the Customer could not look inside a Gem. While the panel is open, a **Loupe View** now floats beside it: a copy of the held Gem about 20 cm wide that turns with it, with its **Inclusions** inside.
 
 Decided:
