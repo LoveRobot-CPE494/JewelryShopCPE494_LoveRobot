@@ -159,7 +159,7 @@ A Camera View behind one side of the Staff Avatar, level at zero pitch, followin
 _Avoid_: over-the-shoulder camera
 
 **Shortcut Config**:
-The one Input System asset that defines every key, mouse input and Controller button in every scene, with one action map per scene. Each action has a keyboard or mouse binding, and an XR binding when it is used in the headset. See [ADR-0028](Docs/adr/0028-single-shortcut-config.md)
+The one Input System asset that defines every key, mouse input and Controller button in every scene, with one action map per scene, plus the copied XRI maps and one for the Controller model. Each action has a keyboard or mouse binding, and an XR binding when it is used in the headset. See [ADR-0028](Docs/adr/0028-single-shortcut-config.md)
 _Avoid_: keymap, hotkeys file, key bindings
 
 **Staff Room**:
