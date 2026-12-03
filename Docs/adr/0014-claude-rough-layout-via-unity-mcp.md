@@ -6,6 +6,8 @@ status: accepted
 
 **Amended 2026-12-03:** when the user says to use MCP, Claude (main session only) also wires Inspector and prefab references. It reads each reference back and lists it, because a wrong one doesn't show in a screenshot. Layout, models and other Editor work now need Claude to ask first who does them. Humans still check the result and save the scene. This reverses the rejected "Claude may also wire the Inspector" option below.
 
+**Amended 2026-12-03 (saving):** the main session also saves the scenes and prefabs it changed through MCP, so finished work does not wait on a human to press Save. If a scene already had unsaved edits before it started, it asks first, so it never saves a human's unfinished work. This replaces "Humans still check the result and save the scene" above and every "Claude never saves" statement below, and reverses the rejected "Claude saves the scene itself" option. Nobody has looked at the scene when it is committed, so humans check it in the Editor before merging the PR.
+
 The Editor pen in `CLAUDE.md` gave all scene placement to humans. Laying out the Storefront (Display Cases, the Checkout Counter, other furniture) starts with a rough layout, and that first pass is mostly numbers: heights, spacing, walkway widths. So the Editor pen gets one exception. Claude, in the main session only, may create, place and move objects through Unity MCP to make that rough layout. Humans then adjust it to the final positions, check it in the Editor or the headset, and save the scene themselves. Claude never saves the scene.
 
 ## Considered Options

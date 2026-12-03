@@ -55,8 +55,9 @@ A **Role** is a subagent in `.claude/agents/` (the only list), named
 - **Editor pen:** when the user says to use MCP, the main session wires Inspector and prefab
   references through Unity MCP, reads each one back, and lists them. For any other Editor work
   (models, creating or placing objects), ask first whether Claude or the human does it. Without
-  that go-ahead it is a human task. Humans check the result and save the scene
-  ([ADR-0014](Docs/adr/0014-claude-rough-layout-via-unity-mcp.md)).
+  that go-ahead it is a human task. The main session then saves the scenes and prefabs it changed:
+  if a scene already had unsaved edits before it started, it asks first. Humans check the result in
+  the Editor and the PR ([ADR-0014](Docs/adr/0014-claude-rough-layout-via-unity-mcp.md)).
 - **Robot pen (humans only):** running code against the real MG400 or a real Arduino.
 
 Role sub-agents hold no pen: they edit code, logic, and tests locally, author seams with safe

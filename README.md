@@ -131,7 +131,7 @@ Branch names: `feat/…` new work, `fix/…` bug fixes, `docs/…` documentation
 - For small or chore work (typo fixes, changing a constant) you may skip stages 1-3, but **never skip stage 5**
 - `/clear` between tickets so each one starts clean
 - Unity work must pass the Test Runner in both EditMode and PlayMode before opening a PR (see [`Docs/unity/TESTING.md`](Docs/unity/TESTING.md))
-- Say "use MCP" and Claude wires the Inspector through Unity MCP; for models and other Editor work it asks first who does it. You check and save the scene, and run the real MG400/Arduino yourself
+- Say "use MCP" and Claude wires the Inspector through Unity MCP; for models and other Editor work it asks first who does it. Claude saves the scene it changed; you check it, and run the real MG400/Arduino yourself
 
 ### 3. Handing off the work
 
@@ -166,4 +166,4 @@ Roles (per-area sub-agents) live in [`.claude/agents/`](.claude/agents/): `gener
 
 Unity tests: see [`Docs/unity/TESTING.md`](Docs/unity/TESTING.md) (Test Runner: EditMode + PlayMode)
 
-**Rules** (full text in `CLAUDE.md`): Claude commits, pushes and opens PRs, humans check and **merge** (never push directly to `main`); Claude wires the Editor through MCP when told to, humans save the scene; humans alone hold the **robot pen** (running code against the real MG400 / Arduino)
+**Rules** (full text in `CLAUDE.md`): Claude commits, pushes and opens PRs, humans check and **merge** (never push directly to `main`); Claude wires the Editor through MCP when told to and saves the scene, humans check it; humans alone hold the **robot pen** (running code against the real MG400 / Arduino)
