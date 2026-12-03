@@ -125,6 +125,34 @@ namespace JewelryShop.Tests
             Assert.That(isListening, Is.False);
         }
 
+        // No Staff Console running is normal: keep retrying without a Console error.
+        [UnityTest]
+        public IEnumerator Client_NoHostRunning_RetriesWithoutAnError()
+        {
+            _linkObject = new GameObject("Staff Link");
+            _linkObject.SetActive(false);
+            var behaviour = _linkObject.AddComponent<StaffLinkBehaviour>();
+            SetField(behaviour, "_role", StaffLinkBehaviour.LinkRole.Client);
+            var config = LocalhostConfig();
+            SetField(config, "_reconnectSeconds", 4f);
+            SetField(behaviour, "_hostAddressConfig", config);
+            SetField(behaviour, "_port", (ushort)7795);
+            LogAssert.Expect(LogType.Warning, new Regex("status text"));
+            LogAssert.Expect(LogType.Error, new Regex("Customer pose prefab not wired"));
+            LogAssert.Expect(LogType.Log, new Regex("Staff link"));
+
+            _linkObject.SetActive(true);
+            yield return new WaitForSecondsRealtime(1f);
+            var manager = GameObject.Find(ManagerName).GetComponent("NetworkManager");
+            bool IsListening() =>
+                (bool)manager.GetType().GetProperty("IsListening").GetValue(manager);
+            Assert.That(IsListening(), Is.True, "first attempt");
+            yield return new WaitForSecondsRealtime(2.5f); // past the 3 s attempt, before the retry
+            Assert.That(IsListening(), Is.False, "attempt given up");
+            yield return new WaitForSecondsRealtime(1.2f); // past the configured 4 s
+            Assert.That(IsListening(), Is.True, "retried");
+        }
+
         // Default 127.0.0.1; the PlayerPrefs key is swapped so a saved address never leaks in.
         private static HostAddressConfig LocalhostConfig()
         {

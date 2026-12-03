@@ -18,7 +18,6 @@ namespace JewelryShop.Networking
         public ushort Port;
         public int DisconnectTimeoutMilliseconds;
         public int ConnectTimeoutMilliseconds;
-        public int MaxConnectAttempts;
     }
 
     /// <summary>
@@ -44,7 +43,9 @@ namespace JewelryShop.Networking
             // Transport default is 30 s; "not connected within a few seconds" needs it short.
             _transport.DisconnectTimeoutMS = settings.DisconnectTimeoutMilliseconds;
             _transport.ConnectTimeoutMS = settings.ConnectTimeoutMilliseconds;
-            _transport.MaxConnectAttempts = settings.MaxConnectAttempts;
+            // Our Facade ends an attempt. The transport's own give-up logs a Console error, and no
+            // Staff Console running is normal.
+            _transport.MaxConnectAttempts = int.MaxValue;
         }
 
         /// <inheritdoc />

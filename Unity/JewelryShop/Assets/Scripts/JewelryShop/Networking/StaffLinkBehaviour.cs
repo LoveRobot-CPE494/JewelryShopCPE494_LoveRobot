@@ -33,7 +33,6 @@ namespace JewelryShop.Networking
         [Tooltip("One handshake attempt, in ms; it is tried Max Connect Attempts times.")]
         [SerializeField] private int _connectTimeoutMilliseconds = 1000;
         [SerializeField] private int _maxConnectAttempts = 3;
-        [SerializeField] private float _reconnectIntervalSeconds = 2f;
         [Tooltip("Turn ON for the one-PC localhost test, so an unfocused Editor keeps running.")]
         [SerializeField] private bool _isRunningInBackground;
         [Tooltip("Optional; shows 'connected' / 'not connected'.")]
@@ -161,14 +160,13 @@ namespace JewelryShop.Networking
                 Port = _port,
                 DisconnectTimeoutMilliseconds = (int)(_disconnectTimeoutSeconds * 1000f),
                 ConnectTimeoutMilliseconds = _connectTimeoutMilliseconds,
-                MaxConnectAttempts = _maxConnectAttempts,
             });
             _voice = link;
             link.Failed += OnFailed;
-            // An attempt that outlives its own handshake budget (plus a second of slack) is stuck.
-            var attemptBudgetSeconds =
-                _connectTimeoutMilliseconds * _maxConnectAttempts / 1000.0 + 1.0;
-            _facade = new StaffLinkFacade(link, _reconnectIntervalSeconds, attemptBudgetSeconds);
+            var attemptBudgetSeconds = _connectTimeoutMilliseconds * _maxConnectAttempts / 1000.0;
+            var reconnectSeconds = _hostAddressConfig != null ? _hostAddressConfig.ReconnectSeconds
+                : HostAddressConfig.DefaultReconnectSeconds;
+            _facade = new StaffLinkFacade(link, reconnectSeconds, attemptBudgetSeconds);
             _facade.ConnectionChanged += Show;
             if (_customerPoseSpawner != null) _facade.ConnectionChanged += _customerPoseSpawner.SetConnected;
             if (_role == LinkRole.Host) _facade.ConnectionChanged += SetCheryllPresent;
@@ -224,6 +222,11 @@ namespace JewelryShop.Networking
 
         private void Update()
         {
+#if UNITY_EDITOR
+            // Stop leaves one more Update after Netcode has shut down and emptied its message
+            // table; reconnecting there throws (#182).
+            if (!UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return;
+#endif
             _facade.Tick(Time.realtimeSinceStartupAsDouble);
             _customerPoseSpawner?.Tick();
             _beacon?.Tick(Time.realtimeSinceStartupAsDouble);

@@ -18,6 +18,12 @@ namespace JewelryShop.Networking
         // reading it there. The discovery port is read by the Host Beacon.
         [SerializeField] private ushort _staffLinkPort = 7777;
         [SerializeField] private ushort _discoveryPort = 7778;
+        [Tooltip("Seconds between Staff Link connection attempts while the Staff Console is not "
+            + "found.")]
+        [SerializeField, Min(1f)] private float _reconnectSeconds = DefaultReconnectSeconds;
+
+        /// <summary>Used when no config is wired.</summary>
+        public const float DefaultReconnectSeconds = 5f;
 
         public string DefaultHostAddress => _defaultHostAddress;
         public string DefaultRobotAddress => _defaultRobotAddress;
@@ -25,5 +31,6 @@ namespace JewelryShop.Networking
         public ushort RobotStatusPort => _robotStatusPort;
         public ushort StaffLinkPort => _staffLinkPort;
         public ushort DiscoveryPort => _discoveryPort;
+        public float ReconnectSeconds => _reconnectSeconds;
     }
 }
