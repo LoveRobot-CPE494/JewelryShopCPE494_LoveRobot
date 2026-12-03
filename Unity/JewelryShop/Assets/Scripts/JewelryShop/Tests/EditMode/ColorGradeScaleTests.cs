@@ -24,6 +24,13 @@ namespace JewelryShop.Tests
             Assert.That(m, Is.EqualTo(9f / 22f).Within(1e-6f));
         }
 
+        [Test]
+        public void TryPosition_SurroundingSpaces_AreIgnored()
+        {
+            Assert.That(ColorGradeScale.TryPosition(" f ", out var f), Is.True);
+            Assert.That(f, Is.EqualTo(2f / 22f).Within(1e-6f));
+        }
+
         [TestCase(null)]
         [TestCase("")]
         [TestCase("A")]
