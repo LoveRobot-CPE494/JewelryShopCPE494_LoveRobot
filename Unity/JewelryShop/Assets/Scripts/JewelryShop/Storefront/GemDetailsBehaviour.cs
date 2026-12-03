@@ -38,6 +38,10 @@ namespace JewelryShop.Storefront
         /// <summary>The held Gem Model's transform, or null when nothing is held.</summary>
         public Transform HeldGem => _gem != null ? _gem.transform : null;
 
+        /// <summary>The panel's transform, or null when unwired; the Loupe View sits beside it.
+        /// </summary>
+        public Transform Panel => _panel != null ? _panel.transform : null;
+
         /// <summary>The Gem Details action; the hint reads its binding name.</summary>
         public InputAction DetailsAction => _shortcuts?.Storefront.GemDetails;
 

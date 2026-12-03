@@ -62,7 +62,8 @@ namespace JewelryShop.Core
                 "Color: " + Key.Color,
             };
             if (ColorGrade.Length > 0)
-                lines.Add("Color Grade: " + ColorGrade + " (" + ColorGroup(ColorGrade) + ")");
+                lines.Add("Color Grade: " + ColorGrade + " ("
+                    + ColorGradeScale.Group(ColorGrade) + ")");
             else if (ColorQuality.Length > 0) lines.Add("Color quality: " + ColorQuality);
             if (CutGrade.Length > 0) lines.Add("Cut Grade: " + CutGrade);
             lines.Add("Carat: " + Carat.ToString("0.##", CultureInfo.InvariantCulture));
@@ -72,18 +73,6 @@ namespace JewelryShop.Core
             lines.Add("Origin: " + Origin);
             lines.Add(OrderPanelText.FormatBaht(PriceBaht));
             return lines.ToArray();
-        }
-
-        // GIA groups; a letter outside D-Z reads "ungrouped" rather than a wrong group.
-        private static string ColorGroup(string grade)
-        {
-            char letter = char.ToUpperInvariant(grade[0]);
-            if (letter >= 'D' && letter <= 'F') return "colorless";
-            if (letter >= 'G' && letter <= 'J') return "near colorless";
-            if (letter >= 'K' && letter <= 'M') return "faint";
-            if (letter >= 'N' && letter <= 'R') return "very light";
-            if (letter >= 'S' && letter <= 'Z') return "light";
-            return "ungrouped";
         }
     }
 
