@@ -171,6 +171,35 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void NextTrack_NothingPlayedYet_CanPickEveryTrack()
+        {
+            for (var random = 0; random < 5; random++)
+                Assert.That(MusicShuffle.Next(5, -1, random), Is.EqualTo(random));
+        }
+
+        [Test]
+        public void NextTrack_AfterATrack_PicksEveryOtherButNeverTheSame()
+        {
+            for (var last = 0; last < 5; last++)
+            {
+                var picked = new HashSet<int>();
+                for (var random = 0; random < 4; random++)
+                    picked.Add(MusicShuffle.Next(5, last, random));
+                Assert.That(picked.Count, Is.EqualTo(4));
+                Assert.That(picked, Has.No.Member(last));
+                Assert.That(picked, Is.All.InRange(0, 4));
+            }
+        }
+
+        [Test]
+        public void NextTrack_OneTrack_RepeatsIt() =>
+            Assert.That(MusicShuffle.Next(1, 0, 7), Is.EqualTo(0));
+
+        [Test]
+        public void NextTrack_NoTracks_IsNone() =>
+            Assert.That(MusicShuffle.Next(0, -1, 3), Is.EqualTo(-1));
+
+        [Test]
         public void MusicPlayer_Toggle_TurnsMusicOffAndOn()
         {
             var go = new GameObject("MusicPlayer");

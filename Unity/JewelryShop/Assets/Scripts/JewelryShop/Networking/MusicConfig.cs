@@ -5,13 +5,18 @@ using UnityEngine;
 namespace JewelryShop.Networking
 {
     /// <summary>
-    /// Data-only background music tuning (ADR-0018): default volume, duck share and fade time.
-    /// Read once when a component starts.
+    /// Data-only background music tuning (ADR-0018): the tracks, default volume, duck share
+    /// and fade time. Read once when a component starts.
     /// </summary>
     [CreateAssetMenu(fileName = "MusicConfig", menuName = "JewelryShop/Music Config")]
     public sealed class MusicConfig : ScriptableObject
     {
         [SerializeField] private MusicSettings _settings = MusicSettings.Defaults;
+        [Tooltip("Played in random order; empty slots are skipped.")]
+        [SerializeField] private AudioClip[] _tracks = { };
+
+        /// <summary>The wired tracks, without the empty slots.</summary>
+        public AudioClip[] Tracks => System.Array.FindAll(_tracks, track => track != null);
 
         /// <summary>The settings, validated; invalid values log a warning.</summary>
         public MusicSettings Settings

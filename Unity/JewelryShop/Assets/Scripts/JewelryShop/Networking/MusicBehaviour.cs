@@ -4,19 +4,22 @@ using UnityEngine;
 namespace JewelryShop.Networking
 {
     /// <summary>
-    /// One looping 2D music track on its own AudioSource (never the voice sources). Ducks while
-    /// the Staff Call is active and follows the saved <see cref="MusicStore"/> choices. With no
-    /// clip it stays silent and warns once; with no Staff Call wired it never ducks.
+    /// 2D music on its own AudioSource (never the voice sources): the config's tracks in random
+    /// order, a new one whenever one ends. Ducks while the Staff Call is active and follows the
+    /// saved <see cref="MusicStore"/> choices. With no track it stays silent and warns once; with
+    /// no Staff Call wired it never ducks.
     /// </summary>
     public sealed class MusicBehaviour : MonoBehaviour
     {
-        [Tooltip("The music source; its clip is the one looping track. Falls back to this object's.")]
+        [Tooltip("The music source. Falls back to this object's.")]
         [SerializeField] private AudioSource _source;
         [SerializeField] private MusicConfig _config;
         [Tooltip("Optional; without it the music never ducks.")]
         [SerializeField] private StaffCallBehaviour _call;
 
         private MusicMixer _mixer;
+        private AudioClip[] _tracks = { };
+        private int _last = -1;
         private float _defaultVolume;
 
         private void Awake()
@@ -31,11 +34,12 @@ namespace JewelryShop.Networking
             var settings = MusicConfig.SettingsOrDefaults(_config, this);
             _defaultVolume = settings.DefaultVolume;
             _mixer = new MusicMixer(settings);
-            _source.loop = true;
+            _source.loop = false;
             _source.spatialBlend = 0f;
             _source.playOnAwake = false;
-            if (_source.clip == null)
-                Debug.LogWarning("MusicBehaviour: no music clip on the AudioSource; silent.", this);
+            if (_config != null) _tracks = _config.Tracks;
+            if (_tracks.Length == 0)
+                Debug.LogWarning("MusicBehaviour: no tracks in the Music Config; silent.", this);
             if (_call == null)
                 Debug.LogWarning("MusicBehaviour: Staff Call not wired; the music never ducks.", this);
         }
@@ -63,15 +67,22 @@ namespace JewelryShop.Networking
             _mixer.SetCallActive(MusicMixer.IsDucking(session?.State));
             _mixer.Tick(Time.unscaledDeltaTime);
             _source.volume = _mixer.Volume;
+            if (MusicStore.IsOn && !_source.isPlaying && !AudioListener.pause) PlayNext();
+        }
+
+        private void PlayNext()
+        {
+            if (_tracks.Length == 0) return;
+            _last = MusicShuffle.Next(_tracks.Length, _last, Random.Range(0, int.MaxValue));
+            _source.clip = _tracks[_last];
+            _source.Play();
         }
 
         private void Refresh()
         {
             MusicStore.Apply(_mixer, _defaultVolume);
             _source.volume = _mixer.Volume;
-            if (_source.clip == null) return;
-            if (MusicStore.IsOn && !_source.isPlaying) _source.Play();
-            else if (!MusicStore.IsOn && _source.isPlaying) _source.Stop();
+            if (!MusicStore.IsOn) _source.Stop(); // Update starts the next track once it is on
         }
     }
 }
