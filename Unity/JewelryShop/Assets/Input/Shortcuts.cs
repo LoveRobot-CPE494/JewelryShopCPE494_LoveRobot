@@ -700,6 +700,26 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": true,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""HandMenuToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""78015304-e87e-4622-b10f-b3bb3e7df351"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""HandMenuStick"",
+                    ""type"": ""Value"",
+                    ""id"": ""f158c0a1-cfe1-4f46-a671-6d79fa0d18dc"",
+                    ""expectedControlType"": ""Vector2"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -755,6 +775,94 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""RollScroll"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""68604f24-3e70-40c7-b38f-781f54ce0f25"",
+                    ""path"": ""<Keyboard>/b"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""8c674c14-d33e-4032-acff-3954301748ae"",
+                    ""path"": ""<XRController>{RightHand}/{Primary2DAxisClick}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""HandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": ""Keys"",
+                    ""id"": ""f1fa5a4d-c98e-4f6a-985f-d128ddce64a4"",
+                    ""path"": ""2DVector"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": true,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": ""up"",
+                    ""id"": ""47118bd9-de4f-4a32-a20c-f1139388ac28"",
+                    ""path"": ""<Keyboard>/numpad8"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""down"",
+                    ""id"": ""97013031-3cc2-40c9-9e8e-50bcdd1fac61"",
+                    ""path"": ""<Keyboard>/numpad2"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""left"",
+                    ""id"": ""f3939c04-8752-48de-b92b-a04133eb0590"",
+                    ""path"": ""<Keyboard>/numpad4"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""right"",
+                    ""id"": ""2d11e3c4-cab1-4dfd-819d-7fd9b8b791ce"",
+                    ""path"": ""<Keyboard>/numpad6"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""a6cea1bb-defe-481b-9bbb-f24d38321718"",
+                    ""path"": ""<XRController>{RightHand}/{Primary2DAxis}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""HandMenuStick"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -832,6 +940,16 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": true,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""HandMenuToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""111d02b4-05db-43ff-9348-12065a0c1e38"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
                     ""priority"": 0
                 }
             ],
@@ -976,6 +1094,28 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""Position"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""e566d532-39af-4469-85a7-893607299045"",
+                    ""path"": ""<Keyboard>/b"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""HandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""621bf68d-e7f7-4e33-b8a2-61be8688b6ec"",
+                    ""path"": ""<XRController>{RightHand}/{Primary2DAxisClick}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""HandMenuToggle"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6375,6 +6515,8 @@ namespace JewelryShop.ShortcutConfig
             m_Storefront_RollHold = m_Storefront.FindAction("RollHold", throwIfNotFound: true);
             m_Storefront_Roll = m_Storefront.FindAction("Roll", throwIfNotFound: true);
             m_Storefront_RollScroll = m_Storefront.FindAction("RollScroll", throwIfNotFound: true);
+            m_Storefront_HandMenuToggle = m_Storefront.FindAction("HandMenuToggle", throwIfNotFound: true);
+            m_Storefront_HandMenuStick = m_Storefront.FindAction("HandMenuStick", throwIfNotFound: true);
             // Teleop
             m_Teleop = asset.FindActionMap("Teleop", throwIfNotFound: true);
             m_Teleop_Grip = m_Teleop.FindAction("Grip", throwIfNotFound: true);
@@ -6384,6 +6526,7 @@ namespace JewelryShop.ShortcutConfig
             m_Teleop_UpDown = m_Teleop.FindAction("UpDown", throwIfNotFound: true);
             m_Teleop_StickNudge = m_Teleop.FindAction("StickNudge", throwIfNotFound: true);
             m_Teleop_Position = m_Teleop.FindAction("Position", throwIfNotFound: true);
+            m_Teleop_HandMenuToggle = m_Teleop.FindAction("HandMenuToggle", throwIfNotFound: true);
             // Controller Model
             m_ControllerModel = asset.FindActionMap("Controller Model", throwIfNotFound: true);
             m_ControllerModel_LeftGripPosition = m_ControllerModel.FindAction("Left Grip Position", throwIfNotFound: true);
@@ -7015,6 +7158,8 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Storefront_RollHold;
         private readonly InputAction m_Storefront_Roll;
         private readonly InputAction m_Storefront_RollScroll;
+        private readonly InputAction m_Storefront_HandMenuToggle;
+        private readonly InputAction m_Storefront_HandMenuStick;
         /// <summary>
         /// Provides access to input actions defined in input action map "Storefront".
         /// </summary>
@@ -7042,6 +7187,14 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Storefront/RollScroll".
             /// </summary>
             public InputAction @RollScroll => m_Wrapper.m_Storefront_RollScroll;
+            /// <summary>
+            /// Provides access to the underlying input action "Storefront/HandMenuToggle".
+            /// </summary>
+            public InputAction @HandMenuToggle => m_Wrapper.m_Storefront_HandMenuToggle;
+            /// <summary>
+            /// Provides access to the underlying input action "Storefront/HandMenuStick".
+            /// </summary>
+            public InputAction @HandMenuStick => m_Wrapper.m_Storefront_HandMenuStick;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -7080,6 +7233,12 @@ namespace JewelryShop.ShortcutConfig
                 @RollScroll.started += instance.OnRollScroll;
                 @RollScroll.performed += instance.OnRollScroll;
                 @RollScroll.canceled += instance.OnRollScroll;
+                @HandMenuToggle.started += instance.OnHandMenuToggle;
+                @HandMenuToggle.performed += instance.OnHandMenuToggle;
+                @HandMenuToggle.canceled += instance.OnHandMenuToggle;
+                @HandMenuStick.started += instance.OnHandMenuStick;
+                @HandMenuStick.performed += instance.OnHandMenuStick;
+                @HandMenuStick.canceled += instance.OnHandMenuStick;
             }
 
             /// <summary>
@@ -7103,6 +7262,12 @@ namespace JewelryShop.ShortcutConfig
                 @RollScroll.started -= instance.OnRollScroll;
                 @RollScroll.performed -= instance.OnRollScroll;
                 @RollScroll.canceled -= instance.OnRollScroll;
+                @HandMenuToggle.started -= instance.OnHandMenuToggle;
+                @HandMenuToggle.performed -= instance.OnHandMenuToggle;
+                @HandMenuToggle.canceled -= instance.OnHandMenuToggle;
+                @HandMenuStick.started -= instance.OnHandMenuStick;
+                @HandMenuStick.performed -= instance.OnHandMenuStick;
+                @HandMenuStick.canceled -= instance.OnHandMenuStick;
             }
 
             /// <summary>
@@ -7147,6 +7312,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Teleop_UpDown;
         private readonly InputAction m_Teleop_StickNudge;
         private readonly InputAction m_Teleop_Position;
+        private readonly InputAction m_Teleop_HandMenuToggle;
         /// <summary>
         /// Provides access to input actions defined in input action map "Teleop".
         /// </summary>
@@ -7186,6 +7352,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Teleop/Position".
             /// </summary>
             public InputAction @Position => m_Wrapper.m_Teleop_Position;
+            /// <summary>
+            /// Provides access to the underlying input action "Teleop/HandMenuToggle".
+            /// </summary>
+            public InputAction @HandMenuToggle => m_Wrapper.m_Teleop_HandMenuToggle;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -7233,6 +7403,9 @@ namespace JewelryShop.ShortcutConfig
                 @Position.started += instance.OnPosition;
                 @Position.performed += instance.OnPosition;
                 @Position.canceled += instance.OnPosition;
+                @HandMenuToggle.started += instance.OnHandMenuToggle;
+                @HandMenuToggle.performed += instance.OnHandMenuToggle;
+                @HandMenuToggle.canceled += instance.OnHandMenuToggle;
             }
 
             /// <summary>
@@ -7265,6 +7438,9 @@ namespace JewelryShop.ShortcutConfig
                 @Position.started -= instance.OnPosition;
                 @Position.performed -= instance.OnPosition;
                 @Position.canceled -= instance.OnPosition;
+                @HandMenuToggle.started -= instance.OnHandMenuToggle;
+                @HandMenuToggle.performed -= instance.OnHandMenuToggle;
+                @HandMenuToggle.canceled -= instance.OnHandMenuToggle;
             }
 
             /// <summary>
@@ -10471,6 +10647,20 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnRollScroll(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "HandMenuToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnHandMenuToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "HandMenuStick" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnHandMenuStick(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Teleop" which allows adding and removing callbacks.
@@ -10528,6 +10718,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnPosition(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "HandMenuToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnHandMenuToggle(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Controller Model" which allows adding and removing callbacks.

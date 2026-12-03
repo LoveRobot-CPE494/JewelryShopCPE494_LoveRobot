@@ -62,6 +62,8 @@ namespace JewelryShop.Networking
         private StaffLinkFacade _facade;
         private NetcodeCustomerPoseSpawner _customerPoseSpawner;
         private GameObject _managerObject;
+        private NetworkManager _networkManager;
+        private bool _isStopped;
         private bool _hasHostAddress;
         private HostBeaconSender _beacon;
         private HostDiscovery _discovery;
@@ -71,6 +73,20 @@ namespace JewelryShop.Networking
 
         /// <summary>The link's Facade: connect, disconnect and the connection event.</summary>
         public StaffLinkFacade Facade => _facade;
+
+        /// <summary>
+        /// Stop the link for good, before the scene is left (AR Mode, ADR-0026): disconnect, stop
+        /// retrying and ignore a changed Host Address. Poll <see cref="IsShutDown"/> for the end.
+        /// </summary>
+        public void ShutDown()
+        {
+            _isStopped = true;
+            _facade?.Disconnect();
+        }
+
+        /// <summary>True once Netcode is fully stopped (also true if it never started).</summary>
+        public bool IsShutDown => _networkManager == null
+            || (!_networkManager.IsListening && !_networkManager.ShutdownInProgress);
 
         /// <summary>The Customer's latest pose: the Quest scene writes it, the Staff Console reads it.</summary>
         public CustomerPoseMailbox CustomerPose { get; } = new CustomerPoseMailbox();
@@ -103,6 +119,7 @@ namespace JewelryShop.Networking
             _managerObject.SetActive(false);
             var transport = _managerObject.AddComponent<UnityTransport>();
             var networkManager = _managerObject.AddComponent<NetworkManager>();
+            _networkManager = networkManager;
             // Scene sync off: otherwise a connecting client loads the host's scene over its own.
             networkManager.NetworkConfig = new NetworkConfig
             {
@@ -212,6 +229,7 @@ namespace JewelryShop.Networking
 
         private void OnHostAddressChanged()
         {
+            if (_isStopped) return;
             var address = ResolveHostAddress();
             // A state-only change (same address) must not drop a working link.
             if (address == null || address == _connectedAddress) return;
