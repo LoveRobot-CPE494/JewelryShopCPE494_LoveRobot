@@ -198,7 +198,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         mg400.set_speed(args.speed)
     core = TeleopCore(
         mg400 or DryRunArm(),
-        presets=load_presets(args.presets),
+        presets=load_presets(args.presets, workspace_map),
         speed_percent=args.speed,
         suck_do=args.suck_do,
         blow_do=args.blow_do,

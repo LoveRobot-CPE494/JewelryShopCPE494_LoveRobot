@@ -26,6 +26,10 @@ namespace JewelryShop.Storefront
         /// <summary>True while the item sits in its pocket.</summary>
         public bool IsHome { get; private set; } = true;
 
+        /// <summary>True while a hand holds the item (not in the pocket or flying back).
+        /// </summary>
+        public bool IsHeld => _grab != null && _grab.isSelected;
+
         private void Awake()
         {
             _timer = new GemReturnTimer(_returnDelaySeconds, _flightDurationSeconds);
