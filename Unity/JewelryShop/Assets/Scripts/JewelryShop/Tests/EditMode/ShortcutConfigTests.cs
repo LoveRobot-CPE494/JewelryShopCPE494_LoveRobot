@@ -113,8 +113,9 @@ namespace JewelryShop.Tests
             "<Keyboard>/g|Keyboard&Mouse,<XRController>{RightHand}/{GripButton}|XR")]
         [TestCase("Teleop", "Trigger",
             "<Keyboard>/t|Keyboard&Mouse,<XRController>{RightHand}/{TriggerButton}|XR")]
-        [TestCase("Teleop", "Home",
-            "<Keyboard>/h|Keyboard&Mouse,<XRController>{RightHand}/primaryButton|XR")]
+        [TestCase("Teleop", "Home", "<Keyboard>/h|Keyboard&Mouse")]
+        [TestCase("Teleop", "Engage",
+            "<Keyboard>/e|Keyboard&Mouse,<XRController>{RightHand}/primaryButton|XR")]
         [TestCase("Teleop", "Stop",
             "<Keyboard>/space|Keyboard&Mouse,<XRController>{RightHand}/secondaryButton|XR")]
         [TestCase("Teleop", "UpDown", "<Keyboard>/f|Keyboard&Mouse,<Keyboard>/r|Keyboard&Mouse")]
@@ -148,7 +149,7 @@ namespace JewelryShop.Tests
         }
 
         [TestCase("Storefront", 7)]
-        [TestCase("Teleop", 8)]
+        [TestCase("Teleop", 9)]
         [TestCase("Controller Model", 6)]
         public void SceneMap_HasNoOtherActions(string map, int count)
         {

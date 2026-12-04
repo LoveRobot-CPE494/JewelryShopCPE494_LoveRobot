@@ -2,28 +2,44 @@ using System.Globalization;
 
 namespace JewelryShop.Core
 {
+    /// <summary>The Suction Cup pump (ADR-0026): sucking, holding (off) or blowing.</summary>
+    public enum PumpMode { Off, Suck, Blow }
+
     /// <summary>
     /// The Teleop UDP message text (ADR-0017). Byte-identical to what the Teleop Bridge parses;
     /// pinned by tests. shortcut: hand-built strings, typed messages per ADR-0008 later.
     /// </summary>
     public static class TeleopMessages
     {
-        /// <summary>Let go: the arm stops following (Grip released).</summary>
+        /// <summary>Let go: the arm stops following (Engage ends).</summary>
         public const string Release = "{\"type\":\"release\"}";
 
         /// <summary>Emergency stop (B); latched until the next engage.</summary>
         public const string Stop = "{\"type\":\"stop\"}";
 
-        /// <summary>Go to the Home pose (A).</summary>
+        /// <summary>Go to the Home pose (the right Hand Menu's Home slot).</summary>
         public const string Home = "{\"type\":\"home\"}";
 
-        /// <summary>Grip pressed: this controller position now maps to the arm's position.
-        /// </summary>
+        /// <summary>Engage without yaw or scale: the Bridge uses 0° and 1×.</summary>
         public static string Engage(float x, float y, float z) =>
             $"{{\"type\":\"engage\",\"x\":{F(x)},\"y\":{F(y)},\"z\":{F(z)}}}";
 
-        /// <summary>Suction on or off (Trigger).</summary>
+        /// <summary>
+        /// Engage starts: this Controller position now maps to the arm's position, turned by
+        /// <paramref name="yawDeg"/> (the Controller's forward, clockwise from above) and scaled
+        /// by <paramref name="scale"/> (ADR-0026).
+        /// </summary>
+        public static string Engage(float x, float y, float z, float yawDeg, float scale) =>
+            $"{{\"type\":\"engage\",\"x\":{F(x)},\"y\":{F(y)},\"z\":{F(z)},"
+            + $"\"yaw\":{F(yawDeg)},\"scale\":{F(scale)}}}";
+
+        /// <summary>Suction on or off: the old message, kept for pc_sender.py (ADR-0026).</summary>
         public static string Grip(bool on) => $"{{\"type\":\"grip\",\"value\":{(on ? 1 : 0)}}}";
+
+        /// <summary>The pump sucks, holds (off) or blows; the Bridge takes it only while Engaged.
+        /// </summary>
+        public static string Pump(PumpMode mode) =>
+            $"{{\"type\":\"pump\",\"mode\":\"{PumpName(mode)}\"}}";
 
         /// <summary>Controller position while engaged, in headset tracking space (metres).
         /// </summary>
@@ -31,6 +47,16 @@ namespace JewelryShop.Core
             $"{{\"type\":\"pose\",\"frame\":\"headset\",\"x\":{F(x)},\"y\":{F(y)},\"z\":{F(z)}}}";
 
         private static string F(float v) => v.ToString("F4", CultureInfo.InvariantCulture);
+
+        private static string PumpName(PumpMode mode)
+        {
+            switch (mode)
+            {
+                case PumpMode.Suck: return "suck";
+                case PumpMode.Blow: return "blow";
+                default: return "off";
+            }
+        }
     }
 
     /// <summary>
