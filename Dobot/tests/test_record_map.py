@@ -202,3 +202,15 @@ def test_a_failed_save_keeps_the_point_out_and_says_so(
     monkeypatch.undo()
     assert rec.undo().startswith("undid last floor point")
     assert load_map_file(tmp_path / "map.json").floor == ()
+
+
+def test_floor_mark_prints_the_nearest_next_point(tmp_path: Path) -> None:
+    path = tmp_path / "map.json"
+    rec = recorder(SeqArm([STEADY]), tmp_path)
+    assert "next:" not in rec.mark_floor()  # no Reach Edge yet
+    edge = [[250, -100], [350, -100], [350, 100], [250, 100]]
+    path.write_text(json.dumps({**json.loads(path.read_text()), "edge": edge}))
+    rec = recorder(SeqArm([STEADY]), tmp_path)
+    message = rec.mark_floor()
+    assert "| next: x=" in message and " left)" in message
+    assert "next:" not in rec.mark_edge()

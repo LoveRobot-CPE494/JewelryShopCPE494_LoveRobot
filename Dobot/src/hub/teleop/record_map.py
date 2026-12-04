@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 
 from hub.teleop.core import Arm
+from hub.teleop.map_planner import plan_points
 from hub.teleop.workspace_map import (
     MAP_VERSION,
     MapFile,
@@ -148,7 +149,16 @@ class MapRecorder:
             return failure
         self._order.append(kind)
         note = self._solver_refusal_note(kind, pose)
-        return f"{kind} point at x={x:.1f} y={y:.1f} z={z:.1f}{note}; {self._summary()}"
+        message = f"{kind} point at x={x:.1f} y={y:.1f} z={z:.1f}{note}; {self._summary()}"
+        return message + (self._next_hint(x, y) if kind == "floor" else "")
+
+    def _next_hint(self, x: float, y: float) -> str:
+        # The suggested point nearest the mark; the plan is recomputed per mark (about 0.2 s).
+        plan = plan_points(self._map) if self._map else []
+        if not plan:
+            return ""
+        nx, ny = min(plan, key=lambda point: math.hypot(point[0] - x, point[1] - y))
+        return f" | next: x={nx:.1f} y={ny:.1f} ({len(plan)} left)"
 
     def _solver_refusal_note(self, kind: str, pose: tuple[float, float, float, float]) -> str:
         # A note when the arm's own solver refuses the kept mark or could not be asked

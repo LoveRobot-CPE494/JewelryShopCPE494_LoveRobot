@@ -452,3 +452,17 @@ def test_check_reach_returns_why_the_solver_refuses_a_pose(
     fake_mg400.script("InverseSolution", "0,{10,100,30,0},InverseSolution();")  # j2 > 85
     assert "j2" in (arm.check_reach(300, 0, 50, 0) or "")
     assert fake_motion.received == []
+
+
+def test_refused_enable_raises_naming_the_reply(arm: MG400Arm, fake_mg400: FakeMG400) -> None:
+    fake_mg400.script("EnableRobot", "-1,{},  Dobot robot is Initializing;")
+
+    with pytest.raises(RobotError, match="Initializing"):
+        arm.enable()
+
+
+def test_refused_speed_factor_raises(arm: MG400Arm, fake_mg400: FakeMG400) -> None:
+    fake_mg400.script("SpeedFactor", "-1,{},  Dobot robot is Initializing;")
+
+    with pytest.raises(RobotError, match="SpeedFactor"):
+        arm.set_speed(10)

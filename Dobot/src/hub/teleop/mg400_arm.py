@@ -117,20 +117,28 @@ class MG400Arm:
         self._run_move(f"MovJ({x_mm:.2f},{y_mm:.2f},{z_mm:.2f},{r_deg:.2f})", is_blocking)
 
     def move_joints(
-        self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float, *, is_blocking: bool = True
+        self,
+        j1_deg: float,
+        j2_deg: float,
+        j3_deg: float,
+        j4_deg: float,
+        *,
+        is_blocking: bool = True,
     ) -> None:
         """Check the joint limits, JointMovJ, and by default wait until done."""
         _check_joints(j1_deg, j2_deg, j3_deg, j4_deg)
-        self._run_move(f"JointMovJ({j1_deg:.2f},{j2_deg:.2f},{j3_deg:.2f},{j4_deg:.2f})", is_blocking)
+        self._run_move(
+            f"JointMovJ({j1_deg:.2f},{j2_deg:.2f},{j3_deg:.2f},{j4_deg:.2f})", is_blocking
+        )
 
     def set_speed(self, percent: int) -> None:
         """Set the speed factor, clamped to 1-100 %."""
-        self._send_dashboard(f"SpeedFactor({int(max(1, min(100, percent)))})")
+        self._send_checked(f"SpeedFactor({int(max(1, min(100, percent)))})")
 
     def enable(self) -> None:
-        """Clear errors, enable the motors, then probe InverseSolution() (`is_reach_checked`)."""
+        """Clear errors, enable the motors (RobotError on a refusal), then probe InverseSolution()."""
         self._send_dashboard("ClearError()")
-        self._send_dashboard("EnableRobot()")
+        self._send_checked("EnableRobot()")
         self._sleep(_ENABLE_SETTLE_S)
         self._probe_inverse_solution()
 
@@ -205,7 +213,9 @@ class MG400Arm:
         reply = port.send(command)
         if not reply:
             raise ConnectionError("the arm closed the connection")
-        logger.log(logging.INFO if is_verbose else logging.DEBUG, "  >> %-45s << %s", command, reply)
+        logger.log(
+            logging.INFO if is_verbose else logging.DEBUG, "  >> %-45s << %s", command, reply
+        )
         return reply
 
     def _send_dashboard(self, command: str, *, is_verbose: bool = True) -> str:
@@ -327,8 +337,10 @@ class MG400Arm:
                 )
         # The check is off: the reach band is the cap here, whatever the Bridge read before (the
         # recorder thread can turn the check off between its decision and this move; ADR-0036).
-        if not MIN_REACH_MM - _BAND_TOLERANCE_MM <= math.hypot(x_mm, y_mm) <= (
-            MAX_REACH_MM + _BAND_TOLERANCE_MM
+        if (
+            not MIN_REACH_MM - _BAND_TOLERANCE_MM
+            <= math.hypot(x_mm, y_mm)
+            <= (MAX_REACH_MM + _BAND_TOLERANCE_MM)
         ):
             raise ValueError(
                 f"({x_mm}, {y_mm}) is outside the reach band {MIN_REACH_MM:g}-{MAX_REACH_MM:g} mm"

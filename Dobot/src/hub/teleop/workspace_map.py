@@ -250,11 +250,11 @@ class MeasuredWorkspaceMap:
             floor, self._x_axis, self._y_axis, content.cell_mm
         )
         self._heights_mm = _raise_by_margin(surface_mm, content.margin_mm / content.cell_mm)
-        self._is_near = distance_mm <= content.unmeasured_mm
+        self._is_near = within_coverage_radius(distance_mm, content.unmeasured_mm)
 
     def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return why the pose is refused (a `REASON_*` string), or None when allowed."""
-        if not _inside_loop(self._edge, np.array(x_mm), np.array(y_mm)):
+        if not inside_reach_edge(self._edge, np.array(x_mm), np.array(y_mm)):
             return REASON_OUTSIDE_EDGE  # NaN lands here too: every comparison with it is False
         around = self._samples_around(x_mm, y_mm)
         if around is None or not self._is_near[around].all():
@@ -268,7 +268,7 @@ class MeasuredWorkspaceMap:
     def coverage(self) -> Coverage:
         """Return the grid, Floor Surface heights, measured mask and Reach Edge."""
         grid_x, grid_y = np.meshgrid(self._x_axis, self._y_axis, indexing="ij")
-        measured = self._is_near & _inside_loop(self._edge, grid_x, grid_y)
+        measured = self._is_near & inside_reach_edge(self._edge, grid_x, grid_y)
         return Coverage(
             x_axis=tuple(self._x_axis.tolist()),
             y_axis=tuple(self._y_axis.tolist()),
@@ -334,9 +334,7 @@ def _delaunay(points: np.ndarray) -> list[tuple[int, int, int]]:
             for corners, (ux, uy, radius2) in triangles.items()
             if (px - ux) ** 2 + (py - uy) ** 2 < radius2
         ]
-        sides = Counter(
-            tuple(sorted(side)) for a, b, c in bad for side in ((a, b), (b, c), (c, a))
-        )
+        sides = Counter(tuple(sorted(side)) for a, b, c in bad for side in ((a, b), (b, c), (c, a)))
         for corners in bad:
             del triangles[corners]
         for (a, b), uses in sides.items():
@@ -399,7 +397,11 @@ def _peaks(floor: np.ndarray, triangles: list[tuple[int, int, int]], cell_mm: fl
 
 
 def _raise_squares(
-    surface_mm: np.ndarray, x_axis: np.ndarray, y_axis: np.ndarray, cell_mm: float, marks: np.ndarray
+    surface_mm: np.ndarray,
+    x_axis: np.ndarray,
+    y_axis: np.ndarray,
+    cell_mm: float,
+    marks: np.ndarray,
 ) -> None:
     # Raise the four samples around each mark to at least its height, so the highest of a grid
     # square's four samples is never below the surface anywhere in that square.
@@ -427,10 +429,16 @@ def _raise_by_margin(heights_mm: np.ndarray, radius_cells: float) -> np.ndarray:
     return raised
 
 
-def _inside_loop(
+def within_coverage_radius(distance_mm: np.ndarray, radius_mm: float) -> np.ndarray:
+    """The map's measured rule: a spot is covered when a floor point lies within `radius_mm`."""
+    return distance_mm <= radius_mm
+
+
+def inside_reach_edge(
     loop: tuple[tuple[float, float], ...], x: np.ndarray, y: np.ndarray
 ) -> np.ndarray:
-    # Even-odd ray casting; a loop of fewer than 3 points holds nothing.
+    """Whether each (x, y) lies inside the Reach Edge loop (even-odd ray casting)."""
+    # A loop of fewer than 3 points holds nothing.
     inside = np.zeros(np.shape(x), bool)
     if len(loop) < _MIN_POINTS:
         return inside
