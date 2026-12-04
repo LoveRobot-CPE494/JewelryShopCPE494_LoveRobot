@@ -84,6 +84,9 @@ namespace JewelryShop.Networking
             _facade?.Disconnect();
         }
 
+        /// <summary>True when the Facade exists and the link is connected.</summary>
+        public bool IsConnected => _facade != null && _facade.IsConnected;
+
         /// <summary>True once Netcode is fully stopped (also true if it never started).</summary>
         public bool IsShutDown => _networkManager == null
             || (!_networkManager.IsListening && !_networkManager.ShutdownInProgress);
