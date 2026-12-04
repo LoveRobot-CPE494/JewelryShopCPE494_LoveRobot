@@ -4,13 +4,20 @@ Ported from the teammate's `teleop/mg400_control.py` with its error handling unc
 """
 
 import logging
+import math
 import re
 import threading
 import time
 from collections.abc import Callable
 
 from hub.dashboard import Dashboard
-from hub.teleop.core import JOINT_LIMITS_DEG, RobotError
+from hub.teleop.core import (
+    DEFAULT_ROBOT_POSE,
+    JOINT_LIMITS_DEG,
+    MAX_REACH_MM,
+    MIN_REACH_MM,
+    RobotError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -21,17 +28,19 @@ MODE_NAMES = {
     5: "ENABLED(idle)",
     6: "BACKDRIVE",
     7: "RUNNING",
-    8: "SINGLE_MOVE",
+    8: "RECORDING",
     9: "ERROR",
     10: "PAUSE",
     11: "JOG",
 }
 _MODE_DISABLED, _MODE_IDLE, _MODE_RUNNING, _MODE_ERROR, _MODE_PAUSE = 4, 5, 7, 9, 10
 _MODE_INIT, _MODE_BRAKE_OPEN = 1, 2
-_MODES_ENABLED = (_MODE_IDLE, 6, _MODE_RUNNING, 8, 11)  # idle, backdrive, running, move, jog
+_MODES_DRAG = (6, 8)  # BACKDRIVE and RECORDING: the arm is moved by hand
+_MODES_ENABLED = (_MODE_IDLE, _MODE_RUNNING, 11)  # idle, running, jog
 _START_GRACE_S = 0.3  # a move that never shows RUNNING counts as done after this
 _RECOVER_SETTLE_S = 0.3
 _ENABLE_SETTLE_S = 1.0
+_BAND_TOLERANCE_MM = 1e-6  # float noise only: the core's clamp lands exactly on the band edge
 
 
 def is_ok_reply(reply: str) -> bool:
@@ -82,6 +91,7 @@ class MG400Arm:
         self._dashboard_lock = threading.RLock()
         self._motion_lock = threading.RLock()
         self._is_inverse_solution_check_on = True  # switches itself off when the firmware lacks it
+        self._is_inverse_solution_confirmed = False  # by the probe in enable()
         dashboard.connect()
         motion.connect()
         logger.info("[OK] connected to the MG400")
@@ -107,21 +117,41 @@ class MG400Arm:
         self._run_move(f"MovJ({x_mm:.2f},{y_mm:.2f},{z_mm:.2f},{r_deg:.2f})", is_blocking)
 
     def move_joints(
-        self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float, *, is_blocking: bool = True
+        self,
+        j1_deg: float,
+        j2_deg: float,
+        j3_deg: float,
+        j4_deg: float,
+        *,
+        is_blocking: bool = True,
     ) -> None:
         """Check the joint limits, JointMovJ, and by default wait until done."""
         _check_joints(j1_deg, j2_deg, j3_deg, j4_deg)
-        self._run_move(f"JointMovJ({j1_deg:.2f},{j2_deg:.2f},{j3_deg:.2f},{j4_deg:.2f})", is_blocking)
+        self._run_move(
+            f"JointMovJ({j1_deg:.2f},{j2_deg:.2f},{j3_deg:.2f},{j4_deg:.2f})", is_blocking
+        )
 
     def set_speed(self, percent: int) -> None:
         """Set the speed factor, clamped to 1-100 %."""
-        self._send_dashboard(f"SpeedFactor({int(max(1, min(100, percent)))})")
+        self._send_checked(f"SpeedFactor({int(max(1, min(100, percent)))})")
 
     def enable(self) -> None:
-        """Clear errors and enable the motors."""
+        """Clear errors, enable the motors (RobotError on a refusal), then probe InverseSolution()."""
         self._send_dashboard("ClearError()")
-        self._send_dashboard("EnableRobot()")
+        self._send_checked("EnableRobot()")
         self._sleep(_ENABLE_SETTLE_S)
+        self._probe_inverse_solution()
+
+    @property
+    def is_reach_checked(self) -> bool:
+        """True while InverseSolution() checks every move: probed by enable(), not since off."""
+        return self._is_inverse_solution_confirmed and self._is_inverse_solution_check_on
+
+    def check_reach(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        """Return why InverseSolution() refuses the pose, or None (also while the check is off)."""
+        if not self._is_inverse_solution_check_on:
+            return None
+        return self._solver_refusal(x_mm, y_mm, z_mm, r_deg)
 
     def disable(self) -> None:
         """Disable the motors."""
@@ -131,9 +161,24 @@ class MG400Arm:
         """Clear the alarm; no Continue(), so nothing left in the queue starts moving."""
         self._send_dashboard("ClearError()")
 
+    def start_drag(self) -> None:
+        """Enter drag mode (StartDrag): the arm is moved by hand. Refused under an alarm."""
+        self._send_checked("StartDrag()")
+
+    def stop_drag(self) -> None:
+        """Leave drag mode (StopDrag)."""
+        self._send_checked("StopDrag()")
+
+    def _send_checked(self, command: str) -> None:
+        reply = self._send_dashboard(command)
+        if not is_ok_reply(reply):
+            raise RobotError(f"arm refused {command}: {reply}")
+
     def get_mode(self) -> str:
-        """Return "enabled", "disabled", "error" or "unknown" from RobotMode()."""
+        """Return "enabled", "disabled", "drag", "error" or "unknown" from RobotMode()."""
         mode = self._robot_mode()
+        if mode in _MODES_DRAG:
+            return "drag"
         if mode in (_MODE_ERROR, _MODE_PAUSE):
             return "error"
         if mode in (_MODE_INIT, _MODE_BRAKE_OPEN, _MODE_DISABLED):  # motors not on
@@ -168,7 +213,9 @@ class MG400Arm:
         reply = port.send(command)
         if not reply:
             raise ConnectionError("the arm closed the connection")
-        logger.log(logging.INFO if is_verbose else logging.DEBUG, "  >> %-45s << %s", command, reply)
+        logger.log(
+            logging.INFO if is_verbose else logging.DEBUG, "  >> %-45s << %s", command, reply
+        )
         return reply
 
     def _send_dashboard(self, command: str, *, is_verbose: bool = True) -> str:
@@ -222,18 +269,80 @@ class MG400Arm:
         if is_blocking:
             self._wait_done()
 
-    def _check_inverse_solution(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
-        # Ask the arm for the joint angles first, so a joint-limit alarm never happens.
-        if not self._is_inverse_solution_check_on:
-            return
+    def _ask_inverse_solution(
+        self, x_mm: float, y_mm: float, z_mm: float, r_deg: float
+    ) -> tuple[str, list[float] | None]:
+        # The reply, and its joint angles when the arm solved the pose. A firmware without the
+        # command turns the check off for good.
         reply = self._send_dashboard(
             f"InverseSolution({x_mm},{y_mm},{z_mm},{r_deg},0,0)", is_verbose=False
         )
         joints = parse_values(reply)
         if is_ok_reply(reply) and joints and len(joints) >= 4:
-            _check_joints(*joints[:4])
-        elif "not" in reply.lower() or "unknown" in reply.lower() or not reply:
-            logger.info("  [i] this firmware has no InverseSolution(); InverseSolution check off")
+            return reply, joints
+        if "not" in reply.lower() or "unknown" in reply.lower() or not reply:
+            logger.warning(
+                "  [!] this firmware has no InverseSolution(); check off, the reach band applies"
+            )
             self._is_inverse_solution_check_on = False
-        else:
-            raise ValueError(f"({x_mm}, {y_mm}, {z_mm}, {r_deg}) is unreachable: {reply}")
+        return reply, None
+
+    def _probe_inverse_solution(self) -> None:
+        # ADR-0036: the Reach Edge replaces the reach band only while InverseSolution() checks
+        # every move, so ask once now, at the pose the arm is at, rather than on the first move.
+        # Anything unclear counts as off: the band applies.
+        self._is_inverse_solution_confirmed = False
+        try:
+            pose = self.get_pose()
+            x, y, z, r = pose[:4] if pose and len(pose) >= 4 else DEFAULT_ROBOT_POSE
+            reply, joints = self._ask_inverse_solution(x, y, z, r)
+        except OSError as error:
+            logger.warning("  [!] InverseSolution() probe failed: %s; reach band applies", error)
+            return
+        if joints:
+            self._is_inverse_solution_confirmed = True
+        elif self._is_inverse_solution_check_on:
+            logger.warning("  [!] unclear InverseSolution() probe: %s; reach band applies", reply)
+
+    def _solver_refusal(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        # Why the arm's solver refuses the pose; None when it solves it within the joint limits,
+        # or when this very question finds the firmware has no InverseSolution().
+        reply, joints = self._ask_inverse_solution(x_mm, y_mm, z_mm, r_deg)
+        if joints:
+            try:
+                _check_joints(*joints[:4])
+            except ValueError as error:
+                return str(error)
+            return None
+        if self._is_inverse_solution_check_on:
+            return f"({x_mm}, {y_mm}, {z_mm}, {r_deg}) is unreachable: {reply}"
+        return None
+
+    def _check_inverse_solution(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+        # Ask the arm for the joint angles first, so a joint-limit alarm never happens.
+        # Invariant (the flag can flip on another thread at any line): return only after this
+        # call got joint angles for this pose; otherwise refuse, or hold the reach band.
+        if self._is_inverse_solution_check_on:
+            # The Bridge may have let this target past the reach band because the check was on:
+            # if the check turns off now, this move goes nowhere.
+            was_reach_checked = self.is_reach_checked
+            reason = self._solver_refusal(x_mm, y_mm, z_mm, r_deg)
+            if reason:
+                raise ValueError(reason)
+            if self._is_inverse_solution_check_on:
+                return
+            if was_reach_checked:
+                raise ValueError(
+                    f"({x_mm}, {y_mm}, {z_mm}, {r_deg}) not checked: InverseSolution() turned off"
+                )
+        # The check is off: the reach band is the cap here, whatever the Bridge read before (the
+        # recorder thread can turn the check off between its decision and this move; ADR-0036).
+        if (
+            not MIN_REACH_MM - _BAND_TOLERANCE_MM
+            <= math.hypot(x_mm, y_mm)
+            <= (MAX_REACH_MM + _BAND_TOLERANCE_MM)
+        ):
+            raise ValueError(
+                f"({x_mm}, {y_mm}) is outside the reach band {MIN_REACH_MM:g}-{MAX_REACH_MM:g} mm"
+                " and the InverseSolution() check is off"
+            )

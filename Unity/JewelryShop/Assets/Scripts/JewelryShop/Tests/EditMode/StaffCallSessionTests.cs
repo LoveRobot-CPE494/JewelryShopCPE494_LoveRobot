@@ -107,6 +107,34 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void Reconnect_AfterCustomerSessionIsRecreated_ResumesCallWithoutWarpingCheryll()
+        {
+            var customer = Customer();
+            var staff = Staff();
+            int customerMessages = 0, staffMessages = 0;
+
+            customer.Session.Call();
+            Flush(customer, staff, ref customerMessages);
+            staff.Session.Answer();
+            staff.Session.Arrive();
+            Flush(staff, customer, ref staffMessages);
+            Assert.That(customer.Session.State, Is.EqualTo(StaffCallState.InCall));
+
+            customer.Session.Dispose();
+            staff.DropLink();
+            Assert.That(staff.Spawner.ToRoom, Is.Zero);
+
+            var returningCustomer = Customer();
+            Reconnect(staff);
+            Flush(staff, returningCustomer, ref staffMessages);
+
+            Assert.That(returningCustomer.Session.State, Is.EqualTo(StaffCallState.InCall));
+            Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
+            Assert.That(staff.Spawner.ToDoor, Is.EqualTo(1));
+            Assert.That(staff.Spawner.ToRoom, Is.Zero);
+        }
+
+        [Test]
         public void Cancel_FromCalling_ReturnsBothToIdle()
         {
             var customer = Customer();

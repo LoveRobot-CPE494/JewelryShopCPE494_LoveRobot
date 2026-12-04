@@ -948,9 +948,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.LoupeView
   _details: {fileID: 2139559718}
+  _loupe: {fileID: 0}
+  _loupeOnGem:
+    ShowDistanceM: 0.1
+    HideDistanceM: 0.15
+    CopyDistanceM: 0.3
+    IsFacingRequired: 0
+    ShowAngleDegrees: 45
+    HideAngleDegrees: 60
   _isOn: 1
   _widthM: 0.2
-  _sideOffsetM: 0.34
   _inclusionContrast: 0.7
   _inclusionMaterial: {fileID: 2100000, guid: 9993fb99631af08478ea6c080f303002, type: 2}
   _legend: {fileID: 311100113}
@@ -4060,10 +4067,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 05dca17cd05673e4291a8091c7819739, type: 3}
   m_Name: 
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.PaymentCard
-  _home: {fileID: 1631513716}
+  _pocket: {fileID: 1825338709}
+  _staffLink: {fileID: 350033154}
   _playableArea:
     m_Center: {x: 0, y: 3, z: 0}
     m_Extent: {x: 22, y: 6, z: 22}
+  _putAwayMeters: 0.1
+  _flightDurationSeconds: 0.5
 --- !u!114 &1011284047
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4596,6 +4606,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 202364688, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
   m_PrefabInstance: {fileID: 1614837436}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1135891546 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5967689310316253315, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 1614837436}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1135891534}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b734f2bd29eeddd4d85afb0c266228c3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1 &1143079358
 GameObject:
   m_ObjectHideFlags: 0
@@ -7162,6 +7183,9 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1825338708}
     - targetCorrespondingSourceObject: {fileID: 1767192434, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 38649348}
@@ -7593,6 +7617,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6125504805377442983, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1734531794}
+    - targetCorrespondingSourceObject: {fileID: 8728888543080750883, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1734531798}
+    - targetCorrespondingSourceObject: {fileID: 5353741519731853346, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1734531797}
     - targetCorrespondingSourceObject: {fileID: 4375846235428612383, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
       insertIndex: -1
       addedObject: {fileID: 367047349}
@@ -7744,6 +7774,60 @@ MonoBehaviour:
   m_Teleporting:
     m_PersistentCalls:
       m_Calls: []
+--- !u!1 &1734531795 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5353741519731853346, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
+  m_PrefabInstance: {fileID: 1734531790}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &1734531796 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8728888543080750883, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
+  m_PrefabInstance: {fileID: 1734531790}
+  m_PrefabAsset: {fileID: 0}
+--- !u!64 &1734531797
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1734531795}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 8403544399406102180, guid: 9902773c6eca9c341a02faa9dc94212d, type: 2}
+--- !u!64 &1734531798
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1734531796}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: -5432583604685741402, guid: 9902773c6eca9c341a02faa9dc94212d, type: 2}
 --- !u!1 &1756878377
 GameObject:
   m_ObjectHideFlags: 0
@@ -8290,6 +8374,64 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &1825338707
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1825338708}
+  - component: {fileID: 1825338709}
+  m_Layer: 0
+  m_Name: Card Pocket
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1825338708
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1825338707}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2042095317}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1825338709
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1825338707}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d1003ca337b43229def0e44c9b2e115, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.Pocket
+  _head: {fileID: 1217203839}
+  _outline: {fileID: 0}
+  _hands:
+  - Tip: {fileID: 1135891545}
+    Haptics: {fileID: 1135891546}
+  - Tip: {fileID: 1614837440}
+    Haptics: {fileID: 1614837441}
+  _settings:
+    DownMeters: 0.7
+    SideMeters: 0.2
+    ForwardMeters: 0.05
+    NearMeters: 0.12
+  _buzzAmplitude: 0.3
+  _buzzSeconds: 0.08
 --- !u!1 &1826553192
 GameObject:
   m_ObjectHideFlags: 0
@@ -9174,6 +9316,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.WarpToStartBehaviour
   _startPoint: {fileID: 493012155}
   _teleportationProvider: {fileID: 791794707}
+--- !u!4 &2042095317 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 1614837436}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2043215005
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9981,9 +10128,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.GemDetailsBehaviour
   _interactor: {fileID: 1614837437}
   _panel: {fileID: 43948201}
+  _view: {fileID: 0}
   _text: {fileID: 2052720396}
   _head: {fileID: 1217203839}
   _sideOffsetM: 0.25
+  _zone:
+    NearM: 0.2
+    FarM: 0.45
+    SizeM: 0.25
+    OuterScale: 1.5
+    SwitchDistanceM: 0.04
   _maxHeadDistanceM: 0.6
   _smoothing: 12
 --- !u!114 &2139559719

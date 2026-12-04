@@ -17,7 +17,7 @@ python -m hub.teleop --ip 192.168.1.6   # the real arm (--port 9000, --speed 30 
 `--suck-do 9` and `--blow-do 10` (the defaults) name the pump's digital outputs; the Bridge refuses to start when they are equal.
 
 It receives UDP on port 9000 and drives the MG400:
-- `core.py`: no sockets or threads. Clamps every move to the safe workspace (reach 225-365 mm, Z, R), filters jitter, follows only fresh poses, and handles `stop`. All the Teleop limits live here.
+- `core.py`: no sockets or threads. Clamps every move to the safe workspace (reach 225-365 mm, Z, R), filters jitter, follows only fresh poses, and handles `stop`. All the Teleop limits live here. With a Workspace Map, a target is refused outside its Reach Edge, below its Floor Surface or above Z_MAX instead, and the 225-365 mm reach band is not applied while the arm's own `InverseSolution()` checks every move; it still applies when that check is off ([ADR-0036](../Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md)).
 - `mg400_arm.py`: the MG400 adapter over the dashboard (29999) and motion (30003) ports, with the IK check and error recovery.
 - `__main__.py`: the UDP listener, the 10 Hz control loop, and Robot Status (JSON, 4 times a second) to the last sender on UDP 9001 ([ADR-0024](../Docs/adr/0024-robot-panel-presets-and-robot-status.md)).
 
@@ -45,7 +45,7 @@ The Robot Panel's Preset buttons run a Preset from [`presets.json`](presets.json
 ```
 
 - `id` is 1-9 and unique; `name` is the button label. Steps: `move` (x, y, z in mm, r in deg), `pump` (`mode` `suck`, `off` or `blow`), `wait` (`ms`, 0-60000) and `home` (all joints to 0). The old `suction` step (`on` true or false) still loads as `pump` `suck` or `off`.
-- Checked on load: every `move` must be inside reach 225-365 mm (distance of x, y from the base), Z from `Z_MIN_MM` to 150 mm and R within +/-170. One bad step rejects the **whole** Preset (never clamped); it shows greyed out with the reason. A repeated id rejects that id (neither copy runs); an id outside 1-9 is skipped and logged; the other Presets still load.
+- Checked on load: every `move` must be inside reach 225-365 mm (distance of x, y from the base), Z from `Z_MIN_MM` to 150 mm and R within +/-170. With a Workspace Map it must also pass the map, and the Reach Edge replaces the reach band while the arm's `InverseSolution()` check is on (ADR-0036). One bad step rejects the **whole** Preset (never clamped); it shows greyed out with the reason. A repeated id rejects that id (neither copy runs); an id outside 1-9 is skipped and logged; the other Presets still load.
 - A Preset starts only when the arm is enabled and not in error, Stop is not latched and Teleop is not engaged. One runs at a time. `stop` or `engage` cancels it at once, and other moves are refused while it runs. Preset moves run at most 30 % speed whatever `--speed` says; the setting comes back when it ends.
 - A Preset runs the pump without Engage. It starts with the pump off, and when it ends, fails or is cancelled the pump goes off, so it is never left blowing. The shipped "Suction test" releases by blowing for 0.5 s then stopping; 0.5 s is a placeholder until it is tuned on the real pump.
 - `--dry-run` steps through a Preset and logs each call without moving the arm. The shipped Presets are placeholders; real positions wait for the `Z_MIN_MM` calibration (#49).

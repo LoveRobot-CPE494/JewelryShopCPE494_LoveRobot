@@ -1,6 +1,13 @@
 """Teleop Bridge core: messages and the clock in, `Arm` calls out; no sockets, no threads.
 
-The only safety point for Teleop (ADR-0017): every move is clamped and filtered here.
+The only safety point for Teleop (ADR-0017): every move is clamped and filtered here. With a
+Workspace Map (ADR-0034), an Engage, jog, move_to or Preset target is checked with it instead of
+the reach and Z clamps: a refused target is not sent, and its reason goes into Robot Status. R is
+clamped either way.
+
+With a map, the Reach Edge is the reach limit and the arm's own `InverseSolution()`, run before
+every MovJ, caps it (ADR-0036). The estimated reach band applies only while the arm reports that
+check off (`Arm.is_reach_checked`), and always with no map.
 """
 
 import json
@@ -12,6 +19,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+
+from hub.teleop.workspace_map import (
+    REASON_DRAG_MODE,
+    REASON_OUTSIDE_BAND,
+    MeasuredWorkspaceMap,
+    WorkspaceMap,
+    load_workspace_map,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -31,14 +46,26 @@ JOG_STEPS_MM = (1, 10, 50)
 PRESET_MAX_SPEED_PCT = 30  # a Preset never moves faster, whatever the speed setting (ADR-0024)
 PRESET_MAX_WAIT_MS = 60_000
 
-# Safe workspace. The one reach limit for Teleop. Reach is the band probe_reach measured on the
-# real MG400 on y = 0 (2026-11-27: 215-375 mm at every Z from 0 to 150) less a 10 mm margin.
+# Safe workspace. The reach band: the reach limit with no Workspace Map, or while the arm's own
+# InverseSolution() check is off (ADR-0036). It is the band probe_reach measured on the real MG400
+# on y = 0 (2026-11-27: 215-375 mm at every Z from 0 to 150) less a 10 mm margin.
 MIN_REACH_MM = 225.0
 MAX_REACH_MM = 365.0
 # TODO(#49): calibrate Z_MIN_MM on the real arm so the Suction Cup clears the table.
 # Provisional 0 mm until then: a guess on the safe side, not a measured value.
 Z_MIN_MM, Z_MAX_MM = 0.0, 150.0
 R_MIN_DEG, R_MAX_DEG = -170.0, 170.0
+
+
+def load_bridge_workspace_map(path: Path) -> MeasuredWorkspaceMap:
+    """Build the Workspace Map with the Bridge's Z_MAX and no reach band (also used by the plot)."""
+    return load_workspace_map(path, z_max_mm=Z_MAX_MM)
+
+
+def _is_in_reach_band(x_mm: float, y_mm: float) -> bool:
+    return MIN_REACH_MM <= math.hypot(x_mm, y_mm) <= MAX_REACH_MM
+
+
 JOINT_LIMITS_DEG = {
     "j1": (-160.0, 160.0),
     "j2": (-25.0, 85.0),
@@ -89,10 +116,23 @@ class Arm(Protocol):
         """Clear the arm's alarm."""
 
     def get_mode(self) -> str:
-        """Return "enabled", "disabled", "error" or "unknown"."""
+        """Return "enabled", "disabled", "drag", "error" or "unknown"."""
+
+    def start_drag(self) -> None:
+        """Enter drag mode (StartDrag): the arm is moved by hand; mode becomes "drag"."""
+
+    def stop_drag(self) -> None:
+        """Leave drag mode (StopDrag)."""
 
     def get_error_id(self) -> int:
         """Return the arm's error id, 0 when none."""
+
+    @property
+    def is_reach_checked(self) -> bool:
+        """True while the arm's own solver checks every move; False (the band applies) if unsure."""
+
+    def check_reach(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        """Return why the arm's own solver refuses the pose, or None (also while it is off)."""
 
 
 @dataclass(frozen=True)
@@ -127,17 +167,20 @@ def clamp_workspace(x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose
     target_mm = min(max(reach_mm, MIN_REACH_MM), MAX_REACH_MM)
     if target_mm != reach_mm:
         x_mm, y_mm = x_mm * target_mm / reach_mm, y_mm * target_mm / reach_mm
-    return (
-        x_mm,
-        y_mm,
-        min(max(z_mm, Z_MIN_MM), Z_MAX_MM),
-        min(max(r_deg, R_MIN_DEG), R_MAX_DEG),
-    )
+    return x_mm, y_mm, min(max(z_mm, Z_MIN_MM), Z_MAX_MM), _clamp_r(r_deg)
+
+
+def _clamp_r(r_deg: float) -> float:
+    return min(max(r_deg, R_MIN_DEG), R_MAX_DEG)
+
+
+def _check_finite(*values: float) -> None:
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("non-finite coordinate")  # NaN slips through min/max clamps
 
 
 def _safe_target(x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
-    if not all(math.isfinite(v) for v in (x_mm, y_mm, z_mm, r_deg)):
-        raise ValueError("non-finite coordinate")  # NaN slips through min/max clamps
+    _check_finite(x_mm, y_mm, z_mm, r_deg)
     return clamp_workspace(x_mm, y_mm, z_mm, r_deg)
 
 
@@ -165,11 +208,18 @@ def _engage_scale(value: Any) -> float:
     return min(max(float(value), MIN_SCALE), MAX_SCALE)
 
 
-def _parse_step(step: Any) -> tuple[Any, ...]:
+def _parse_step(
+    step: Any,
+    workspace_map: WorkspaceMap | None = None,
+    number: int = 0,
+    *,
+    is_reach_checked: bool = False,
+) -> tuple[Any, ...]:
     kind = step.get("type") if isinstance(step, dict) else None
     if kind == "move":
         x, y, z, r = (_number(step.get(axis)) for axis in "xyzr")
-        if not MIN_REACH_MM <= math.hypot(x, y) <= MAX_REACH_MM:
+        has_band = workspace_map is None or not is_reach_checked  # ADR-0036
+        if has_band and not _is_in_reach_band(x, y):
             raise ValueError(
                 f"move x={x:g} y={y:g} is outside reach {MIN_REACH_MM:g}-{MAX_REACH_MM:g} mm"
             )
@@ -177,6 +227,11 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
             raise ValueError(f"move z={z:g} is outside {Z_MIN_MM:g} to {Z_MAX_MM:g} mm")
         if not R_MIN_DEG <= r <= R_MAX_DEG:
             raise ValueError(f"move r={r:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg")
+        if workspace_map is not None and (why := workspace_map.check(x, y, z, r)):
+            raise ValueError(
+                f"step {number}: move x={x:g} y={y:g} z={z:g} r={r:g} "
+                f"refused by the Workspace Map: {why}"
+            )
         return ("move", x, y, z, r)
     if kind == "pump":
         return ("pump", _pump_mode(step.get("mode")))
@@ -194,8 +249,14 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
     raise ValueError(f"unknown step: {step!r}")
 
 
-def load_presets(path: Path) -> list[Preset]:
+def load_presets(
+    path: Path, workspace_map: WorkspaceMap | None = None, *, is_reach_checked: bool = False
+) -> list[Preset]:
     """Read the Presets file; a bad Preset is kept with a reason, never clamped or run.
+
+    With a `workspace_map`, each move step must also pass `workspace_map.check`, and the Z and R
+    checks stay. The reach band check stays too unless `is_reach_checked` (the arm's own solver
+    checks every move, `Arm.is_reach_checked`): then the Reach Edge replaces it (ADR-0036).
 
     A missing or unreadable file gives an empty list and a logged reason. A repeated id rejects
     that id. An entry whose id is not 1-9 is only logged: it has no button to grey out.
@@ -224,7 +285,11 @@ def load_presets(path: Path) -> list[Preset]:
                 raise ValueError("name must be a non-empty string")
             if not isinstance(steps, list) or not steps:
                 raise ValueError("steps must be a non-empty list")
-            presets[preset_id] = Preset(preset_id, name, tuple(_parse_step(s) for s in steps))
+            parsed = tuple(
+                _parse_step(s, workspace_map, n, is_reach_checked=is_reach_checked)
+                for n, s in enumerate(steps, 1)
+            )
+            presets[preset_id] = Preset(preset_id, name, parsed)
         except ValueError as error:
             logger.warning("[presets] %d rejected: %s", preset_id, error)
             shown = name if isinstance(name, str) else ""
@@ -243,16 +308,20 @@ class TeleopCore:
         speed_percent: int = PRESET_MAX_SPEED_PCT,
         suck_do: int = PUMP_SUCK_DO,
         blow_do: int = PUMP_BLOW_DO,
+        workspace_map: WorkspaceMap | None = None,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
         `speed_percent` is the arm's current speed setting, so a Preset can cap it and restore it.
         `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
+        `workspace_map`, when given, replaces the reach and Z clamps for every move, Presets
+        included; the reach band still refuses while `arm.is_reach_checked` is False.
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
         self._arm = arm
         self._clock = clock
+        self._workspace_map = workspace_map
         self._presets = {p.id: p for p in presets}
         self._speed = speed_percent
         self._running: _Running | None = None  # one Preset at a time
@@ -308,7 +377,9 @@ class TeleopCore:
             )
         pose = self._latest_pose
         if pose and self._clock() - pose[1] < STALE_S:
-            self._safe(self._follow, pose[0])
+            reason = self._safe(self._follow, pose[0])
+            if reason == REASON_DRAG_MODE:  # the other refusals of a pose are not reported
+                self._last_result = ("pose", "refused", reason)
         reason = self._safe(self._step_preset, {"type": "preset"})
         if reason is not None:
             self._last_result = ("preset", "refused", reason)
@@ -415,6 +486,12 @@ class TeleopCore:
     def _restart_motion(self) -> None:
         self._last_sent = self._filtered = None
 
+    def _check_not_dragging(self) -> None:
+        # Asked right before every move goes to the arm: a move sent during a drag would wait 30 s
+        # and then ResetRobot. Never a cached mode.
+        if self._arm.get_mode() == "drag":
+            raise RefusedError(REASON_DRAG_MODE)
+
     def _check_can_move(self) -> None:
         if self._is_stopped:
             raise RefusedError("stop latched")
@@ -462,8 +539,10 @@ class TeleopCore:
         step = run.preset.steps[run.index]
         if self._is_stopped:  # a stop may land from the UDP thread between ticks
             return
+        if step[0] in ("move", "home"):
+            self._check_not_dragging()  # tick() ends the Preset on this refusal
         if step[0] == "move":
-            self._arm.move_to(*_safe_target(*step[1:]))
+            self._arm.move_to(*self._checked_target(*step[1:]))
         elif step[0] == "pump":
             self._set_pump(step[1])
         elif step[0] == "wait":
@@ -475,10 +554,37 @@ class TeleopCore:
         if run.index >= len(run.preset.steps):
             self._end_preset()
 
+    def _bounded(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
+        # No map: today's reach and Z clamps. With a map only R is clamped here, and
+        # `_map_refusal` refuses (never clamps) the rest.
+        if self._workspace_map is None:
+            return _safe_target(x_mm, y_mm, z_mm, r_deg)
+        _check_finite(x_mm, y_mm, z_mm, r_deg)
+        return x_mm, y_mm, z_mm, _clamp_r(r_deg)
+
+    def _map_refusal(self, target: Pose) -> str | None:
+        # Why the Workspace Map refuses the target; None with no map (the clamps hold it). The
+        # reach band still refuses while the arm's solver check is off (ADR-0036); asked on every
+        # target, since the adapter can turn that check off mid-session.
+        if self._workspace_map is None:
+            return None
+        if not self._arm.is_reach_checked and not _is_in_reach_band(*target[:2]):
+            return REASON_OUTSIDE_BAND
+        return self._workspace_map.check(*target)
+
+    def _checked_target(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
+        # One move's target, clamped with no map, else refused (RefusedError) when the map does.
+        target = self._bounded(x_mm, y_mm, z_mm, r_deg)
+        reason = self._map_refusal(target)
+        if reason:
+            raise RefusedError(reason)
+        return target
+
     def _move_once(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
         # A Robot Panel move (jog, move_to): ends engage, then one clamped MovJ.
         self._check_can_move()
-        target = _safe_target(x_mm, y_mm, z_mm, r_deg)
+        target = self._checked_target(x_mm, y_mm, z_mm, r_deg)
+        self._check_not_dragging()
         self._end_engage()
         self._filtered = None
         self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
@@ -535,11 +641,13 @@ class TeleopCore:
             self._set_pump(mode)
         elif kind == "home":
             self._check_can_move()
+            self._check_not_dragging()
             self._end_engage()
             self._arm.move_joints(0, 0, 0, 0)
             self._restart_motion()
         elif kind == "joint":
             self._check_can_move()
+            self._check_not_dragging()
             self._end_engage()
             self._arm.move_joints(
                 float(event["j1"]),
@@ -622,27 +730,43 @@ class TeleopCore:
         else:
             x, y, z = float(message["x"]), float(message["y"]), float(message["z"])
             r = float(message.get("r", 0))
-        target = _safe_target(x, y, z, r)
+        target = self._bounded(x, y, z, r)
 
-        if self._filtered is None:
-            self._filtered = target
-        else:
-            previous = self._filtered
-            self._filtered = (
-                SMOOTHING * previous[0] + (1 - SMOOTHING) * target[0],
-                SMOOTHING * previous[1] + (1 - SMOOTHING) * target[1],
-                SMOOTHING * previous[2] + (1 - SMOOTHING) * target[2],
-                SMOOTHING * previous[3] + (1 - SMOOTHING) * target[3],
+        previous = self._filtered
+        filtered = (
+            target
+            if previous is None
+            else tuple(
+                SMOOTHING * p + (1 - SMOOTHING) * t for p, t in zip(previous, target, strict=True)
             )
-
-        last = self._last_sent
-        if (
-            last is None
-            or math.dist(self._filtered[:3], last[:3]) > DEADBAND_MM
-            or abs(self._filtered[3] - last[3]) > R_DEADBAND_DEG
-        ):
-            self._last_sent = self._filtered  # set first: a target that errors is not resent
-            self._arm.move_to(*self._filtered)
+        )
+        # The map checks the filtered pose, the one that would be sent. A refused one is
+        # skipped, and the filter stays where it was, so it never drifts toward it.
+        reason = self._map_refusal(filtered)
+        if reason:
+            if self._last_result != ("pose", "refused", reason):
+                logger.warning("[refused] pose: %s", reason)
+            self._last_result = ("pose", "refused", reason)
+        else:
+            self._filtered = filtered
+            if self._last_result[:2] == ("pose", "refused"):
+                self._last_result = ("pose", "done", "")
+            last = self._last_sent
+            if (
+                last is None
+                or math.dist(filtered[:3], last[:3]) > DEADBAND_MM
+                or abs(filtered[3] - last[3]) > R_DEADBAND_DEG
+            ):
+                try:
+                    self._check_not_dragging()
+                except RefusedError:
+                    # The arm was moved by hand, so the Engage mapping no longer matches it: end
+                    # Engage (a new one reads the pose) rather than jump back when the drag ends.
+                    self._end_engage()
+                    self._restart_motion()
+                    raise
+                self._last_sent = filtered  # set first: a target that errors is not resent
+                self._arm.move_to(*filtered)
 
         if "grip" in message and self._is_engaged:  # the pump works only while Engaged
             self._set_pump(_on_off_mode(_number(message["grip"])))

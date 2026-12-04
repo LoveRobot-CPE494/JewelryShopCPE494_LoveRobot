@@ -1,12 +1,12 @@
 import json
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
 
-from hub.teleop.__main__ import DryRunArm
+from hub.teleop.__main__ import DEFAULT_WORKSPACE_MAP, DryRunArm, load_workspace_map_or_warn
 from hub.teleop.core import (
     DEFAULT_ROBOT_POSE,
     MAX_REACH_MM,
@@ -22,6 +22,16 @@ from hub.teleop.core import (
     TeleopCore,
     load_presets,
 )
+from hub.teleop.workspace_map import (
+    REASON_BELOW_FLOOR,
+    REASON_DRAG_MODE,
+    REASON_OUTSIDE_BAND,
+    REASON_OUTSIDE_EDGE,
+    PlaceholderWorkspaceMap,
+    save_map_file,
+)
+from tests import maps
+from tests.fakes.mg400 import FakeMG400
 
 PRESETS_FILE = Path(__file__).parents[1] / "presets.json"
 EXAMPLES = json.loads(
@@ -46,6 +56,8 @@ class FakeArm:
         self.mode_error: Exception | None = None
         self.mode = "enabled"
         self.error_id = 0
+        self.is_reach_checked = True  # the arm's own solver checks every move (ADR-0036)
+        self.reach_refusal: str | None = None
 
     def reset(self) -> None:
         self.calls.append(("reset",))
@@ -87,6 +99,17 @@ class FakeArm:
 
     def get_error_id(self) -> int:
         return self.error_id
+
+    def start_drag(self) -> None:
+        self.calls.append(("start_drag",))
+        self.mode = "drag"
+
+    def stop_drag(self) -> None:
+        self.calls.append(("stop_drag",))
+        self.mode = "enabled"
+
+    def check_reach(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        return self.reach_refusal
 
     @property
     def moves(self) -> list[tuple[object, ...]]:
@@ -728,6 +751,63 @@ def move(x: float = 300, y: float = 0, z: float = 50, r: float = 0) -> dict:
 
 def by_id(presets: list[Preset]) -> dict[int, Preset]:
     return {p.id: p for p in presets}
+
+
+class RefusingMap:
+    """A fake Workspace Map that refuses one pose and allows the rest."""
+
+    def __init__(self, refused: tuple[float, ...], reason: str = "below Floor Surface") -> None:
+        self.refused, self.reason = refused, reason
+        self.asked: list[tuple[float, ...]] = []
+
+    def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        self.asked.append((x_mm, y_mm, z_mm, r_deg))
+        return self.reason if (x_mm, y_mm, z_mm, r_deg) == self.refused else None
+
+
+def test_a_move_step_the_map_refuses_marks_the_preset_invalid_naming_step_and_reason(
+    tmp_path: Path,
+) -> None:
+    path = write_presets(
+        tmp_path,
+        {"id": 1, "name": "Bad", "steps": [move(), {"type": "wait", "ms": 10}, move(x=320)]},
+        {"id": 2, "name": "Good", "steps": [move()]},
+    )
+
+    presets = by_id(load_presets(path, RefusingMap((320.0, 0.0, 50.0, 0.0))))
+
+    assert presets[1].steps == ()
+    assert presets[1].reason == (
+        "step 3: move x=320 y=0 z=50 r=0 refused by the Workspace Map: below Floor Surface"
+    )
+    assert presets[2].reason == "" and len(presets[2].steps) == 1
+
+
+def test_a_preset_whose_steps_the_map_allows_stays_valid(tmp_path: Path) -> None:
+    path = write_presets(tmp_path, {"id": 1, "name": "Fine", "steps": [move(), {"type": "home"}]})
+    workspace_map = RefusingMap((1.0, 1.0, 1.0, 1.0))
+
+    (preset,) = load_presets(path, workspace_map)
+
+    assert preset.reason == "" and len(preset.steps) == 2
+    assert workspace_map.asked == [(300.0, 0.0, 50.0, 0.0)]  # only the move step was asked
+
+
+def test_the_reach_check_still_applies_when_the_map_allows_everything(tmp_path: Path) -> None:
+    path = write_presets(tmp_path, {"id": 1, "name": "Far", "steps": [move(x=500)]})
+
+    (preset,) = load_presets(path, PlaceholderWorkspaceMap())
+
+    assert "outside reach" in preset.reason
+
+
+def test_status_lists_the_map_reason_for_a_refused_preset(tmp_path: Path, clock: Clock) -> None:
+    path = write_presets(tmp_path, {"id": 1, "name": "Bad", "steps": [move()]})
+    presets = load_presets(path, RefusingMap((300.0, 0.0, 50.0, 0.0), "unmeasured"))
+
+    entry = TeleopCore(FakeArm(), clock, presets).status()["presets"][0]
+
+    assert entry["valid"] is False and "unmeasured" in entry["reason"]
 
 
 def test_shipped_presets_load_valid_with_the_default_z_min() -> None:
@@ -1504,3 +1584,489 @@ def test_disable_sets_the_pump_off_even_when_the_disable_command_fails(
     assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
     assert core.status()["pump"] == "off"
     assert core.status()["result"] == "refused"
+
+
+def test_fake_and_dry_run_arms_drag_and_back() -> None:
+    for arm in (FakeArm(), DryRunArm()):
+        arm.start_drag()
+        assert arm.get_mode() == "drag"
+        arm.stop_drag()
+        assert arm.get_mode() == "enabled"
+
+
+def test_core_takes_an_optional_workspace_map_without_changing_behaviour() -> None:
+
+    arm = FakeArm()
+    core = TeleopCore(arm, workspace_map=PlaceholderWorkspaceMap())
+    core.receive(b'{"type": "move_to", "x": 300, "y": 0, "z": 50, "r": 0}')
+    core.tick()
+    assert arm.moves == [(300.0, 0.0, 50.0, 0.0)]
+
+
+# The real Workspace Map (029-02): with one, a refused target is not sent; without, the clamps.
+
+
+def map_core(arm: FakeArm, clock: Clock) -> TeleopCore:
+    return TeleopCore(arm, clock, workspace_map=maps.box_map())
+
+
+def result_of(core: TeleopCore) -> tuple[str, str, str]:
+    status = core.status()
+    return status["last_command"], status["result"], status["reason"]
+
+
+def test_with_a_map_a_refused_move_to_is_not_sent_and_reports_the_reason(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = map_core(arm, clock)
+    send(core, type="move_to", x=300, y=0, z=maps.TABLE_Z, r=0)  # inside the box
+    core.tick()
+    assert arm.moves == []
+    assert result_of(core) == ("move_to", "refused", REASON_BELOW_FLOOR)
+
+    arm.is_reach_checked = False  # old firmware: the band applies with the map, as before
+    send(core, type="move_to", x=500, y=0, z=50, r=0)  # clamped without a map
+    core.tick()
+    assert arm.moves == []
+    assert result_of(core) == ("move_to", "refused", REASON_OUTSIDE_BAND)
+
+
+def test_with_a_map_an_allowed_move_to_is_sent_unchanged_below_z_min(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = map_core(arm, clock)
+    send(core, type="move_to", x=300, y=80, z=maps.TABLE_Z, r=0)
+    core.tick()
+    assert maps.TABLE_Z < Z_MIN_MM  # the Floor Surface replaces the estimated Z floor
+    assert arm.moves == [(300.0, 80.0, maps.TABLE_Z, 0.0)]
+    assert result_of(core) == ("move_to", "done", "")
+
+
+def test_with_a_map_r_is_still_clamped(arm: FakeArm, clock: Clock) -> None:
+    core = map_core(arm, clock)
+    send(core, type="move_to", x=300, y=80, z=0, r=200)
+    core.tick()
+    assert arm.moves == [(300.0, 80.0, 0.0, R_MAX_DEG)]
+
+
+def test_with_a_map_a_refused_jog_is_not_sent(clock: Clock) -> None:
+    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))
+    core = map_core(arm, clock)
+    send(core, type="jog", axis="y", step=-50)
+    core.tick()
+    assert arm.moves == []
+    assert result_of(core) == ("jog", "refused", REASON_BELOW_FLOOR)
+
+
+def engage_beside_the_box(clock: Clock) -> tuple[FakeArm, TeleopCore]:
+    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))
+    core = map_core(arm, clock)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+    return arm, core
+
+
+def send_headset_pose(core: TeleopCore, right_m: float, **extra: object) -> None:
+    # Unity right is the arm's -Y: +0.07 m moves the tip from y = 70 to y = 0, into the box.
+    send(core, type="pose", frame="headset", x=right_m, y=1.0, z=0.3, **extra)
+    core.tick()
+
+
+def test_with_a_map_a_refused_engage_target_is_not_sent_and_reports_the_reason(
+    clock: Clock,
+) -> None:
+    arm, core = engage_beside_the_box(clock)
+    send_headset_pose(core, 0.04)  # y = 30: 10 mm beside the box at table height
+    assert arm.moves == []
+    assert result_of(core) == ("pose", "refused", REASON_BELOW_FLOOR)
+
+    send_headset_pose(core, 0.0)  # back to y = 70: allowed, sent unchanged
+    assert arm.moves == [(300.0, 70.0, maps.TABLE_Z, 0.0)]
+    assert result_of(core) == ("pose", "done", "")
+
+
+def test_with_a_map_the_filter_does_not_drift_toward_a_refused_target(clock: Clock) -> None:
+    arm, core = engage_beside_the_box(clock)
+    send_headset_pose(core, 0.0)  # sent: y = 70
+    send_headset_pose(core, 0.07)  # filtered y = 35, inside the box's margin: refused, filter kept
+    send_headset_pose(core, -0.02)  # target y = 90: filtered from 70, not from 35
+    assert arm.moves == [
+        approx((300.0, 70.0, maps.TABLE_Z, 0.0)),
+        approx((300.0, 80.0, maps.TABLE_Z, 0.0)),
+    ]
+
+
+def test_with_a_map_the_pump_still_follows_a_refused_pose(clock: Clock) -> None:
+    arm, core = engage_beside_the_box(clock)
+    send_headset_pose(core, 0.07, grip=1)
+    assert arm.moves == []
+    assert arm.outputs[-1] == (PUMP_SUCK_DO, True)
+
+
+def test_with_no_map_file_or_a_bad_one_the_clamps_apply_and_a_warning_is_logged(
+    tmp_path: Path, arm: FakeArm, clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", "utf-8")
+    for path in (tmp_path / "missing.json", bad):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            workspace_map = load_workspace_map_or_warn(path)
+        assert workspace_map is None
+        assert "NO WORKSPACE MAP" in caplog.text and str(path) in caplog.text
+
+    core = TeleopCore(arm, clock, workspace_map=workspace_map)
+    send(core, type="move_to", x=500, y=0, z=-500, r=0)
+    core.tick()
+    assert arm.moves == [(MAX_REACH_MM, 0.0, Z_MIN_MM, 0.0)]
+
+
+def test_a_good_map_file_is_built_and_its_build_time_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "workspace_map.json"
+    save_map_file(path, maps.map_file(maps.box_floor()))
+    with caplog.at_level(logging.INFO):
+        workspace_map = load_workspace_map_or_warn(path)
+    assert workspace_map is not None
+    assert workspace_map.check(300.0, 0.0, maps.TABLE_Z, 0.0) == REASON_BELOW_FLOOR
+    assert "built in" in caplog.text
+
+
+def test_the_default_map_file_is_dobot_config_workspace_map_json() -> None:
+    assert DEFAULT_WORKSPACE_MAP == Path(__file__).parents[1] / "config" / "workspace_map.json"
+
+
+def refused_for_drag(core: TeleopCore) -> None:
+    status = core.status()
+    assert (status["result"], status["reason"]) == ("refused", REASON_DRAG_MODE)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"type": "move_to", "x": 300, "y": 0, "z": 50, "r": 0},
+        {"type": "jog", "axis": "x", "step": 10},
+        {"type": "home"},
+        {"type": "joint", "j1": 10, "j2": 20, "j3": 30},
+    ],
+)
+def test_no_command_move_reaches_the_arm_in_drag_mode(
+    core: TeleopCore, arm: FakeArm, message: dict
+) -> None:
+    arm.start_drag()
+
+    send(core, **message)
+    core.tick()
+
+    assert not any(c[0] in ("move_to", "move_joints") for c in arm.calls)
+    refused_for_drag(core)
+
+
+def test_the_follow_path_sends_nothing_in_drag_mode_and_ends_engage(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+    arm.start_drag()
+
+    send(core, type="pose", frame="headset", x=0.0, y=1.0, z=0.5, r=0)
+    core.tick()
+    arm.stop_drag()
+    send(core, type="pose", frame="headset", x=0.0, y=1.0, z=0.6, r=0)
+    core.tick()
+
+    assert arm.moves == []  # no jump back to the old Engage mapping after the drag
+    refused_for_drag(core)
+
+
+def test_a_robot_frame_pose_sends_nothing_in_drag_mode(core: TeleopCore, arm: FakeArm) -> None:
+    arm.start_drag()
+
+    robot_pose(core, 300, 0, 50)
+
+    assert arm.moves == []
+    refused_for_drag(core)
+
+
+def test_moves_are_sent_again_once_the_mode_leaves_drag(core: TeleopCore, arm: FakeArm) -> None:
+    arm.start_drag()
+    send(core, type="move_to", x=300, y=0, z=50, r=0)
+    core.tick()
+    arm.stop_drag()
+    send(core, type="move_to", x=310, y=0, z=50, r=0)
+    core.tick()
+    send(core, type="home")
+    core.tick()
+
+    assert arm.moves == [(310.0, 0.0, 50.0, 0.0)]
+    assert ("move_joints", 0, 0, 0, 0) in arm.calls
+    assert core.status()["result"] == "done"
+
+
+@pytest.mark.parametrize("step", [move(), {"type": "home"}])
+def test_a_preset_step_in_drag_mode_sends_nothing_and_ends_the_preset(
+    arm: FakeArm, clock: Clock, step: dict
+) -> None:
+    core = preset_core(arm, clock, {"type": "wait", "ms": 100}, step, move(310))
+    run_preset(core)
+    arm.start_drag()
+    clock.now = 1.0
+    core.tick()
+    core.tick()
+
+    assert not any(c[0] in ("move_to", "move_joints") for c in arm.calls)
+    status = core.status()
+    assert status["running_preset"] is None
+    assert (status["last_command"], status["result"], status["reason"]) == (
+        "preset",
+        "refused",
+        REASON_DRAG_MODE,
+    )
+
+
+def test_stop_still_resets_the_arm_in_drag_mode(core: TeleopCore, arm: FakeArm) -> None:
+    arm.start_drag()
+
+    send(core, type="stop")
+    core.tick()
+
+    assert ("reset",) in arm.calls
+    assert core.status()["stop_latched"] is True
+
+
+def test_the_bridge_checks_presets_against_the_map_it_loaded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import hub.teleop.__main__ as shell
+
+    loaded_map = PlaceholderWorkspaceMap()
+    given: list[object] = []
+
+    class StartedError(Exception):
+        pass
+
+    def fake_load_presets(
+        path: Path, workspace_map: object = None, *, is_reach_checked: bool = False
+    ) -> list[Preset]:
+        given.extend((workspace_map, is_reach_checked))
+        return []
+
+    def stop_before_the_loop(*_: object, **__: object) -> None:
+        raise StartedError
+
+    monkeypatch.setattr(shell, "load_workspace_map_or_warn", lambda path: loaded_map)
+    monkeypatch.setattr(shell, "load_presets", fake_load_presets)
+    monkeypatch.setattr(shell, "TeleopCore", stop_before_the_loop)
+    with pytest.raises(StartedError):
+        shell.main(["--dry-run"])
+
+    assert given == [loaded_map, True]  # the dry-run arm reports the solver check on
+
+
+# ADR-0036: with a map, the Reach Edge replaces the reach band while the arm's solver checks.
+
+FAR_X = 400.0  # beyond MAX_REACH_MM, on the measured table (it reaches x = 380)
+EDGE_SHORT_OF_FAR = ((0.0, -500.0), (390.0, -500.0), (390.0, 500.0), (0.0, 500.0))
+
+
+def far_core(arm: FakeArm, clock: Clock, edge: tuple = maps.BIG_EDGE) -> TeleopCore:
+    return TeleopCore(arm, clock, workspace_map=maps.build(maps.table(), edge=edge))
+
+
+def test_with_a_map_a_target_beyond_the_band_inside_the_reach_edge_is_sent(
+    arm: FakeArm, clock: Clock
+) -> None:
+    assert FAR_X > MAX_REACH_MM
+    core = far_core(arm, clock)
+    send(core, type="move_to", x=FAR_X, y=0, z=0, r=0)
+    core.tick()
+    assert arm.moves == [(FAR_X, 0.0, 0.0, 0.0)]
+    assert result_of(core) == ("move_to", "done", "")
+
+
+def test_with_a_map_the_same_target_outside_the_reach_edge_is_refused(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = far_core(arm, clock, edge=EDGE_SHORT_OF_FAR)
+    send(core, type="move_to", x=FAR_X, y=0, z=0, r=0)
+    core.tick()
+    assert arm.moves == []
+    assert result_of(core) == ("move_to", "refused", REASON_OUTSIDE_EDGE)
+
+
+def test_with_a_map_a_jog_and_an_engage_go_beyond_the_band(clock: Clock) -> None:
+    arm = FakeArm(pose=(360.0, 0.0, 0.0, 0.0))
+    core = far_core(arm, clock)
+    send(core, type="jog", axis="x", step=10)
+    core.tick()
+    assert arm.moves == [(370.0, 0.0, 0.0, 0.0)]
+
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+    send(core, type="pose", frame="headset", x=0.0, y=1.0, z=0.34)  # 40 mm forward
+    core.tick()
+    assert arm.moves[-1] == approx((FAR_X, 0.0, 0.0, 0.0))
+
+
+def test_with_the_solver_check_off_the_band_refuses_with_a_map_as_before(
+    arm: FakeArm, clock: Clock
+) -> None:
+    arm.is_reach_checked = False
+    core = far_core(arm, clock)
+    send(core, type="move_to", x=FAR_X, y=0, z=0, r=0)
+    core.tick()
+    assert arm.moves == []
+    assert result_of(core) == ("move_to", "refused", REASON_OUTSIDE_BAND)
+
+
+def test_with_no_map_the_band_clamps_even_with_the_solver_check_on(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = TeleopCore(arm, clock)
+    send(core, type="move_to", x=FAR_X, y=0, z=0, r=0)
+    core.tick()
+    assert arm.moves == [(MAX_REACH_MM, 0.0, 0.0, 0.0)]
+
+
+def test_once_the_solver_check_turns_off_mid_session_the_band_applies(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = far_core(arm, clock)
+    send(core, type="move_to", x=FAR_X, y=0, z=0, r=0)
+    core.tick()
+    arm.is_reach_checked = False
+    send(core, type="move_to", x=FAR_X, y=10, z=0, r=0)
+    core.tick()
+    assert arm.moves == [(FAR_X, 0.0, 0.0, 0.0)]
+    assert result_of(core) == ("move_to", "refused", REASON_OUTSIDE_BAND)
+
+
+def test_with_a_map_and_the_solver_check_a_far_preset_loads_valid(tmp_path: Path) -> None:
+    path = write_presets(tmp_path, {"id": 1, "name": "Far", "steps": [move(x=FAR_X, z=0)]})
+    workspace_map = maps.build(maps.table())
+
+    (checked,) = load_presets(path, workspace_map, is_reach_checked=True)
+    (unchecked,) = load_presets(path, workspace_map, is_reach_checked=False)
+    (no_map,) = load_presets(path, is_reach_checked=True)
+
+    assert checked.reason == "" and checked.steps == (("move", FAR_X, 0.0, 0.0, 0.0),)
+    assert "outside reach" in unchecked.reason
+    assert "outside reach" in no_map.reason
+
+
+def test_with_a_map_a_far_preset_step_outside_the_reach_edge_is_rejected(tmp_path: Path) -> None:
+    path = write_presets(tmp_path, {"id": 1, "name": "Far", "steps": [move(x=FAR_X, z=0)]})
+    workspace_map = maps.build(maps.table(), edge=EDGE_SHORT_OF_FAR)
+
+    (preset,) = load_presets(path, workspace_map, is_reach_checked=True)
+
+    assert REASON_OUTSIDE_EDGE in preset.reason
+
+
+def far_preset_core(arm: FakeArm, clock: Clock) -> TeleopCore:
+    steps = steps_of(move(x=FAR_X, z=0), move(x=FAR_X, y=10, z=0))
+    return TeleopCore(arm, clock, [Preset(1, "Far", steps)], workspace_map=maps.build(maps.table()))
+
+
+def test_with_a_map_a_far_preset_step_runs_unclamped(arm: FakeArm, clock: Clock) -> None:
+    core = far_preset_core(arm, clock)
+    run_preset(core)
+    core.tick()
+    assert arm.moves == [(FAR_X, 0.0, 0.0, 0.0), (FAR_X, 10.0, 0.0, 0.0)]
+
+
+def test_a_far_preset_step_is_refused_once_the_solver_check_turns_off(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = far_preset_core(arm, clock)
+    run_preset(core)
+    arm.is_reach_checked = False
+    core.tick()
+    assert arm.moves == [(FAR_X, 0.0, 0.0, 0.0)]
+    status = core.status()
+    assert (status["result"], status["reason"]) == ("refused", REASON_OUTSIDE_BAND)
+    assert status["running_preset"] is None
+
+
+def test_the_dry_run_arm_reports_the_solver_check_on() -> None:
+    arm = DryRunArm()
+    assert arm.is_reach_checked is True
+    assert arm.check_reach(FAR_X, 0.0, 0.0, 0.0) is None
+
+
+INITIALIZING_REPLY = "-1,{},  Dobot robot is Initializing;"
+
+
+@pytest.fixture
+def booting_arm(
+    monkeypatch: pytest.MonkeyPatch, fake_mg400: FakeMG400
+) -> Iterator[tuple[FakeMG400, list[str]]]:
+    """The shell pointed at fake arm ports, with a fast retry and a TeleopCore that records."""
+    import hub.teleop.__main__ as shell
+
+    fake_motion = FakeMG400()
+    built: list[str] = []
+
+    def stop_before_the_loop(*_: object, **__: object) -> None:
+        built.append("TeleopCore")  # past this the Bridge binds UDP
+        raise RuntimeError("started")
+
+    monkeypatch.setattr(shell, "load_workspace_map_or_warn", lambda path: None)
+    monkeypatch.setattr(shell, "load_presets", lambda path, workspace_map=None, **_: [])
+    monkeypatch.setattr(shell, "TeleopCore", stop_before_the_loop)
+    monkeypatch.setattr(shell, "DASHBOARD_PORT", fake_mg400.port)
+    monkeypatch.setattr(shell, "MOTION_PORT", fake_motion.port)
+    monkeypatch.setattr(shell, "ENABLE_RETRY_S", 0.01)
+    monkeypatch.setattr(shell, "ENABLE_WAIT_S", 0.1)
+    yield fake_mg400, built
+    fake_motion.close()
+
+
+def test_the_bridge_waits_while_the_arm_initializes_then_starts(
+    booting_arm: tuple[FakeMG400, list[str]], caplog: pytest.LogCaptureFixture
+) -> None:
+    import hub.teleop.__main__ as shell
+
+    fake_mg400, built = booting_arm
+    fake_mg400.script("EnableRobot", INITIALIZING_REPLY, INITIALIZING_REPLY, "0,{},EnableRobot();")
+    with caplog.at_level(logging.INFO), pytest.raises(RuntimeError, match="started"):
+        shell.main(["--ip", fake_mg400.host])
+
+    assert built == ["TeleopCore"]
+    assert fake_mg400.received.count("EnableRobot()") == 3
+    assert fake_mg400.received.count("ClearError()") == 3
+    assert "SpeedFactor(30)" in fake_mg400.received
+    assert "waiting for the MG400 to finish initializing" in caplog.text
+
+
+def test_the_bridge_stops_when_the_arm_stays_initializing(
+    booting_arm: tuple[FakeMG400, list[str]], caplog: pytest.LogCaptureFixture
+) -> None:
+    import hub.teleop.__main__ as shell
+
+    fake_mg400, built = booting_arm
+    fake_mg400.script("EnableRobot", INITIALIZING_REPLY)
+    with caplog.at_level(logging.INFO), pytest.raises(SystemExit) as stopped:
+        shell.main(["--ip", fake_mg400.host])
+
+    assert stopped.value.code == 1
+    assert built == []  # never reached the UDP socket
+    assert "SpeedFactor(30)" not in fake_mg400.received
+    assert [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR] == [
+        f"the MG400 is not ready, stopping: arm refused EnableRobot(): {INITIALIZING_REPLY}"
+    ]
+
+
+def test_the_bridge_stops_at_once_on_another_refusal(
+    booting_arm: tuple[FakeMG400, list[str]],
+) -> None:
+    import hub.teleop.__main__ as shell
+
+    fake_mg400, built = booting_arm
+    fake_mg400.script("EnableRobot", "-1,{},  something else;")
+    with pytest.raises(SystemExit):
+        shell.main(["--ip", fake_mg400.host])
+
+    assert fake_mg400.received.count("EnableRobot()") == 1
+    assert built == []

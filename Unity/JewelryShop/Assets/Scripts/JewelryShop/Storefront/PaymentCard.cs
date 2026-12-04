@@ -1,49 +1,146 @@
+using JewelryShop.Core;
+using JewelryShop.Networking;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+
 namespace JewelryShop.Storefront
 {
-    /// <summary>The Payment Card on the Checkout Counter (#87): grabbed with a Controller, it stays
-    /// where it is dropped. It returns to its home spot on Approved, or when it leaves the
-    /// playable area (#92). The Card Terminal's zone counts a tap only for this card.</summary>
+    /// <summary>The Payment Card (#87, ADR-0033): rides in the Card Pocket and starts there. Once
+    /// taken out and let go it stays where it fell. It flies back to the pocket on Approved, when
+    /// let go at the pocket, or when it leaves the playable area with no Staff Link connected
+    /// (#92). The Card Terminal's zone counts a tap only for this Payment Card.</summary>
     [RequireComponent(typeof(XRGrabInteractable))]
     public class PaymentCard : MonoBehaviour
     {
-        [Tooltip("Home spot on the Checkout Counter. Unset: the card never returns, with a warning.")]
-        [SerializeField] private Transform _home;
-        [Tooltip("World-space playable area. Zero size = unset: the card is never out of area.")]
+        [Tooltip("The Customer's Card Pocket. Unset: the Payment Card returns to where the scene "
+            + "placed it, with a warning.")]
+        [SerializeField] private Pocket _pocket;
+        [Tooltip("The Staff Link. Unset: counted as not connected, with a warning.")]
+        [SerializeField] private StaffLinkBehaviour _staffLink;
+        [Tooltip("World-space playable area. Zero size = unset: never out of area.")]
         [SerializeField] private Bounds _playableArea;
+        [Tooltip("Metres from the pocket within which letting go puts the Payment Card away.")]
+        [SerializeField] private float _putAwayMeters = 0.10f;
+        [Tooltip("Seconds the fly back takes.")]
+        [SerializeField] private float _flightDurationSeconds = 0.5f;
 
-        private bool _warned;
+        private XRGrabInteractable _grab;
+        private Rigidbody _body;
+        private GemReturnTimer _timer;
+        private Pose _flightStart;
+        private Pose _startPose;
+        private bool _isFlying;
+        private bool _hasWarnedPocket, _hasWarnedLink;
 
-        /// <summary>True when the area is set (non-zero size) and the point lies outside it.</summary>
+        /// <summary>True while the Payment Card sits in its pocket.</summary>
+        public bool IsHome { get; private set; } = true;
+
+        /// <summary>True when the area is set (non-zero) and the point is outside it.</summary>
         public static bool IsOutside(Bounds area, Vector3 point) =>
             area.size != Vector3.zero && !area.Contains(point);
 
-        private void Update()
+        private void Awake()
         {
-            if (IsOutside(_playableArea, transform.position)) ReturnHome();
+            _timer = new GemReturnTimer(0f, _flightDurationSeconds);
+            _grab = GetComponent<XRGrabInteractable>();
+            _body = GetComponent<Rigidbody>();
+            _grab.throwOnDetach = false; // the body is kinematic while XRI drops it: no throw
+            _startPose = new Pose(transform.position, transform.rotation);
+            SetCarried(true);
         }
 
-        /// <summary>Lets go of the card if held, stops it, and puts it on its home spot.</summary>
-        public void ReturnHome()
+        private void OnEnable()
         {
-            if (_home == null)
+            _grab.selectEntered.AddListener(OnGrabbed);
+            _grab.selectExited.AddListener(OnReleased);
+        }
+
+        private void OnDisable()
+        {
+            _grab.selectEntered.RemoveListener(OnGrabbed);
+            _grab.selectExited.RemoveListener(OnReleased);
+        }
+
+        private void OnGrabbed(SelectEnterEventArgs _)
+        {
+            _timer.Grab();
+            _isFlying = false;
+            IsHome = false;
+        }
+
+        private void OnReleased(SelectExitEventArgs _)
+        {
+            if (_isFlying) return; // the return itself let go
+            SetCarried(false); // XRI restored the pocket's kinematic body: drop it for real
+            bool isAtPocket = _pocket != null && Vector3.Distance(
+                transform.position, _pocket.Pose.position) <= _putAwayMeters;
+            Apply(isAtPocket ? PaymentCardEvent.LetGoAtPocket : PaymentCardEvent.LetGo);
+        }
+
+        private void Update()
+        {
+            // Solo fallback: without a pocket the Payment Card returns to where the scene put it.
+            var target = _pocket != null ? _pocket.Pose : _startPose;
+            if (_isFlying)
             {
-                if (!_warned) Debug.LogWarning("PaymentCard: home spot is unwired; the card will not return.", this);
-                _warned = true;
-                return;
+                bool hasArrived = _timer.Tick(Time.deltaTime);
+                float progress = hasArrived ? 1f : _timer.FlightProgress;
+                transform.SetPositionAndRotation(
+                    Vector3.Lerp(_flightStart.position, target.position, progress),
+                    Quaternion.Slerp(_flightStart.rotation, target.rotation, progress));
+                if (!hasArrived) return;
+                _isFlying = false;
+                IsHome = true;
             }
-            var grab = GetComponent<XRGrabInteractable>();
-            if (grab.isSelected && grab.interactionManager != null)
-                grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab);
-            var body = GetComponent<Rigidbody>(); // kinematic while held: velocity is not settable
-            if (body != null && !body.isKinematic)
+            else if (IsHome)
+                transform.SetPositionAndRotation(target.position, target.rotation);
+            else if (IsOutside(_playableArea, transform.position))
+                Apply(PaymentCardEvent.LeftPlayableArea);
+        }
+
+        /// <summary>The Order was approved: the Payment Card flies to the Card Pocket.</summary>
+        public void ReturnToPocket() => Apply(PaymentCardEvent.Approved);
+
+        private void Apply(PaymentCardEvent happened)
+        {
+            if (_pocket == null)
+                Warn(ref _hasWarnedPocket, "Card Pocket is unwired; returning to its start pose.");
+            if (_staffLink == null)
+                Warn(ref _hasWarnedLink, "Staff Link is unwired; counted as not connected.");
+            bool isLinked = _staffLink != null && _staffLink.IsConnected;
+            if (PaymentCardReturnRule.ShouldReturn(happened, isLinked)) FlyBack();
+        }
+
+        private void FlyBack()
+        {
+            if (_isFlying || IsHome) return;
+            _isFlying = true; // set first: letting go below must not re-run the rule
+            if (_grab.isSelected && _grab.interactionManager != null)
+                _grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)_grab);
+            SetCarried(true);
+            _flightStart = new Pose(transform.position, transform.rotation);
+            _timer.ReturnNow();
+        }
+
+        // Carried (pocket or flight): kinematic and weightless. Otherwise it drops with physics.
+        private void SetCarried(bool isCarried)
+        {
+            if (_body == null) return;
+            if (isCarried && !_body.isKinematic)
             {
-                body.linearVelocity = Vector3.zero;
-                body.angularVelocity = Vector3.zero;
+                _body.linearVelocity = Vector3.zero;
+                _body.angularVelocity = Vector3.zero;
             }
-            transform.SetPositionAndRotation(_home.position, _home.rotation);
-            Physics.SyncTransforms(); // so the Rigidbody does not carry the old pose into the next step
+            _body.isKinematic = isCarried;
+            _body.useGravity = !isCarried;
+        }
+
+        private void Warn(ref bool hasWarned, string what)
+        {
+            if (hasWarned) return;
+            hasWarned = true;
+            Debug.LogWarning($"PaymentCard: {what}", this);
         }
     }
 }

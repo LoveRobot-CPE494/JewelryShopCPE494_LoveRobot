@@ -84,6 +84,9 @@ namespace JewelryShop.Networking
             _facade?.Disconnect();
         }
 
+        /// <summary>True when the Facade exists and the link is connected.</summary>
+        public bool IsConnected => _facade != null && _facade.IsConnected;
+
         /// <summary>
         /// Host: while a Staff Call is held the Customer Avatar keeps standing at its last pose
         /// after the link drops. No-op on the Client or without the pose prefab.

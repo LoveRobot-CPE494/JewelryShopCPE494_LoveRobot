@@ -19,6 +19,10 @@ namespace JewelryShop.Storefront
         [Tooltip("World-space panel root, not this GameObject; toggled active. "
             + "Its TMP font asset must contain the baht sign (NotoSansThai SDF).")]
         [SerializeField] private GameObject _panel;
+        [Tooltip("The panel's look; unwired = the plain text below is used instead.")]
+        [SerializeField] private GemDetailsView _view;
+        // TODO(#341): remove the _text fallback once the tile prefab is wired.
+        [Tooltip("Fallback one-text panel, used while the view is unwired.")]
         [SerializeField] private TMP_Text _text;
         [Tooltip("Customer head; empty = Camera.main.")]
         [SerializeField] private Transform _head;
@@ -45,11 +49,7 @@ namespace JewelryShop.Storefront
         /// <summary>The held Gem Model's transform, or null when nothing is held.</summary>
         public Transform HeldGem => _gem != null ? _gem.transform : null;
 
-        /// <summary>The panel's transform, or null when unwired; the Loupe View sits beside it.
-        /// </summary>
-        public Transform Panel => _panel != null ? _panel.transform : null;
-
-        private bool IsWired => _interactor != null && _panel != null && _text != null;
+        private bool IsWired => _interactor != null && _panel != null;
 
         private void Awake() => _shortcuts = new Shortcuts();
 
@@ -60,10 +60,12 @@ namespace JewelryShop.Storefront
             if (!IsWired)
             {
                 Debug.LogWarning(
-                    "GemDetailsBehaviour: interactor, panel or text is unwired; "
+                    "GemDetailsBehaviour: interactor or panel is unwired; "
                     + "panel stays closed.", this);
                 return;
             }
+            if (_view == null && _text == null)
+                Debug.LogWarning("GemDetailsBehaviour: view and text are unwired; no text.", this);
             _interactor.selectEntered.AddListener(OnGrabbed);
             _interactor.selectExited.AddListener(OnReleased);
             _shortcuts.Storefront.GemDetails.performed += OnToggle;
@@ -102,8 +104,14 @@ namespace JewelryShop.Storefront
             _gem = gem;
             _zoneState = default;
             _flow.Grabbed(new GemDetails(
-                entry.GemName, entry.Key, entry.Carat, entry.Clarity, entry.Origin, entry.PriceBaht,
+                entry.GemName, entry.Key, entry.Carat, entry.Clarity, entry.PriceBaht,
                 entry.ColorQuality, entry.ColorGrade, entry.CutGrade, entry.ClarityExplanation));
+        }
+
+        private void ShowContent(GemDetailsContent content)
+        {
+            if (_view != null) _view.Show(content);
+            else if (_text != null) _text.text = content.ToPlainText();
         }
 
         private void LetGo()
@@ -123,7 +131,7 @@ namespace JewelryShop.Storefront
             var panelTransform = _panel.transform;
             if (isOpen && !_isPanelShown)
             {
-                _text.text = string.Join("\n", _flow.Shown.Lines());
+                ShowContent(GemDetailsContent.Build(_flow.Shown));
                 _panel.SetActive(true);
                 panelTransform.position = Target(); // snap, no fly-in
             }
