@@ -64,6 +64,16 @@ class DryRunArm:
         """Return the mode the last enable or disable left."""
         return self._mode
 
+    def start_drag(self) -> None:
+        """Log StartDrag; the mode becomes "drag"."""
+        _log_call("start_drag")
+        self._mode = "drag"
+
+    def stop_drag(self) -> None:
+        """Log StopDrag; the mode goes back to "enabled"."""
+        _log_call("stop_drag")
+        self._mode = "enabled"
+
     def get_error_id(self) -> int:
         """Return 0: a dry run has no alarms."""
         return 0
