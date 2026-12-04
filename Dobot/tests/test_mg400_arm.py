@@ -5,7 +5,7 @@ import pytest
 
 from hub.dashboard import TcpDashboard
 from hub.teleop.core import RobotError
-from hub.teleop.mg400_arm import MG400Arm
+from hub.teleop.mg400_arm import MODE_NAMES, MG400Arm
 from tests.fakes.mg400 import FakeMG400
 
 IDLE, RUNNING, DISABLED, ERROR = (f"0,{{{mode}}},RobotMode();" for mode in (5, 7, 4, 9))
@@ -242,7 +242,14 @@ def test_second_failure_is_raised(arm: MG400Arm, fake_mg400: FakeMG400) -> None:
 
 @pytest.mark.parametrize(
     ("reply", "expected"),
-    [(IDLE, "enabled"), (RUNNING, "enabled"), (DISABLED, "disabled"), (ERROR, "error")],
+    [
+        (IDLE, "enabled"),
+        (RUNNING, "enabled"),
+        (DISABLED, "disabled"),
+        (ERROR, "error"),
+        ("0,{6},RobotMode();", "drag"),  # BACKDRIVE: the arm is moved by hand
+        ("0,{8},RobotMode();", "drag"),  # RECORDING: a drag being recorded
+    ],
 )
 def test_get_mode_names_the_robot_mode(
     arm: MG400Arm, fake_mg400: FakeMG400, reply: str, expected: str
@@ -282,3 +289,17 @@ def test_clear_error_sends_clear_error_only(arm: MG400Arm, fake_mg400: FakeMG400
     arm.clear_error()
 
     assert fake_mg400.received == ["ClearError()"]
+
+
+def test_mode_8_is_named_recording() -> None:
+    assert MODE_NAMES[8] == "RECORDING"
+
+
+def test_start_drag_and_stop_drag_use_the_dashboard_port(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    arm.start_drag()
+    arm.stop_drag()
+
+    assert fake_mg400.received == ["StartDrag()", "StopDrag()"]
+    assert fake_motion.received == []

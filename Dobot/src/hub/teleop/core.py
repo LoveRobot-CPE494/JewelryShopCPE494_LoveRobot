@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from hub.teleop.workspace_map import WorkspaceMap
+from hub.teleop.workspace_map import REASON_DRAG_MODE, WorkspaceMap
 
 logger = logging.getLogger(__name__)
 
@@ -319,7 +319,9 @@ class TeleopCore:
             )
         pose = self._latest_pose
         if pose and self._clock() - pose[1] < STALE_S:
-            self._safe(self._follow, pose[0])
+            reason = self._safe(self._follow, pose[0])
+            if reason == REASON_DRAG_MODE:  # the other refusals of a pose are not reported
+                self._last_result = ("pose", "refused", reason)
         reason = self._safe(self._step_preset, {"type": "preset"})
         if reason is not None:
             self._last_result = ("preset", "refused", reason)
@@ -426,6 +428,12 @@ class TeleopCore:
     def _restart_motion(self) -> None:
         self._last_sent = self._filtered = None
 
+    def _check_not_dragging(self) -> None:
+        # Asked right before every move goes to the arm: a move sent during a drag would wait 30 s
+        # and then ResetRobot. Never a cached mode.
+        if self._arm.get_mode() == "drag":
+            raise RefusedError(REASON_DRAG_MODE)
+
     def _check_can_move(self) -> None:
         if self._is_stopped:
             raise RefusedError("stop latched")
@@ -473,6 +481,8 @@ class TeleopCore:
         step = run.preset.steps[run.index]
         if self._is_stopped:  # a stop may land from the UDP thread between ticks
             return
+        if step[0] in ("move", "home"):
+            self._check_not_dragging()  # tick() ends the Preset on this refusal
         if step[0] == "move":
             self._arm.move_to(*_safe_target(*step[1:]))
         elif step[0] == "pump":
@@ -490,6 +500,7 @@ class TeleopCore:
         # A Robot Panel move (jog, move_to): ends engage, then one clamped MovJ.
         self._check_can_move()
         target = _safe_target(x_mm, y_mm, z_mm, r_deg)
+        self._check_not_dragging()
         self._end_engage()
         self._filtered = None
         self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
@@ -546,11 +557,13 @@ class TeleopCore:
             self._set_pump(mode)
         elif kind == "home":
             self._check_can_move()
+            self._check_not_dragging()
             self._end_engage()
             self._arm.move_joints(0, 0, 0, 0)
             self._restart_motion()
         elif kind == "joint":
             self._check_can_move()
+            self._check_not_dragging()
             self._end_engage()
             self._arm.move_joints(
                 float(event["j1"]),
@@ -652,6 +665,14 @@ class TeleopCore:
             or math.dist(self._filtered[:3], last[:3]) > DEADBAND_MM
             or abs(self._filtered[3] - last[3]) > R_DEADBAND_DEG
         ):
+            try:
+                self._check_not_dragging()
+            except RefusedError:
+                # The arm was moved by hand, so the Engage mapping no longer matches it: end Engage
+                # (a new one reads the pose) rather than jump back when the drag ends.
+                self._end_engage()
+                self._restart_motion()
+                raise
             self._last_sent = self._filtered  # set first: a target that errors is not resent
             self._arm.move_to(*self._filtered)
 
