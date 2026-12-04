@@ -1,7 +1,7 @@
 import json
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -30,6 +30,7 @@ from hub.teleop.workspace_map import (
     save_map_file,
 )
 from tests import maps
+from tests.fakes.mg400 import FakeMG400
 
 PRESETS_FILE = Path(__file__).parents[1] / "presets.json"
 EXAMPLES = json.loads(
@@ -1852,3 +1853,80 @@ def test_the_bridge_checks_presets_against_the_map_it_loaded(
         shell.main(["--dry-run"])
 
     assert given == [loaded_map]
+
+
+INITIALIZING_REPLY = "-1,{},  Dobot robot is Initializing;"
+
+
+@pytest.fixture
+def booting_arm(
+    monkeypatch: pytest.MonkeyPatch, fake_mg400: FakeMG400
+) -> Iterator[tuple[FakeMG400, list[str]]]:
+    """The shell pointed at fake arm ports, with a fast retry and a TeleopCore that records."""
+    import hub.teleop.__main__ as shell
+
+    fake_motion = FakeMG400()
+    built: list[str] = []
+
+    def stop_before_the_loop(*_: object, **__: object) -> None:
+        built.append("TeleopCore")  # past this the Bridge binds UDP
+        raise RuntimeError("started")
+
+    monkeypatch.setattr(shell, "load_workspace_map_or_warn", lambda path: None)
+    monkeypatch.setattr(shell, "load_presets", lambda path, workspace_map=None: [])
+    monkeypatch.setattr(shell, "TeleopCore", stop_before_the_loop)
+    monkeypatch.setattr(shell, "DASHBOARD_PORT", fake_mg400.port)
+    monkeypatch.setattr(shell, "MOTION_PORT", fake_motion.port)
+    monkeypatch.setattr(shell, "ENABLE_RETRY_S", 0.01)
+    monkeypatch.setattr(shell, "ENABLE_WAIT_S", 0.1)
+    yield fake_mg400, built
+    fake_motion.close()
+
+
+def test_the_bridge_waits_while_the_arm_initializes_then_starts(
+    booting_arm: tuple[FakeMG400, list[str]], caplog: pytest.LogCaptureFixture
+) -> None:
+    import hub.teleop.__main__ as shell
+
+    fake_mg400, built = booting_arm
+    fake_mg400.script("EnableRobot", INITIALIZING_REPLY, INITIALIZING_REPLY, "0,{},EnableRobot();")
+    with caplog.at_level(logging.INFO), pytest.raises(RuntimeError, match="started"):
+        shell.main(["--ip", fake_mg400.host])
+
+    assert built == ["TeleopCore"]
+    assert fake_mg400.received.count("EnableRobot()") == 3
+    assert fake_mg400.received.count("ClearError()") == 3
+    assert "SpeedFactor(30)" in fake_mg400.received
+    assert "waiting for the MG400 to finish initializing" in caplog.text
+
+
+def test_the_bridge_stops_when_the_arm_stays_initializing(
+    booting_arm: tuple[FakeMG400, list[str]], caplog: pytest.LogCaptureFixture
+) -> None:
+    import hub.teleop.__main__ as shell
+
+    fake_mg400, built = booting_arm
+    fake_mg400.script("EnableRobot", INITIALIZING_REPLY)
+    with caplog.at_level(logging.INFO), pytest.raises(SystemExit) as stopped:
+        shell.main(["--ip", fake_mg400.host])
+
+    assert stopped.value.code == 1
+    assert built == []  # never reached the UDP socket
+    assert "SpeedFactor(30)" not in fake_mg400.received
+    assert [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR] == [
+        f"the MG400 is not ready, stopping: arm refused EnableRobot(): {INITIALIZING_REPLY}"
+    ]
+
+
+def test_the_bridge_stops_at_once_on_another_refusal(
+    booting_arm: tuple[FakeMG400, list[str]],
+) -> None:
+    import hub.teleop.__main__ as shell
+
+    fake_mg400, built = booting_arm
+    fake_mg400.script("EnableRobot", "-1,{},  something else;")
+    with pytest.raises(SystemExit):
+        shell.main(["--ip", fake_mg400.host])
+
+    assert fake_mg400.received.count("EnableRobot()") == 1
+    assert built == []

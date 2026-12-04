@@ -27,6 +27,7 @@ from hub.teleop.core import (
     MIN_REACH_MM,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
+    RobotError,
     STATUS_HZ,
     STATUS_PORT,
     UDP_PORT,
@@ -81,6 +82,34 @@ def load_workspace_map_or_warn(path: Path) -> WorkspaceMap | None:
         return None
     logger.info("[map] %s: grid built in %.0f ms", path, (time.perf_counter() - start_s) * 1000)
     return workspace_map
+
+
+ENABLE_WAIT_S = 60.0  # how long start-up waits for a booting arm
+ENABLE_RETRY_S = 2.0
+
+
+def enable_arm(
+    arm: MG400Arm,
+    speed_percent: int,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Enable the arm and set its speed; while it answers Initializing, retry up to the limit.
+
+    Any other refusal, or Initializing past the limit, raises RobotError at once.
+    """
+    deadline = clock() + ENABLE_WAIT_S
+    while True:
+        try:
+            arm.enable()
+            break
+        except RobotError as error:
+            if "Initializing" not in str(error) or clock() >= deadline:
+                raise
+            logger.warning("waiting for the MG400 to finish initializing")
+            sleep(ENABLE_RETRY_S)
+    arm.set_speed(speed_percent)
 
 
 def _log_call(name: str, *args: object) -> None:
@@ -228,8 +257,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     mg400 = None
     if not args.dry_run:
         mg400 = MG400Arm(TcpDashboard(args.ip, DASHBOARD_PORT), TcpDashboard(args.ip, MOTION_PORT))
-        mg400.enable()
-        mg400.set_speed(args.speed)
+        try:
+            enable_arm(mg400, args.speed)
+        except RobotError as error:
+            mg400.close()
+            logger.error("the MG400 is not ready, stopping: %s", error)
+            raise SystemExit(1) from None
     arm = mg400 or DryRunArm()
     core = TeleopCore(
         arm,

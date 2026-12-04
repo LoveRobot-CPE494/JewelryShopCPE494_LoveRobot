@@ -116,12 +116,12 @@ class MG400Arm:
 
     def set_speed(self, percent: int) -> None:
         """Set the speed factor, clamped to 1-100 %."""
-        self._send_dashboard(f"SpeedFactor({int(max(1, min(100, percent)))})")
+        self._send_checked(f"SpeedFactor({int(max(1, min(100, percent)))})")
 
     def enable(self) -> None:
-        """Clear errors and enable the motors."""
+        """Clear errors and enable the motors; raises RobotError when the arm refuses."""
         self._send_dashboard("ClearError()")
-        self._send_dashboard("EnableRobot()")
+        self._send_checked("EnableRobot()")
         self._sleep(_ENABLE_SETTLE_S)
 
     def disable(self) -> None:
