@@ -7,6 +7,7 @@
 import argparse
 import json
 import logging
+import _thread
 import socket
 import threading
 import time
@@ -25,6 +26,8 @@ from hub.teleop.core import (
     load_presets,
 )
 from hub.teleop.mg400_arm import MG400Arm
+from hub.teleop.record_map import MapRecorder, run_keys
+from hub.teleop.workspace_map import WorkspaceMapError, load_map_file
 
 logger = logging.getLogger("hub.teleop")
 
@@ -148,18 +151,30 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--blow-do", type=int, default=PUMP_BLOW_DO, help="the pump's blow output (DO number)"
     )
+    parser.add_argument(
+        "--record-map",
+        type=Path,
+        metavar="FILE",
+        help="record the Workspace Map to FILE from console keys while Teleop runs",
+    )
     args = parser.parse_args(argv)
     if args.suck_do == args.blow_do:
         parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if args.record_map and args.record_map.exists():
+        try:
+            load_map_file(args.record_map)  # fail before the arm is enabled
+        except WorkspaceMapError as error:
+            parser.error(str(error))
 
     mg400 = None
     if not args.dry_run:
         mg400 = MG400Arm(TcpDashboard(args.ip, DASHBOARD_PORT), TcpDashboard(args.ip, MOTION_PORT))
         mg400.enable()
         mg400.set_speed(args.speed)
+    arm = mg400 or DryRunArm()
     core = TeleopCore(
-        mg400 or DryRunArm(),
+        arm,
         presets=load_presets(args.presets),
         speed_percent=args.speed,
         suck_do=args.suck_do,
@@ -172,6 +187,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     last_sender: list[str] = []  # the receive thread writes it, the status thread reads it
     threading.Thread(target=_receive_forever, args=(sock, core, last_sender), daemon=True).start()
     threading.Thread(target=_send_status_forever, args=(core, last_sender), daemon=True).start()
+    if args.record_map:  # Q stops the Bridge like Ctrl+C
+        recorder = MapRecorder(arm, args.record_map)
+        threading.Thread(
+            target=run_keys, args=(recorder, _thread.interrupt_main), daemon=True
+        ).start()
     stop_beacon = start_beacon(args.port, args.ip, args.beacon_ip)
     try:
         core.run()
