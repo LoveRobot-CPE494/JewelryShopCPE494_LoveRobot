@@ -1914,6 +1914,7 @@ GameObject:
   - component: {fileID: 350033156}
   - component: {fileID: 350033157}
   - component: {fileID: 350033158}
+  - component: {fileID: 350033159}
   m_Layer: 0
   m_Name: Staff Link
   m_TagString: Untagged
@@ -2004,6 +2005,7 @@ MonoBehaviour:
   _head: {fileID: 1217203839}
   _rightController: {fileID: 1614837440}
   _rightInteractor: {fileID: 1614837437}
+  _paymentCard: {fileID: 1011284046}
 --- !u!114 &350033158
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2022,6 +2024,20 @@ MonoBehaviour:
   _staffAvatar: {fileID: 0}
   _microphoneKeyText: {fileID: 0}
   _microphoneStatusText: {fileID: 0}
+--- !u!114 &350033159
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 350033153}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: df820c8633f93184399d81ddb5bb33e6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.StaffHelpBehaviour
+  _call: {fileID: 350033156}
+  _paymentCard: {fileID: 1011284046}
 --- !u!1 &367047347 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 4375846235428612383, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
