@@ -7,6 +7,7 @@ namespace JewelryShop.Storefront
     /// Gem with a Color Grade, a strip from colorless to light yellow shows with a marker at
     /// the grade's letter. Look only; the strip hides for every other Gem and with the panel.
     /// </summary>
+    // TODO(#341): delete with its Storefront scene object; the Color tile's bar replaces it.
     public class ColorGradeStrip : MonoBehaviour
     {
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
