@@ -129,5 +129,19 @@ namespace JewelryShop.Tests
             box.Clear();
             Assert.That(box.IsAvailable, Is.False);
         }
+
+        [TestCase(true, false, true)]   // linked: keep
+        [TestCase(false, true, true)]   // dropped but Staff Call held: keep the last pose
+        [TestCase(false, false, false)] // dropped and not held: drop it
+        public void Mailbox_ClearUnlessLinkedOrHeld_KeepsPoseOnlyWhenLinkedOrHeld(
+            bool isLinked, bool isHeld, bool expectedAvailable)
+        {
+            var box = new CustomerPoseMailbox();
+            box.Publish(new CustomerPose { HeadX = 4f });
+
+            box.ClearUnlessLinkedOrHeld(isLinked, isHeld);
+
+            Assert.That(box.IsAvailable, Is.EqualTo(expectedAvailable));
+        }
     }
 }

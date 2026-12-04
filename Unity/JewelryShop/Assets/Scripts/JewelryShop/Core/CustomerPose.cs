@@ -67,6 +67,15 @@ namespace JewelryShop.Core
 
         /// <summary>Drop the pose (disconnect, or the source stopped); readers see unavailable.</summary>
         public void Clear() => IsAvailable = false;
+
+        /// <summary>
+        /// Clear only when the Customer is gone for good: a held Staff Call keeps the last pose
+        /// so the Customer Avatar keeps standing while the headset is in AR Mode (ADR-0026).
+        /// </summary>
+        public void ClearUnlessLinkedOrHeld(bool isLinked, bool isHeld)
+        {
+            if (!isLinked && !isHeld) Clear();
+        }
     }
 
     /// <summary>One byte on the wire for the held Gem: Cut * 8 + Color, 255 for none.</summary>

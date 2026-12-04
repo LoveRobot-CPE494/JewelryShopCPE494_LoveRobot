@@ -68,6 +68,8 @@ namespace JewelryShop.Networking
             // Keep animating while hidden, or the Quest would get a frozen pose.
             if (_animator != null) _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             foreach (var renderer in GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
+            // The host replica overlaps the Staff Avatar. Only the Storefront copy needs collision.
+            foreach (var collider in GetComponentsInChildren<Collider>(true)) collider.enabled = false;
             CaptureFace();
         }
 

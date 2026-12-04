@@ -11,6 +11,7 @@ namespace JewelryShop.Tests
         [TestCase(StaffCallMessage.Answer)]
         [TestCase(StaffCallMessage.HangUp)]
         [TestCase(StaffCallMessage.Arrived)]
+        [TestCase(StaffCallMessage.Resume)]
         public void Encode_ThenTryDecode_RoundTrips(StaffCallMessage message)
         {
             var wire = StaffCallMessageCodec.Encode(message);
