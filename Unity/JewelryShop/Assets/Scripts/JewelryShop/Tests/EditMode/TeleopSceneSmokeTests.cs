@@ -49,12 +49,17 @@ namespace JewelryShop.Tests
             Assert.That((serialized.FindProperty("_aim").objectReferenceValue as Transform)?.name,
                 Is.EqualTo(hand + " Controller"));
             Assert.That(model.transform.lossyScale, Is.EqualTo(Vector3.one), "not mirrored");
+            // The grip pose is applied relative to the aim Controller, so the Visual between them
+            // must add nothing: the starter asset's (0,180,0) turn and -5 cm made the model face
+            // backwards, which looked like a mirror image on the Quest 3S (#358).
+            var visual = model.transform.parent;
+            Assert.That(visual.localPosition, Is.EqualTo(Vector3.zero), "Visual not offset (#358)");
+            Assert.That(Quaternion.Angle(visual.localRotation, Quaternion.identity), Is.LessThan(0.1f),
+                "Visual not turned (#358)");
             var touchPlus = model.transform.Find("TouchPlus_" + hand);
             Assert.That(touchPlus, Is.Not.Null, "Touch Plus model under Grip Model");
-            // The imported mesh is a mirror image of the real Controller (seen on Quest 3S).
-            Assert.That(touchPlus.localScale, Is.EqualTo(new Vector3(-1f, 1f, 1f)),
-                "Touch Plus model flipped on X (#358)");
-            var universal = model.transform.parent.Find("UniversalController");
+            Assert.That(touchPlus.localScale, Is.EqualTo(Vector3.one), "Touch Plus model not flipped (#358)");
+            var universal = visual.Find("UniversalController");
             Assert.That(universal, Is.Not.Null, "UniversalController under Controller Visual");
             Assert.That(universal.gameObject.activeSelf, Is.False,
                 "UniversalController hidden (#358)");
