@@ -4,7 +4,9 @@
     python -m hub.teleop.map_plot FILE --no-window  # PNG only, for SSH with no display
 
 Needs matplotlib (`pip install -e .[map]`); nothing else in the hub imports it. It runs beside
-`--record-map` and only reads the file. Unmeasured cells are grey, as `coverage()` reports them.
+`--record-map` and only reads the file. Unmeasured cells are grey, as `coverage()` reports
+them; numbered X marks are the suggested next floor points (`map_planner`), recomputed on each
+redraw.
 """
 
 import argparse
@@ -21,6 +23,7 @@ except ImportError as error:  # the optional `map` extra
     raise SystemExit("the coverage plot needs matplotlib: pip install -e Dobot[map]") from error
 
 from hub.teleop.core import load_bridge_workspace_map
+from hub.teleop.map_planner import plan_points
 from hub.teleop.workspace_map import Coverage, WorkspaceMapError, load_map_file
 
 logger = logging.getLogger("hub.teleop.map_plot")
@@ -109,12 +112,18 @@ def render(path: Path, fig: Figure) -> bool:
     ax2d.scatter(floor[:-1, 0], floor[:-1, 1], c="red", s=10)
     ax2d.scatter(floor[-1, 0], floor[-1, 1], c="magenta", s=120, marker="*")
     ax2d.plot(0, 0, "s", color="dimgray", ms=9)
+    plan = plan_points(content)
+    for number, (x, y) in enumerate(plan, start=1):
+        ax2d.plot(x, y, "x", color="white", ms=7, mew=2)
+        ax2d.annotate(str(number), (x, y), color="white", fontsize=7, xytext=(3, 3),
+                      textcoords="offset points")
     ax2d.set_aspect("equal")
     ax2d.set_title("Top view: grey = unmeasured")
     fig.colorbar(image, ax=ax2d, label="Floor Surface Z (mm)")
+    to_go = f"{len(plan)} more points → 100 % measured" if plan else "nothing left to mark"
     fig.suptitle(
         f"{path.name}: {len(content.floor)} floor, {len(content.edge)} edge points"
-        f" (recorded {content.recorded})"
+        f" (recorded {content.recorded}); {to_go}"
     )
     fig.savefig(path.with_suffix(".png"), dpi=100, bbox_inches="tight")
     return True

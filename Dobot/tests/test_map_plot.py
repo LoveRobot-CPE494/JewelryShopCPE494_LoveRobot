@@ -7,11 +7,14 @@ import pytest
 
 pytest.importorskip("matplotlib")
 
+from matplotlib.axes import Axes  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
 from hub.teleop import map_plot  # noqa: E402
 from hub.teleop.workspace_map import save_map_file  # noqa: E402
 from tests import maps  # noqa: E402
+
+PATCH = ((250.0, -100.0), (350.0, -100.0), (350.0, 100.0), (250.0, 100.0))
 
 
 def write_map(path: Path, floor: list[tuple[float, ...]] | None = None) -> None:
@@ -77,7 +80,7 @@ def test_missing_or_short_file_waits_instead_of_crashing(tmp_path: Path) -> None
     write_map(short, [(300.0, 0.0, 1.0)])
     assert map_plot.render(short, fig) is False
     assert not (tmp_path / "short.png").exists()
-    assert "waiting for a usable map" in fig._suptitle.get_text()
+    assert "waiting for a usable map" in fig.get_suptitle()
 
 
 def test_half_written_file_waits(tmp_path: Path) -> None:
@@ -117,3 +120,26 @@ def test_without_matplotlib_the_bridge_says_how_to_get_the_plot(
 
     assert started == []
     assert "pip install -e Dobot[map]" in caplog.text
+
+
+def test_plot_draws_numbered_suggestions_that_follow_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    save_map_file(
+        path,
+        maps.map_file([(280.0, 0.0, 0.0), (300.0, 40.0, 0.0), (300.0, -40.0, 0.0)], edge=PATCH),
+    )
+    fig = Figure()
+    assert map_plot.render(path, fig)
+    title = fig.get_suptitle()
+    assert "more points" in title and "100 % measured" in title
+    marks = [t.get_text() for t in _top_view(fig).texts]
+    assert marks and marks[0] == "1"
+    full = [(x, y, 0.0) for x in range(240, 361, 15) for y in range(-110, 111, 15)]
+    save_map_file(path, maps.map_file(full, edge=PATCH))
+    map_plot.render(path, fig)
+    assert not _top_view(fig).texts
+    assert "nothing left" in fig.get_suptitle()
+
+
+def _top_view(fig: Figure) -> Axes:
+    return next(ax for ax in fig.axes if ax.get_title().startswith("Top view"))

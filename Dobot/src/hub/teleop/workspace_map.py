@@ -254,13 +254,13 @@ class MeasuredWorkspaceMap:
             floor, self._x_axis, self._y_axis, content.cell_mm
         )
         self._heights_mm = _raise_by_margin(surface_mm, content.margin_mm / content.cell_mm)
-        self._is_near = distance_mm <= content.unmeasured_mm
+        self._is_near = within_coverage_radius(distance_mm, content.unmeasured_mm)
 
     def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return why the pose is refused (a `REASON_*` string), or None when allowed."""
         if not self._min_reach_mm <= math.hypot(x_mm, y_mm) <= self._max_reach_mm:
             return REASON_OUTSIDE_BAND  # NaN lands here too: every comparison with it is False
-        if not _inside_loop(self._edge, np.array(x_mm), np.array(y_mm)):
+        if not inside_reach_edge(self._edge, np.array(x_mm), np.array(y_mm)):
             return REASON_OUTSIDE_EDGE
         around = self._samples_around(x_mm, y_mm)
         if around is None or not self._is_near[around].all():
@@ -274,7 +274,7 @@ class MeasuredWorkspaceMap:
     def coverage(self) -> Coverage:
         """Return the grid, Floor Surface heights, measured mask and Reach Edge."""
         grid_x, grid_y = np.meshgrid(self._x_axis, self._y_axis, indexing="ij")
-        measured = self._is_near & _inside_loop(self._edge, grid_x, grid_y)
+        measured = self._is_near & inside_reach_edge(self._edge, grid_x, grid_y)
         return Coverage(
             x_axis=tuple(self._x_axis.tolist()),
             y_axis=tuple(self._y_axis.tolist()),
@@ -433,10 +433,16 @@ def _raise_by_margin(heights_mm: np.ndarray, radius_cells: float) -> np.ndarray:
     return raised
 
 
-def _inside_loop(
+def within_coverage_radius(distance_mm: np.ndarray, radius_mm: float) -> np.ndarray:
+    """The map's measured rule: a spot is covered when a floor point lies within `radius_mm`."""
+    return distance_mm <= radius_mm
+
+
+def inside_reach_edge(
     loop: tuple[tuple[float, float], ...], x: np.ndarray, y: np.ndarray
 ) -> np.ndarray:
-    # Even-odd ray casting; a loop of fewer than 3 points holds nothing.
+    """Whether each (x, y) lies inside the Reach Edge loop (even-odd ray casting)."""
+    # A loop of fewer than 3 points holds nothing.
     inside = np.zeros(np.shape(x), bool)
     if len(loop) < _MIN_POINTS:
         return inside
