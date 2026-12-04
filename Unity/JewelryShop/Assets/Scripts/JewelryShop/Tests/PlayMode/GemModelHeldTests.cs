@@ -57,7 +57,7 @@ namespace JewelryShop.Tests
             yield return WaitUntilOrTimeout(() => _gem.transform.position.x > 0.5f);
 
             yield return MoveControllerTo(0f);
-            yield return WaitUntilOrTimeout(() => GemToControllerMeters() < 0.05f);
+            yield return new WaitForSeconds(0.8f); // 1.3 s since the jump: the leash is 1 s
 
             Assert.That(GemToControllerMeters(), Is.LessThan(0.05f));
             Assert.That(_grab.isSelected, Is.True);
@@ -83,6 +83,103 @@ namespace JewelryShop.Tests
             yield return WaitUntilOrTimeout(() => HomeDistance(home) < 0.01f);
 
             Assert.That(HomeDistance(home), Is.LessThan(0.01f));
+        }
+
+        // #377: the Controller jumps behind the wall (a teleport); the stuck Gem Model snaps back.
+        [UnityTest]
+        public IEnumerator Grab_StuckBehindWallForOneSecond_SnapsBackToControllerStillHeld()
+        {
+            Build();
+            yield return null;
+            Hold();
+            yield return null;
+
+            _controller.transform.position = new Vector3(2f, 0f, 0f);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(_gem.transform.position.x, Is.LessThan(WallNearFaceX), "stuck at the wall");
+            yield return new WaitForSeconds(0.8f); // 1.3 s since the jump: the leash is 1 s
+
+            Assert.That(GemToControllerMeters(), Is.LessThan(0.05f));
+            Assert.That(_grab.isSelected, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Release_StuckBehindWall_NeverSnapsAndFliesHome()
+        {
+            Build();
+            Vector3 home = _gem.transform.position;
+            yield return null;
+            Hold();
+            _controller.transform.position = new Vector3(2f, 0f, 0f);
+            yield return new WaitForSeconds(0.3f);
+
+            _manager.SelectExit((IXRSelectInteractor)_controller, (IXRSelectInteractable)_grab);
+            yield return new WaitForSeconds(1.5f); // past the 1 s leash; delay + flight is 0.4 s
+
+            Assert.That(HomeDistance(home), Is.LessThan(0.01f));
+        }
+
+        // #378: a held Gem Model passes through the others in the Display Case, not walls.
+        [UnityTest]
+        public IEnumerator Grab_PassedThroughNeighborGemModel_NeighborStaysAndWallStillStops()
+        {
+            Build();
+            var neighbor = NewGem("neighbor", new Vector3(0.5f, 0f, 0f));
+            yield return null;
+            Hold();
+
+            yield return MoveControllerTo(2f);
+            yield return WaitUntilOrTimeout(() => _gem.transform.position.x > 0.6f);
+            yield return new WaitForSeconds(0.2f);
+
+            Assert.That(Vector3.Distance(neighbor.transform.position, new Vector3(0.5f, 0f, 0f)),
+                Is.LessThan(0.001f), "neighbor not knocked");
+            Assert.That(_gem.transform.position.x, Is.GreaterThan(0.6f), "passed the neighbor");
+            Assert.That(_gem.transform.position.x, Is.InRange(WallNearFaceX - 0.1f, WallNearFaceX),
+                "stopped at the wall");
+        }
+
+        [UnityTest]
+        public IEnumerator Release_BackHome_GemModelsCollideAgain()
+        {
+            Build();
+            var neighbor = NewGem("neighbor", new Vector3(0.5f, 0f, 0f));
+            yield return null;
+            Hold();
+            yield return null;
+            var gemCollider = _gem.GetComponent<Collider>();
+            var neighborCollider = neighbor.GetComponent<Collider>();
+            Assert.That(Physics.GetIgnoreCollision(gemCollider, neighborCollider), Is.True,
+                "precondition: ignored while held");
+
+            _manager.SelectExit((IXRSelectInteractor)_controller, (IXRSelectInteractable)_grab);
+            yield return new WaitForSeconds(0.6f); // delay + flight home is 0.4 s
+
+            Assert.That(Physics.GetIgnoreCollision(gemCollider, neighborCollider), Is.False);
+        }
+
+        // Two Gem Models held at once: the first one home must not let the other shove it.
+        [UnityTest]
+        public IEnumerator Release_OtherGemModelStillHeld_PairStaysIgnored()
+        {
+            Build();
+            var other = NewGem("other", new Vector3(0f, 0.5f, 0f));
+            var otherHand = new GameObject("other controller");
+            otherHand.transform.SetParent(_root.transform);
+            otherHand.transform.position = other.transform.position;
+            otherHand.AddComponent<SphereCollider>().isTrigger = true;
+            var otherController = otherHand.AddComponent<XRDirectInteractor>();
+            yield return null;
+            Hold();
+            _manager.SelectEnter((IXRSelectInteractor)otherController,
+                (IXRSelectInteractable)other.GetComponent<XRGrabInteractable>());
+            yield return null;
+
+            _manager.SelectExit((IXRSelectInteractor)_controller, (IXRSelectInteractable)_grab);
+            yield return new WaitForSeconds(0.6f); // home
+
+            Assert.That(Physics.GetIgnoreCollision(
+                _gem.GetComponent<Collider>(), other.GetComponent<Collider>()), Is.True);
         }
 
         private float GemToControllerMeters() =>
@@ -128,19 +225,27 @@ namespace JewelryShop.Tests
             wall.transform.position = new Vector3(1f, 0f, 0f);
             wall.AddComponent<BoxCollider>().size = new Vector3(0.2f, 4f, 4f);
 
-            var gemObject = new GameObject("gem");
+            _gem = NewGem("gem", Vector3.zero);
+            _grab = _gem.GetComponent<XRGrabInteractable>();
+        }
+
+        private GemModel NewGem(string name, Vector3 position)
+        {
+            var gemObject = new GameObject(name);
             gemObject.SetActive(false);
             gemObject.transform.SetParent(_root.transform);
+            gemObject.transform.position = position;
             gemObject.AddComponent<BoxCollider>().size = Vector3.one * 0.05f;
             var body = gemObject.AddComponent<Rigidbody>();
             body.useGravity = false;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            _grab = gemObject.AddComponent<XRGrabInteractable>();
+            gemObject.AddComponent<XRGrabInteractable>();
             new GameObject("Greybox").transform.SetParent(gemObject.transform, false);
-            _gem = gemObject.AddComponent<GemModel>();
-            Set(_gem, "_returnDelaySeconds", 0.2f);
-            Set(_gem, "_flightDurationSeconds", 0.2f);
+            var gem = gemObject.AddComponent<GemModel>();
+            Set(gem, "_returnDelaySeconds", 0.2f);
+            Set(gem, "_flightDurationSeconds", 0.2f);
             gemObject.SetActive(true);
+            return gem;
         }
 
         private static void Set(object target, string field, object value) =>

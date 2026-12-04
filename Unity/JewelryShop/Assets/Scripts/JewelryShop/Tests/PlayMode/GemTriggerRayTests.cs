@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using JewelryShop.Core;
 using JewelryShop.Storefront;
 using NUnit.Framework;
 using TMPro;
@@ -24,6 +25,8 @@ namespace JewelryShop.Tests
     {
         private const string PrefabFolder =
             "Assets/Samples/XR Interaction Toolkit/3.6.1/Starter Assets/Prefabs/Interactors/";
+        private const string StorefrontMapPath = "Assets/Prefabs/StorefrontMap.prefab";
+        private const string GemVariantPath = "Assets/Prefabs/GemModels/GemModel_Blue_Round.prefab";
         private const string ControllerLayout = "GemRayTestController";
         private const string ControllerJson = @"{
             ""name"": ""GemRayTestController"", ""extend"": ""XRController"", ""format"": ""GEMR"",
@@ -281,17 +284,7 @@ namespace JewelryShop.Tests
         {
             var (hand, ray) = NewRay("Right");
             var gem = NewGem(new Vector3(0f, 0f, 1f));
-            var entry = ScriptableObject.CreateInstance<GemCatalogEntry>();
-            Set(entry, "_gemName", "Ruby");
-            Set(gem.GetComponent<GemModel>(), "_entry", entry);
-            var panel = Child("panel", typeof(TextMeshProUGUI));
-            var detailsGo = Child("details");
-            detailsGo.SetActive(false);
-            var details = detailsGo.AddComponent<GemDetailsBehaviour>();
-            Set(details, "_interactor", ray);
-            Set(details, "_panel", panel);
-            Set(details, "_text", panel.GetComponent<TextMeshProUGUI>());
-            detailsGo.SetActive(true);
+            var details = NewDetails(ray, gem);
             yield return Aim(ray, gem);
             Press(hand, "triggerButton", 1f);
             yield return Frames(4);
@@ -303,6 +296,110 @@ namespace JewelryShop.Tests
             yield return null;
 
             Assert.That(details.Flow.IsOpen, Is.True);
+        }
+
+        // #376: a ray grab pulls the Gem Model to the Controller, so a shake cannot drift it away.
+        [UnityTest]
+        public IEnumerator RayGrab_ControllerShakenAlongRay_GemModelStaysAtController()
+        {
+            var (hand, ray) = NewRay("Right");
+            var gem = NewGem(new Vector3(0f, 0f, 1.5f));
+            yield return Aim(ray, gem);
+            Press(hand, "triggerButton", 1f);
+            yield return new WaitForSeconds(1f);
+            Assert.That(ray.IsSelecting(gem), Is.True, "precondition: held");
+            float settledMeters = GemToControllerMeters(ray, gem);
+
+            yield return ShakeAlongRay(ray);
+            yield return new WaitForSeconds(1f);
+
+            float afterMeters = GemToControllerMeters(ray, gem);
+            Assert.That(Mathf.Abs(afterMeters - settledMeters), Is.LessThan(0.05f),
+                $"drifted from {settledMeters:F2} m to {afterMeters:F2} m");
+            Assert.That(afterMeters, Is.LessThan(0.1f), "at the Controller");
+        }
+
+        [UnityTest]
+        public IEnumerator RayGrab_GemModelBroughtUpToTheEyes_OpensGemDetails()
+        {
+            var (hand, ray) = NewRay("Right");
+            var gem = NewGem(new Vector3(0f, 0f, 1.5f));
+            var details = NewDetails(ray, gem);
+            yield return Aim(ray, gem);
+            Press(hand, "triggerButton", 1f);
+            yield return new WaitForSeconds(1f);
+            Assert.That(details.Flow.IsOpen, Is.False, "precondition: at the eyes, not in zone");
+
+            var zone = ViewingZoneSettings.Defaults;
+            ray.transform.position = new Vector3(0f, 0f, (zone.NearM + zone.FarM) * 0.5f);
+            yield return new WaitForSeconds(0.5f);
+
+            Assert.That(details.Flow.IsOpen, Is.True);
+        }
+
+        // Shipped prefabs on purpose: #376 asks that the real Display Case lets the pull through.
+        [UnityTest]
+        public IEnumerator RayGrab_GemModelOnTheDisplayCase_ReachesTheController()
+        {
+            var map = Object.Instantiate(
+                UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(StorefrontMapPath),
+                _root.transform);
+            var slot = map.transform.Find("DisplayCase/GemModelPositions/GemModelPosition_05");
+            Assert.That(slot, Is.Not.Null, "Display Case slot");
+            var gem = Object.Instantiate(
+                    UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(GemVariantPath),
+                    slot.position + Vector3.up * 0.03f, Quaternion.identity, _root.transform)
+                .GetComponent<XRGrabInteractable>();
+            yield return new WaitForSeconds(0.3f); // settles on the case
+            var (hand, ray) = NewRay("Right");
+            ray.transform.position = slot.position + new Vector3(0f, 0.3f, -0.7f);
+            yield return Aim(ray, gem);
+
+            Press(hand, "triggerButton", 1f);
+            yield return new WaitForSeconds(1f);
+
+            Assert.That(ray.IsSelecting(gem), Is.True, "held");
+            Assert.That(GemToControllerMeters(ray, gem), Is.LessThan(0.1f), "at the Controller");
+        }
+
+        private static float GemToControllerMeters(NearFarInteractor ray, XRGrabInteractable gem) =>
+            Vector3.Distance(gem.transform.position, ray.transform.position);
+
+        // A quick jab along the ray (+z) and a slow pull back, three times: a Customer's shake.
+        private static IEnumerator ShakeAlongRay(NearFarInteractor ray)
+        {
+            var start = ray.transform.position;
+            for (var stroke = 0; stroke < 3; stroke++)
+            {
+                yield return MoveTo(ray.transform, start + Vector3.forward * 0.15f, 1.5f);
+                yield return MoveTo(ray.transform, start, 0.15f);
+            }
+        }
+
+        private static IEnumerator MoveTo(Transform moved, Vector3 target, float metersPerSecond)
+        {
+            while (moved.position != target)
+            {
+                moved.position = Vector3.MoveTowards(
+                    moved.position, target, metersPerSecond * Time.deltaTime);
+                yield return null;
+            }
+        }
+
+        private GemDetailsBehaviour NewDetails(NearFarInteractor ray, XRGrabInteractable gem)
+        {
+            var entry = ScriptableObject.CreateInstance<GemCatalogEntry>();
+            Set(entry, "_gemName", "Ruby");
+            Set(gem.GetComponent<GemModel>(), "_entry", entry);
+            var panel = Child("panel", typeof(TextMeshProUGUI));
+            var detailsGo = Child("details");
+            detailsGo.SetActive(false);
+            var details = detailsGo.AddComponent<GemDetailsBehaviour>();
+            Set(details, "_interactor", ray);
+            Set(details, "_panel", panel);
+            Set(details, "_text", panel.GetComponent<TextMeshProUGUI>());
+            detailsGo.SetActive(true);
+            return details;
         }
 
         private GameObject Child(string name, params System.Type[] components)
@@ -380,7 +477,8 @@ namespace JewelryShop.Tests
 
         private IEnumerator Aim(NearFarInteractor ray, XRGrabInteractable target)
         {
-            ray.transform.rotation = Quaternion.LookRotation(target.transform.position);
+            ray.transform.rotation = Quaternion.LookRotation(
+                target.transform.position - ray.transform.position);
             for (var i = 0; i < 20 && !ray.IsHovering(target); i++)
             {
                 yield return new WaitForFixedUpdate();
