@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from hub.teleop.core import MAX_REACH_MM, MIN_REACH_MM, Z_MAX_MM
+from hub.teleop.core import MAX_REACH_MM, Z_MAX_MM
 from hub.teleop.workspace_map import (
     REASON_ABOVE_Z_MAX,
     REASON_BELOW_FLOOR,
@@ -198,7 +198,7 @@ def test_reason_strings_are_fixed() -> None:
     assert REASON_DRAG_MODE == "drag mode"
 
 
-# The real map (029-02): Floor Surface, Reach Edge, reach band cap.
+# The real map (029-02): Floor Surface and Reach Edge; no reach band (ADR-0036).
 
 SMALL_EDGE = ((250.0, -50.0), (350.0, -50.0), (350.0, 50.0), (250.0, 50.0))
 
@@ -241,11 +241,11 @@ def test_a_cell_more_than_30_mm_from_any_floor_point_is_unmeasured() -> None:
     assert flat.check(100.0, 250.0, maps.TABLE_Z, 0.0) == REASON_UNMEASURED  # off the grid
 
 
-def test_a_reach_edge_bigger_than_the_reach_band_does_not_grow_it() -> None:
+def test_the_map_has_no_reach_band_the_reach_edge_is_the_limit() -> None:
+    # ADR-0036: the Bridge applies the band itself only when the arm's solver check is off.
     flat = maps.build(maps.table() + [(400.0, 0.0, maps.TABLE_Z)])
-    assert flat.check(MAX_REACH_MM + 1, 0.0, 0.0, 0.0) == REASON_OUTSIDE_BAND
-    assert flat.check(MIN_REACH_MM - 1, 0.0, 0.0, 0.0) == REASON_OUTSIDE_BAND
-    assert flat.check(MAX_REACH_MM, 0.0, 0.0, 0.0) is None
+    assert flat.check(400.0, 0.0, 0.0, 0.0) is None
+    assert MAX_REACH_MM < 400.0
 
 
 def test_a_pose_outside_the_reach_edge_is_refused() -> None:
@@ -264,7 +264,6 @@ def test_above_z_max_is_refused() -> None:
 def test_reasons_come_in_a_fixed_order() -> None:
     below = maps.TABLE_Z - 1
     small = maps.build(maps.table(), edge=SMALL_EDGE)
-    assert small.check(500.0, 0.0, below, 0.0) == REASON_OUTSIDE_BAND
     assert small.check(360.0, 0.0, below, 0.0) == REASON_OUTSIDE_EDGE
     wide = maps.build(maps.table())
     assert wide.check(300.0, 140.0, below, 0.0) == REASON_UNMEASURED
@@ -347,8 +346,6 @@ def test_load_workspace_map_builds_from_the_file(tmp_path: Path) -> None:
     data = {**GOOD, "floor": maps.table(), "edge": maps.BIG_EDGE}
     workspace_map = load_workspace_map(
         write(tmp_path, data),
-        min_reach_mm=MIN_REACH_MM,
-        max_reach_mm=MAX_REACH_MM,
         z_max_mm=Z_MAX_MM,
     )
     assert workspace_map.check(300.0, 0.0, maps.TABLE_Z, 0.0) is None
@@ -361,8 +358,6 @@ def test_load_workspace_map_refuses_too_few_points(tmp_path: Path, floor: list, 
     with pytest.raises(WorkspaceMapError, match="at least 3"):
         load_workspace_map(
             write(tmp_path, {**GOOD, "floor": floor, "edge": edge}),
-            min_reach_mm=MIN_REACH_MM,
-            max_reach_mm=MAX_REACH_MM,
             z_max_mm=Z_MAX_MM,
         )
 

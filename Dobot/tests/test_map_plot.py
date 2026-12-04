@@ -122,6 +122,18 @@ def test_without_matplotlib_the_bridge_says_how_to_get_the_plot(
     assert "pip install -e Dobot[map]" in caplog.text
 
 
+def test_points_beyond_the_old_reach_band_show_as_allowed(tmp_path: Path) -> None:
+    # The plot has no arm: it shows the map rule, the Reach Edge with no band (ADR-0036).
+    path = tmp_path / "rec.json"
+    far = [(float(x), float(y), maps.TABLE_Z) for x in (390, 400, 410) for y in (-10, 0, 10)]
+    write_map(path, maps.table() + far)
+    cov = map_plot.load_coverage(path)
+    i = cov.x_axis.index(400.0)
+    j = cov.y_axis.index(0.0)
+    assert cov.measured[i][j] is True
+    assert map_plot.load_bridge_workspace_map(path).check(400.0, 0.0, 0.0, 0.0) is None
+
+
 def test_plot_draws_numbered_suggestions_that_follow_the_file(tmp_path: Path) -> None:
     path = tmp_path / "rec.json"
     save_map_file(

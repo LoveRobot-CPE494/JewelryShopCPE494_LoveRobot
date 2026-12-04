@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from hub.teleop.core import MAX_REACH_MM, MIN_REACH_MM, Z_MAX_MM
+from hub.teleop.core import Z_MAX_MM
 from hub.teleop.workspace_map import MapFile, MeasuredWorkspaceMap
 
 TABLE_Z = -20.0  # below Z_MIN_MM on purpose: the Floor Surface replaces the estimated Z floor
@@ -58,11 +58,9 @@ def build(
     margin_mm: float = 20.0,
     unmeasured_mm: float = 30.0,
 ) -> MeasuredWorkspaceMap:
-    """Build a map with the Bridge's own reach band and Z_MAX."""
+    """Build a map with the Bridge's own Z_MAX."""
     content = map_file(floor, edge, cell_mm, margin_mm, unmeasured_mm)
-    return MeasuredWorkspaceMap(
-        content, min_reach_mm=MIN_REACH_MM, max_reach_mm=MAX_REACH_MM, z_max_mm=Z_MAX_MM
-    )
+    return MeasuredWorkspaceMap(content, z_max_mm=Z_MAX_MM)
 
 
 def box_floor(inset_mm: float = 0.0) -> list[tuple[float, ...]]:
@@ -72,5 +70,5 @@ def box_floor(inset_mm: float = 0.0) -> list[tuple[float, ...]]:
 
 
 def box_map(inset_mm: float = 0.0) -> MeasuredWorkspaceMap:
-    """The map of `box_floor` inside a Reach Edge bigger than the reach band."""
+    """The map of `box_floor` inside a Reach Edge bigger than the table."""
     return build(box_floor(inset_mm))

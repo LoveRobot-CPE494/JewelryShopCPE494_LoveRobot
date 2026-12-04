@@ -90,14 +90,56 @@ def test_bad_existing_file_raises(tmp_path: Path) -> None:
         recorder(FakeArm(STEADY), tmp_path)
 
 
-def test_out_of_band_mark_is_kept_and_flagged(
+def test_a_mark_the_arms_solver_refuses_is_kept_and_flagged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    rec = recorder(FakeArm((100.0, 0.0, 12.0, 0.0)), tmp_path)
+    arm = FakeArm((300.0, 0.0, 12.0, 0.0))
+    arm.reach_refusal = "(300, 0, 12, 0) is unreachable: -1,{},InverseSolution();"
+    rec = recorder(arm, tmp_path)
     with caplog.at_level(logging.WARNING, logger="hub.teleop"):
         message = rec.mark_floor()
-    assert "outside reach band" in message
-    assert "outside the reach band" in caplog.text
+    assert "the arm's solver refuses it" in message and "unreachable" in message
+    assert "solver refuses" in caplog.text
+    assert len(load_map_file(tmp_path / "map.json").floor) == 1
+
+
+@pytest.mark.parametrize("x", [100.0, 420.0])
+def test_a_mark_outside_the_old_reach_band_is_not_flagged(tmp_path: Path, x: float) -> None:
+    message = recorder(FakeArm((x, 0.0, 12.0, 0.0)), tmp_path).mark_edge()
+    assert "[" not in message and "band" not in message
+
+
+def test_with_the_solver_check_off_a_mark_says_it_was_not_asked(tmp_path: Path) -> None:
+    arm = FakeArm(STEADY)
+    arm.is_reach_checked = False
+    arm.reach_refusal = "would refuse"  # never asked
+    message = recorder(arm, tmp_path).mark_floor()
+    assert "[solver not asked: InverseSolution check off]" in message
+    assert "refuses" not in message
+
+
+def test_a_mark_that_finds_the_firmware_lacks_the_solver_says_so(tmp_path: Path) -> None:
+    arm = FakeArm(STEADY)
+
+    def lacks(*_: float) -> str | None:
+        arm.is_reach_checked = False  # what MG400Arm does on "command not supported"
+        return None
+
+    arm.check_reach = lacks  # type: ignore[method-assign]
+    message = recorder(arm, tmp_path).mark_floor()
+    assert "[solver not asked: this firmware has no InverseSolution()]" in message
+    assert len(load_map_file(tmp_path / "map.json").floor) == 1
+
+
+def test_a_failed_solver_question_keeps_the_mark_and_says_so(tmp_path: Path) -> None:
+    arm = FakeArm(STEADY)
+
+    def boom(*_: float) -> str | None:
+        raise OSError("link down")
+
+    arm.check_reach = boom  # type: ignore[method-assign]
+    message = recorder(arm, tmp_path).mark_floor()
+    assert "solver not asked: link down" in message
     assert len(load_map_file(tmp_path / "map.json").floor) == 1
 
 
