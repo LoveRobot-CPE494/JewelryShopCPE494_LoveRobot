@@ -311,3 +311,17 @@ def test_a_refused_drag_command_raises(arm: MG400Arm, fake_mg400: FakeMG400, com
 
     with pytest.raises(RobotError, match=f"arm refused {command}"):
         getattr(arm, "start_drag" if command == "StartDrag" else "stop_drag")()
+
+
+def test_refused_enable_raises_naming_the_reply(arm: MG400Arm, fake_mg400: FakeMG400) -> None:
+    fake_mg400.script("EnableRobot", "-1,{},  Dobot robot is Initializing;")
+
+    with pytest.raises(RobotError, match="Initializing"):
+        arm.enable()
+
+
+def test_refused_speed_factor_raises(arm: MG400Arm, fake_mg400: FakeMG400) -> None:
+    fake_mg400.script("SpeedFactor", "-1,{},  Dobot robot is Initializing;")
+
+    with pytest.raises(RobotError, match="SpeedFactor"):
+        arm.set_speed(10)
