@@ -2,15 +2,15 @@
 // ใช้กับโปรเจกต์ Unity 6 + XR Interaction Toolkit 3 + OpenXR (ตาม ADR-0003)
 //
 // ปุ่ม (ตามตาราง 4.3 ในรายงาน):
-//   Grip ค้าง    = แขนตาม Controller (Deadman) — ปล่อยแล้วแขนหยุดทันที
-//                  ทุกครั้งที่กด Grip ใหม่ ตำแหน่ง Controller ตอนนั้น = ตำแหน่งแขนตอนนั้น (แขนไม่กระโดด)
-//   Trigger ค้าง = หัวดูดทำงาน, ปล่อย = ปล่อยของ
+//   Trigger ค้าง = แขนตาม Controller — ปล่อยแล้วแขนหยุดทันที
+//                  ทุกครั้งที่กด Trigger ใหม่ ตำแหน่ง Controller ตอนนั้น = ตำแหน่งแขนตอนนั้น (แขนไม่กระโดด)
+//   Grip ค้าง    = หัวดูดทำงาน, ปล่อย = ปล่อยของ
 //   A            = กลับ Home
-//   B            = หยุดฉุกเฉิน (ต้องปล่อยแล้วกด Grip ใหม่ถึงบังคับต่อได้)
-//   Thumbstick   = ขยับขึ้น-ลงทีละน้อย (ขณะกด Grip)
+//   B            = หยุดฉุกเฉิน (ต้องปล่อยแล้วกด Trigger ใหม่ถึงบังคับต่อได้)
+//   Thumbstick   = ขยับขึ้น-ลงทีละน้อย (ขณะกด Trigger)
 //
 // ทดสอบใน Editor ด้วย XR Interaction Simulator (ไม่ใส่แว่น) ใช้คีย์บอร์ด:
-//   G ค้าง = Grip, T ค้าง = Trigger, H = Home, Space = Stop, R / F = ขึ้น / ลง
+//   T ค้าง = Trigger (บังคับแขน), G ค้าง = Grip (หัวดูด), H = Home, Space = Stop, R / F = ขึ้น / ลง
 //   (ตำแหน่งยังมาจาก Right Controller ที่ Simulator ขยับให้)
 
 // shortcut: teammate's Teleop, ported with its controls unchanged (#210); the message text
@@ -71,9 +71,9 @@ public class MG400Teleop : MonoBehaviour
     InputDevice right;   // ใช้สั่งสั่นเท่านั้น
     Shortcuts shortcuts;
     float nextSend;
-    bool engaged, lastGrip, lastTrigger, lastA, lastB;
+    bool engaged, wasArmHeld, wasSuctionHeld, lastA, lastB;
     float zOffset;
-    string status = "พร้อม — กด Grip ค้างเพื่อบังคับแขน";
+    string status = "พร้อม — กด Trigger ค้างเพื่อบังคับแขน";
 
     void OnEnable()
     {
@@ -83,7 +83,7 @@ public class MG400Teleop : MonoBehaviour
         // คีย์บอร์ดใช้เฉพาะทดสอบใน Editor
         shortcuts.bindingMask = InputBinding.MaskByGroup(shortcuts.XRScheme.bindingGroup);
 #endif
-        // On until OnDestroy: turning it off with the component would drop a held Grip for a
+        // On until OnDestroy: turning it off with the component would drop a held Trigger for a
         // frame on re-enable, and that frame reads as a new press (a second Engage).
         shortcuts.Teleop.Enable();
     }
@@ -135,8 +135,10 @@ public class MG400Teleop : MonoBehaviour
         if (!right.isValid)
             right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
 
-        bool grip = IsHeld(shortcuts.Teleop.Grip);
-        bool trigger = IsHeld(shortcuts.Teleop.Trigger);
+        // Index finger moves the arm, middle finger runs the suction: Trigger and Grip are
+        // swapped from table 4.3 (ADR-0026, amended 2026-12-04).
+        bool isArmHeld = IsHeld(shortcuts.Teleop.Trigger);
+        bool isSuctionHeld = IsHeld(shortcuts.Teleop.Grip);
         bool a = IsHeld(shortcuts.Teleop.Home);
         bool b = IsHeld(shortcuts.Teleop.Stop);
         float stickY = Stick();
@@ -153,7 +155,7 @@ public class MG400Teleop : MonoBehaviour
             for (int i = 0; i < 3; i++) Send(TeleopMessages.Stop);
             engaged = false;
             Haptic(1f, 0.3f);
-            SetStatus("หยุดฉุกเฉิน — ปล่อย Grip แล้วกดใหม่เพื่อบังคับต่อ");
+            SetStatus("หยุดฉุกเฉิน — ปล่อย Trigger แล้วกดใหม่เพื่อบังคับต่อ");
         }
 
         // ----- A: กลับ Home -----
@@ -161,11 +163,11 @@ public class MG400Teleop : MonoBehaviour
         {
             Send(TeleopMessages.Home);
             engaged = false;
-            SetStatus("กลับ Home — กด Grip ใหม่เพื่อบังคับต่อ");
+            SetStatus("กลับ Home — กด Trigger ใหม่เพื่อบังคับต่อ");
         }
 
-        // ----- Grip: Deadman -----
-        if (grip && !lastGrip)
+        // ----- Trigger: กดค้างให้แขนตาม -----
+        if (isArmHeld && !wasArmHeld)
         {
             zOffset = 0f;
             Send(TeleopMessages.Engage(pos.x, pos.y, pos.z));
@@ -173,16 +175,16 @@ public class MG400Teleop : MonoBehaviour
             Haptic(0.4f, 0.1f);
             SetStatus("กำลังบังคับแขน");
         }
-        else if (!grip && lastGrip && engaged)
+        else if (!isArmHeld && wasArmHeld && engaged)
         {
             Send(TeleopMessages.Release);
             engaged = false;
             SetStatus("ปล่อยแล้ว แขนหยุด");
         }
 
-        // ----- Trigger: หัวดูด -----
-        if (trigger != lastTrigger)
-            Send(TeleopMessages.Grip(trigger));
+        // ----- Grip: หัวดูด -----
+        if (isSuctionHeld != wasSuctionHeld)
+            Send(TeleopMessages.Grip(isSuctionHeld));
 
         // ----- ส่งตำแหน่งขณะบังคับ -----
         if (engaged)
@@ -195,7 +197,7 @@ public class MG400Teleop : MonoBehaviour
             }
         }
 
-        lastGrip = grip; lastTrigger = trigger; lastA = a; lastB = b;
+        wasArmHeld = isArmHeld; wasSuctionHeld = isSuctionHeld; lastA = a; lastB = b;
         if (statusText) statusText.text = status;
     }
 
@@ -275,7 +277,7 @@ public class MG400Teleop : MonoBehaviour
     {
         if (!engaged) return;
         Send(TeleopMessages.Release);
-        engaged = false;   // a Grip still held on re-enable must be pressed again
+        engaged = false;   // a Trigger still held on re-enable must be pressed again
         SetStatus("ปล่อยแล้ว แขนหยุด");
     }
 

@@ -84,6 +84,12 @@ namespace JewelryShop.Networking
             _facade?.Disconnect();
         }
 
+        /// <summary>
+        /// Host: while a Staff Call is held the Customer Avatar keeps standing at its last pose
+        /// after the link drops. No-op on the Client or without the pose prefab.
+        /// </summary>
+        public void SetCustomerPoseHeld(bool isHeld) => _customerPoseSpawner?.SetHeld(isHeld);
+
         /// <summary>True once Netcode is fully stopped (also true if it never started).</summary>
         public bool IsShutDown => _networkManager == null
             || (!_networkManager.IsListening && !_networkManager.ShutdownInProgress);

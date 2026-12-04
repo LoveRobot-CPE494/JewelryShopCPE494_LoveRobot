@@ -83,11 +83,16 @@ namespace JewelryShop.Networking
                 SetText(ServingText());
         }
 
-        private string ServingText() => _microphoneText.Length == 0 ? "Serving a Customer"
+        private bool IsHeld => _session != null && _session.IsHeld;
+
+        private string ServingText() => IsHeld
+            ? "Serving a Customer (Customer in AR Mode)"
+            : _microphoneText.Length == 0 ? "Serving a Customer"
             : "Serving a Customer - " + _microphoneText;
 
         private void Show(StaffCallState state)
         {
+            _link.SetCustomerPoseHeld(IsHeld);
             SetText(state switch
             {
                 StaffCallState.Calling => "Calling Staff...",

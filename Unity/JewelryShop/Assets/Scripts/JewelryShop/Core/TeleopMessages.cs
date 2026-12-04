@@ -8,7 +8,7 @@ namespace JewelryShop.Core
     /// </summary>
     public static class TeleopMessages
     {
-        /// <summary>Let go: the arm stops following (Grip released).</summary>
+        /// <summary>Let go: the arm stops following (Trigger released).</summary>
         public const string Release = "{\"type\":\"release\"}";
 
         /// <summary>Emergency stop (B); latched until the next engage.</summary>
@@ -17,12 +17,12 @@ namespace JewelryShop.Core
         /// <summary>Go to the Home pose (A).</summary>
         public const string Home = "{\"type\":\"home\"}";
 
-        /// <summary>Grip pressed: this controller position now maps to the arm's position.
+        /// <summary>Trigger pressed: this controller position now maps to the arm's position.
         /// </summary>
         public static string Engage(float x, float y, float z) =>
             $"{{\"type\":\"engage\",\"x\":{F(x)},\"y\":{F(y)},\"z\":{F(z)}}}";
 
-        /// <summary>Suction on or off (Trigger).</summary>
+        /// <summary>Suction on or off (Grip). The wire name "grip" is the Bridge's.</summary>
         public static string Grip(bool on) => $"{{\"type\":\"grip\",\"value\":{(on ? 1 : 0)}}}";
 
         /// <summary>Controller position while engaged, in headset tracking space (metres).

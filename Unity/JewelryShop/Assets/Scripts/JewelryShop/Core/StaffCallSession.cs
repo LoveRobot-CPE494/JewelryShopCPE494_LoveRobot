@@ -42,7 +42,15 @@ namespace JewelryShop.Core
         public bool IsCheryllVisible =>
             State == StaffCallState.StaffComing || State == StaffCallState.InCall;
 
-        /// <summary>Raised with the new state after every change.</summary>
+        /// <summary>
+        /// Staff side: the Customer's link dropped mid-call and the call is held (State stays
+        /// Serving) until it returns or the Staff hangs up. There is no timeout.
+        /// </summary>
+        public bool IsHeld { get; private set; }
+
+        /// <summary>
+        /// Raised with the new state after every change, and also when only IsHeld flips.
+        /// </summary>
         public event Action<StaffCallState> StateChanged;
 
         /// <summary>
@@ -134,6 +142,10 @@ namespace JewelryShop.Core
                 case StaffCallMessage.Arrived when State == StaffCallState.StaffComing:
                     SetState(StaffCallState.InCall);
                     break;
+                case StaffCallMessage.Resume
+                    when _role == StaffCallRole.Customer && State == StaffCallState.Idle:
+                    SetState(StaffCallState.InCall);
+                    break;
                 case StaffCallMessage.HangUp when IsCallActive:
                     End();
                     break;
@@ -142,7 +154,22 @@ namespace JewelryShop.Core
 
         private void OnConnectionChanged(bool isConnected)
         {
-            if (isConnected || State == StaffCallState.Idle) return;
+            if (isConnected)
+            {
+                if (!IsHeld) return;
+                IsHeld = false;
+                _link.Send(StaffCallMessage.Resume);
+                SetState(State); // tell the panel the hold is over
+                return;
+            }
+            if (State == StaffCallState.Idle) return;
+            if (_role == StaffCallRole.Staff && State == StaffCallState.Serving)
+            {
+                // The Customer's headset is in AR Mode (ADR-0026): hold the call, do not warp.
+                IsHeld = true;
+                SetState(State);
+                return;
+            }
             var wasCustomer = _role == StaffCallRole.Customer;
             End();
             if (wasCustomer) Unavailable?.Invoke();
@@ -150,6 +177,7 @@ namespace JewelryShop.Core
 
         private void End()
         {
+            IsHeld = false;
             if (_role == StaffCallRole.Staff) _cheryll.WarpToRoom();
             SetState(StaffCallState.Idle);
         }

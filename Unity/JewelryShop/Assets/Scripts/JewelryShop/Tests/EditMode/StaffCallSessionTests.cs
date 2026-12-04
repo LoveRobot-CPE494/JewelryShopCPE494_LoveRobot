@@ -226,17 +226,119 @@ namespace JewelryShop.Tests
             Assert.That(customer.Unavailables, Is.EqualTo(1));
         }
 
-        [Test]
-        public void LinkLost_StaffServing_WarpsCheryllBackToRoom()
+        private static End ServingStaff()
         {
             var staff = Staff();
             staff.Link.Receive(StaffCallMessage.Call);
             staff.Session.Answer();
+            return staff;
+        }
+
+        private static void Reconnect(End end)
+        {
+            end.Link.IsConnected = true;
+            end.Facade.Tick(end.Now);
+        }
+
+        [Test]
+        public void LinkLost_StaffServing_HoldsTheCallWithoutWarping()
+        {
+            var staff = ServingStaff();
+
+            staff.DropLink();
+
+            Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
+            Assert.That(staff.Session.IsHeld, Is.True);
+            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Reconnect_WhileHeld_SendsResumeAndClearsHold()
+        {
+            var staff = ServingStaff();
+            staff.DropLink();
+            staff.Now = 60;
+
+            Reconnect(staff);
+
+            Assert.That(staff.Session.IsHeld, Is.False);
+            Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
+            Assert.That(staff.Link.Sent, Does.Contain(StaffCallMessage.Resume));
+        }
+
+        [Test]
+        public void Tick_HeldForAVeryLongTime_IsStillServing()
+        {
+            var staff = ServingStaff();
+            staff.DropLink();
+
+            staff.Now = 1e7;
+            staff.Session.Tick();
+
+            Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
+            Assert.That(staff.Session.IsHeld, Is.True);
+            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void HangUp_WhileHeld_EndsTheCall()
+        {
+            var staff = ServingStaff();
+            staff.DropLink();
+
+            staff.Session.HangUp();
+
+            Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Idle));
+            Assert.That(staff.Session.IsHeld, Is.False);
+            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void LinkLost_StaffIncoming_EndsAsBefore()
+        {
+            var staff = Staff();
+            staff.Link.Receive(StaffCallMessage.Call);
 
             staff.DropLink();
 
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Idle));
-            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(1));
+            Assert.That(staff.Session.IsHeld, Is.False);
+        }
+
+        [Test]
+        public void Resume_CustomerIdle_GoesStraightToInCall()
+        {
+            var customer = Customer();
+
+            customer.Link.Receive(StaffCallMessage.Resume);
+
+            Assert.That(customer.Session.State, Is.EqualTo(StaffCallState.InCall));
+            Assert.That(customer.Session.IsCheryllVisible, Is.True);
+        }
+
+        [Test]
+        public void Resume_CustomerNotIdle_IsIgnored()
+        {
+            var calling = Customer();
+            calling.Session.Call();
+            calling.Link.Receive(StaffCallMessage.Resume);
+            Assert.That(calling.Session.State, Is.EqualTo(StaffCallState.Calling));
+
+            var coming = Customer();
+            coming.Session.Call();
+            coming.Link.Receive(StaffCallMessage.Answer);
+            coming.Link.Receive(StaffCallMessage.Resume);
+            Assert.That(coming.Session.State, Is.EqualTo(StaffCallState.StaffComing));
+        }
+
+        [Test]
+        public void Resume_StaffIdle_IsIgnored()
+        {
+            var staff = Staff();
+
+            staff.Link.Receive(StaffCallMessage.Resume);
+
+            Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Idle));
         }
 
         [Test]

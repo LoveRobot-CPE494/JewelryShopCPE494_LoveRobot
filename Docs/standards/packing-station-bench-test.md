@@ -40,7 +40,7 @@ again.
 
 ## 1b. Controller B stops the MG400 mid-motion
 
-- **Setup:** Start Teleop with the Maintenance Operator wearing the Quest. Hold Grip and move
+- **Setup:** Start Teleop with the Maintenance Operator wearing the Quest. Hold Trigger and move
   the arm slowly in an open area of the table, away from the Gem Stock.
 - **Action:** While the arm is still moving, press B on the Controller.
 - **Expected:** The MG400 stops in the middle of its path. It does not finish the move. It does
@@ -52,7 +52,7 @@ again.
 ## 2. Ending Engage stops Teleop motion
 
 Until [ADR-0026](../adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md) is built, Engage is
-Grip held, and ending it is releasing Grip.
+Trigger held, and ending it is releasing Trigger (Grip runs the suction).
 
 - **Setup:** Start Teleop. Press A to Engage and move the arm slowly in an open area.
 - **Action:** Press A again while the arm is moving.
@@ -67,7 +67,7 @@ Grip held, and ending it is releasing Grip.
 - **Setup:** Record the configured minimum Z: `____ mm` (from the safety limiter config).
   Note: this value is pending calibration on the real Packing Station. Check it again after
   calibration.
-- **Action:** In Teleop, hold Grip and push the thumbstick down in small steps, past the
+- **Action:** In Teleop, hold Trigger and push the thumbstick down in small steps, past the
   recorded height.
 - **Expected:** The arm stops at or above the recorded value. It never touches the table or the
   Gem Stock.
