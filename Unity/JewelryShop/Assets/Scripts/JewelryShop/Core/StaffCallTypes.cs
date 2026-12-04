@@ -11,9 +11,13 @@ namespace JewelryShop.Core
     /// <summary>
     /// What crosses the link. Customer sends Call and Cancel; Staff sends Answer and Arrived;
     /// either sends HangUp. Resume (Staff to Customer) picks a held call back up after the link
-    /// returns. Append only: the values are on the wire.
+    /// returns. ReturnCard (Staff to Customer) sends the Payment Card to the Card Pocket
+    /// (ADR-0033). Append only: the values are on the wire.
     /// </summary>
-    public enum StaffCallMessage : byte { Call, Cancel, Answer, HangUp, Arrived, Resume }
+    public enum StaffCallMessage : byte
+    {
+        Call, Cancel, Answer, HangUp, Arrived, Resume, ReturnCard,
+    }
 
     /// <summary>
     /// Spawns, moves and removes Cheryll (the Staff Avatar). Host side only: scene

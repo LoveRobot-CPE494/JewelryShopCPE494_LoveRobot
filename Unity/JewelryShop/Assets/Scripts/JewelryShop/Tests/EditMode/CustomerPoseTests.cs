@@ -119,6 +119,21 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void HasChanged_PaymentCard_JitterIsQuiet_MoveOrFlagChangeIsNot()
+        {
+            var a = new CustomerPose { IsCardOut = true, CardX = 1f, CardY = 0.8f, CardZ = 2f };
+            var jitter = a;
+            jitter.CardY += 0.002f;
+            Assert.That(jitter.HasChanged(a), Is.False);
+            var moved = a;
+            moved.CardZ += 0.02f;
+            Assert.That(moved.HasChanged(a), Is.True);
+            var pocketed = a;
+            pocketed.IsCardOut = false;
+            Assert.That(pocketed.HasChanged(a), Is.True);
+        }
+
+        [Test]
         public void Mailbox_PublishThenClear_ReadsAvailableThenNot()
         {
             var box = new CustomerPoseMailbox();

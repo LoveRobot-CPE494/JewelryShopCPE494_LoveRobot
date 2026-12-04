@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 using JewelryShop.Storefront;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.TestTools.Utils;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -146,6 +148,50 @@ namespace JewelryShop.Tests
             Assert.That(_card.IsHome, Is.True);
             Assert.That(_card.transform.position,
                 Is.EqualTo(start).Using(new Vector3EqualityComparer(0.001f)));
+        }
+
+        // The Storefront dev key (Editor and Development builds) returns the card via the
+        // Staff-help rule, with no Staff Call.
+        [UnityTest]
+        public IEnumerator DevKey_PaymentCardDropped_ReturnsToCardPocket()
+        {
+            var settings = InputSystem.settings;
+            var background = settings.backgroundBehavior;
+            var editorInput = settings.editorInputBehaviorInPlayMode;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            settings.editorInputBehaviorInPlayMode =
+                InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                Build();
+                var helpObject = new GameObject("staff help");
+                helpObject.SetActive(false);
+                helpObject.transform.SetParent(_root.transform);
+                var help = helpObject.AddComponent<StaffHelpBehaviour>();
+                Set(help, "_paymentCard", _card);
+                LogAssert.Expect(LogType.Warning, new Regex("Staff Call not wired"));
+                helpObject.SetActive(true);
+                yield return null;
+                LogAssert.Expect(LogType.Warning, new Regex("Staff Link is unwired"));
+                TakeOutAndLetGoAt(new Vector3(3f, 1f, 3f));
+                Assert.That(_card.IsHome, Is.False);
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.U));
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return new WaitForSeconds(0.4f);
+
+                Assert.That(_card.IsHome, Is.True);
+                Assert.That(_card.transform.position,
+                    Is.EqualTo(_pocket.Pose.position).Using(new Vector3EqualityComparer(0.001f)));
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                settings.backgroundBehavior = background;
+                settings.editorInputBehaviorInPlayMode = editorInput;
+            }
         }
 
         private void TakeOutAndLetGoAt(Vector3 position)

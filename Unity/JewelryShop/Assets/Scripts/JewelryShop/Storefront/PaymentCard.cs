@@ -99,7 +99,8 @@ namespace JewelryShop.Storefront
                 Apply(PaymentCardEvent.LeftPlayableArea);
         }
 
-        /// <summary>The Order was approved: the Payment Card flies to the Card Pocket.</summary>
+        /// <summary>The Order was approved, or the Staff returned it (ADR-0033): the Payment Card
+        /// flies to the Card Pocket from wherever it is.</summary>
         public void ReturnToPocket() => Apply(PaymentCardEvent.Approved);
 
         private void Apply(PaymentCardEvent happened)

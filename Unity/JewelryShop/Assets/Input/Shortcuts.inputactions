@@ -220,6 +220,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "ReturnCard",
+                    "type": "Button",
+                    "id": "f26385a1-7e5c-4c36-bcfa-aee9d033b45e",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -541,6 +550,17 @@
                     "action": "ConsolePanelsToggle",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "aadffccf-8359-435b-8ed5-42121502d31f",
+                    "path": "<Keyboard>/g",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "ReturnCard",
+                    "isComposite": false,
+                    "isPartOfComposite": false
                 }
             ]
         },
@@ -606,6 +626,15 @@
                     "name": "Warp",
                     "type": "Button",
                     "id": "6d1f7a52-3c0e-4b8a-9e41-5a7c2b9d0e13",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "DevReturnCard",
+                    "type": "Button",
+                    "id": "89d215f5-fe94-4f55-8916-fb64b907792a",
                     "expectedControlType": "Button",
                     "processors": "",
                     "interactions": "",
@@ -753,6 +782,17 @@
                     "processors": "",
                     "groups": "XR",
                     "action": "Warp",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "3de78c2c-7baf-4fa2-acba-9f26f6f2d370",
+                    "path": "<Keyboard>/u",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "DevReturnCard",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }
