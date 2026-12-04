@@ -13,7 +13,7 @@ never talks to the MG400. The Bridge sends Robot Status to whoever sent last: ke
 
 Rows are arcs at a constant distance from the base, at most 50 mm apart, from the nearest to the
 farthest the Reach Edge reaches, swept back and forth. Points lie about 20 mm apart along a row,
-50 mm above the Floor Surface. Points outside the Reach Edge or on unmeasured floor are not sent;
+25 mm above the Floor Surface. Points outside the Reach Edge or on unmeasured floor are not sent;
 the Bridge's refusals are logged and the sweep goes on.
 
 Low moves run only between neighbouring points of one row. Everything else (the first move, a
@@ -55,7 +55,7 @@ ROW_GAP_MM = 50.0  # rows are at most this far apart
 # so an arm reported just short of a target is still inside the Edge.
 ROW_INSET_MM = 5.0
 STEP_MM = 20.0  # points along a row are at most this far apart
-HOVER_MM = 50.0  # above the Floor Surface
+HOVER_MM = 25.0  # above the Floor Surface
 ARRIVE_MM = 2.0  # the reported pose is this close to the target when a move has finished
 DEFAULT_LIMIT = 20
 DEFAULT_MOVE_TIMEOUT_S = 30.0

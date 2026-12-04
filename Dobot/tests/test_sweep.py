@@ -80,13 +80,13 @@ def test_unmeasured_floor_is_skipped_with_its_reason() -> None:
     assert "unmeasured" in {step.reason for step in plan}
 
 
-def test_z_is_50_mm_above_the_floor_surface_from_the_map() -> None:
+def test_z_is_25_mm_above_the_floor_surface_from_the_map() -> None:
     content = maps.map_file(FLOOR, edge=EDGE)
     workspace_map = maps.build(FLOOR, edge=EDGE)
     for step in points(sweep.plan_sweep(content)):
         floor_mm = workspace_map.floor_height(step.x_mm, step.y_mm)
-        assert floor_mm is not None and step.z_mm == floor_mm + 50.0
-    assert points(small_plan())[0].z_mm == 60.0
+        assert floor_mm is not None and step.z_mm == floor_mm + sweep.HOVER_MM
+    assert points(small_plan())[0].z_mm == 35.0  # floor 10 mm + 25 mm hover
 
 
 def test_the_first_point_and_every_new_row_arrive_from_z_max() -> None:
