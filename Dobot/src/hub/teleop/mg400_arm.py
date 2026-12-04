@@ -21,14 +21,15 @@ MODE_NAMES = {
     5: "ENABLED(idle)",
     6: "BACKDRIVE",
     7: "RUNNING",
-    8: "SINGLE_MOVE",
+    8: "RECORDING",
     9: "ERROR",
     10: "PAUSE",
     11: "JOG",
 }
 _MODE_DISABLED, _MODE_IDLE, _MODE_RUNNING, _MODE_ERROR, _MODE_PAUSE = 4, 5, 7, 9, 10
 _MODE_INIT, _MODE_BRAKE_OPEN = 1, 2
-_MODES_ENABLED = (_MODE_IDLE, 6, _MODE_RUNNING, 8, 11)  # idle, backdrive, running, move, jog
+_MODES_DRAG = (6, 8)  # BACKDRIVE and RECORDING: the arm is moved by hand
+_MODES_ENABLED = (_MODE_IDLE, _MODE_RUNNING, 11)  # idle, running, jog
 _START_GRACE_S = 0.3  # a move that never shows RUNNING counts as done after this
 _RECOVER_SETTLE_S = 0.3
 _ENABLE_SETTLE_S = 1.0
@@ -131,9 +132,24 @@ class MG400Arm:
         """Clear the alarm; no Continue(), so nothing left in the queue starts moving."""
         self._send_dashboard("ClearError()")
 
+    def start_drag(self) -> None:
+        """Enter drag mode (StartDrag): the arm is moved by hand. Refused under an alarm."""
+        self._send_checked("StartDrag()")
+
+    def stop_drag(self) -> None:
+        """Leave drag mode (StopDrag)."""
+        self._send_checked("StopDrag()")
+
+    def _send_checked(self, command: str) -> None:
+        reply = self._send_dashboard(command)
+        if not is_ok_reply(reply):
+            raise RobotError(f"arm refused {command}: {reply}")
+
     def get_mode(self) -> str:
-        """Return "enabled", "disabled", "error" or "unknown" from RobotMode()."""
+        """Return "enabled", "disabled", "drag", "error" or "unknown" from RobotMode()."""
         mode = self._robot_mode()
+        if mode in _MODES_DRAG:
+            return "drag"
         if mode in (_MODE_ERROR, _MODE_PAUSE):
             return "error"
         if mode in (_MODE_INIT, _MODE_BRAKE_OPEN, _MODE_DISABLED):  # motors not on

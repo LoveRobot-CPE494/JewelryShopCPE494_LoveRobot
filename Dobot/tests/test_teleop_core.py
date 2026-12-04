@@ -22,7 +22,7 @@ from hub.teleop.core import (
     TeleopCore,
     load_presets,
 )
-from hub.teleop.workspace_map import PlaceholderWorkspaceMap
+from hub.teleop.workspace_map import REASON_DRAG_MODE, PlaceholderWorkspaceMap
 
 PRESETS_FILE = Path(__file__).parents[1] / "presets.json"
 EXAMPLES = json.loads(
@@ -1587,3 +1587,101 @@ def test_core_takes_an_optional_workspace_map_without_changing_behaviour() -> No
     core.receive(b'{"type": "move_to", "x": 300, "y": 0, "z": 50, "r": 0}')
     core.tick()
     assert arm.moves == [(300.0, 0.0, 50.0, 0.0)]
+
+
+def refused_for_drag(core: TeleopCore) -> None:
+    status = core.status()
+    assert (status["result"], status["reason"]) == ("refused", REASON_DRAG_MODE)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"type": "move_to", "x": 300, "y": 0, "z": 50, "r": 0},
+        {"type": "jog", "axis": "x", "step": 10},
+        {"type": "home"},
+        {"type": "joint", "j1": 10, "j2": 20, "j3": 30},
+    ],
+)
+def test_no_command_move_reaches_the_arm_in_drag_mode(
+    core: TeleopCore, arm: FakeArm, message: dict
+) -> None:
+    arm.start_drag()
+
+    send(core, **message)
+    core.tick()
+
+    assert not any(c[0] in ("move_to", "move_joints") for c in arm.calls)
+    refused_for_drag(core)
+
+
+def test_the_follow_path_sends_nothing_in_drag_mode_and_ends_engage(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+    arm.start_drag()
+
+    send(core, type="pose", frame="headset", x=0.0, y=1.0, z=0.5, r=0)
+    core.tick()
+    arm.stop_drag()
+    send(core, type="pose", frame="headset", x=0.0, y=1.0, z=0.6, r=0)
+    core.tick()
+
+    assert arm.moves == []  # no jump back to the old Engage mapping after the drag
+    refused_for_drag(core)
+
+
+def test_a_robot_frame_pose_sends_nothing_in_drag_mode(core: TeleopCore, arm: FakeArm) -> None:
+    arm.start_drag()
+
+    robot_pose(core, 300, 0, 50)
+
+    assert arm.moves == []
+    refused_for_drag(core)
+
+
+def test_moves_are_sent_again_once_the_mode_leaves_drag(core: TeleopCore, arm: FakeArm) -> None:
+    arm.start_drag()
+    send(core, type="move_to", x=300, y=0, z=50, r=0)
+    core.tick()
+    arm.stop_drag()
+    send(core, type="move_to", x=310, y=0, z=50, r=0)
+    core.tick()
+    send(core, type="home")
+    core.tick()
+
+    assert arm.moves == [(310.0, 0.0, 50.0, 0.0)]
+    assert ("move_joints", 0, 0, 0, 0) in arm.calls
+    assert core.status()["result"] == "done"
+
+
+@pytest.mark.parametrize("step", [move(), {"type": "home"}])
+def test_a_preset_step_in_drag_mode_sends_nothing_and_ends_the_preset(
+    arm: FakeArm, clock: Clock, step: dict
+) -> None:
+    core = preset_core(arm, clock, {"type": "wait", "ms": 100}, step, move(310))
+    run_preset(core)
+    arm.start_drag()
+    clock.now = 1.0
+    core.tick()
+    core.tick()
+
+    assert not any(c[0] in ("move_to", "move_joints") for c in arm.calls)
+    status = core.status()
+    assert status["running_preset"] is None
+    assert (status["last_command"], status["result"], status["reason"]) == (
+        "preset",
+        "refused",
+        REASON_DRAG_MODE,
+    )
+
+
+def test_stop_still_resets_the_arm_in_drag_mode(core: TeleopCore, arm: FakeArm) -> None:
+    arm.start_drag()
+
+    send(core, type="stop")
+    core.tick()
+
+    assert ("reset",) in arm.calls
+    assert core.status()["stop_latched"] is True
