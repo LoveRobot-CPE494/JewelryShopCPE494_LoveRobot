@@ -3,8 +3,10 @@
     python -m hub.teleop --dry-run          # no arm: log each command instead
     python -m hub.teleop --ip 192.168.1.6   # the real arm (Robot pen)
 
-With a Workspace Map file (ADR-0034) every Teleop move is checked against it; without one, or
-with a bad one, the estimated clamps apply and the log says so loudly.
+With a Workspace Map file (ADR-0034) every Teleop move is checked against it, and its Reach Edge
+replaces the estimated reach band while the arm's own InverseSolution() checks every move
+(ADR-0036). Without a map, or with a bad one, the estimated clamps apply; with the arm's check
+off, the reach band applies even with a map. The log says so loudly either way.
 """
 
 import argparse
@@ -151,6 +153,15 @@ class DryRunArm:
         """Log SpeedFactor."""
         _log_call("set_speed", percent)
 
+    @property
+    def is_reach_checked(self) -> bool:
+        """Return True, so a dry run previews the map rules (ADR-0036); nothing moves."""
+        return True
+
+    def check_reach(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        """Return None: a dry run has no solver to refuse a pose."""
+        return None
+
 
 def _receive_forever(sock: socket.socket, core: TeleopCore, last_sender: list[str]) -> None:
     senders: set[str] = set()
@@ -231,9 +242,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         mg400.enable()
         mg400.set_speed(args.speed)
     arm = mg400 or DryRunArm()
+    if workspace_map is not None and not arm.is_reach_checked:
+        logger.warning(
+            "[map] !!! the arm's InverseSolution() check is OFF: the ESTIMATED reach band"
+            " (%g-%g mm) still applies with the Workspace Map (ADR-0036)",
+            MIN_REACH_MM,
+            MAX_REACH_MM,
+        )
     core = TeleopCore(
         arm,
-        presets=load_presets(args.presets, workspace_map),
+        presets=load_presets(args.presets, workspace_map, is_reach_checked=arm.is_reach_checked),
         speed_percent=args.speed,
         suck_do=args.suck_do,
         blow_do=args.blow_do,

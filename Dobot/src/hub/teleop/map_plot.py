@@ -51,7 +51,7 @@ class FileWatcher:
 
 
 def load_coverage(path: Path) -> Coverage:
-    """The map's `coverage()`, built with the Bridge's own reach band and Z_MAX."""
+    """The map's `coverage()`, built as the Bridge builds it: no reach band (ADR-0036)."""
     return load_bridge_workspace_map(path).coverage()
 
 

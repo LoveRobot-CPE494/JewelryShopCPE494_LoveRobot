@@ -8,7 +8,8 @@ A mark reads the pose `SAMPLES` times, `SAMPLE_GAP_S` apart. It is kept only whe
 spread less than `MAX_SPREAD_MM` (the largest distance between any two readings); the kept point
 is their mean. Every change is saved at once. R is not checked: it follows the arm as it
 swings around the base, and the map is of the flange point, which R does not move; the file
-keeps the first mark's R for reference.
+keeps the first mark's R for reference. A kept mark the arm's own `InverseSolution()` refuses is
+flagged (ADR-0036); one outside the estimated reach band is not.
 """
 
 import itertools
@@ -20,7 +21,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
-from hub.teleop.core import MAX_REACH_MM, MIN_REACH_MM, Arm
+from hub.teleop.core import Arm
 from hub.teleop.workspace_map import (
     MAP_VERSION,
     MapFile,
@@ -146,12 +147,25 @@ class MapRecorder:
         if failure:
             return failure
         self._order.append(kind)
-        note = ""
-        reach = math.hypot(x, y)
-        if not MIN_REACH_MM <= reach <= MAX_REACH_MM:
-            note = f" [outside reach band {MIN_REACH_MM:g}-{MAX_REACH_MM:g}: reach {reach:.1f}]"
-            logger.warning("[record] %s point x=%.1f y=%.1f is outside the reach band", kind, x, y)
+        note = self._solver_refusal_note(kind, pose)
         return f"{kind} point at x={x:.1f} y={y:.1f} z={z:.1f}{note}; {self._summary()}"
+
+    def _solver_refusal_note(self, kind: str, pose: tuple[float, float, float, float]) -> str:
+        # A note when the arm's own solver refuses the kept mark or could not be asked
+        # (ADR-0036), else "".
+        if not self._arm.is_reach_checked:
+            return " [solver not asked: InverseSolution check off]"
+        try:
+            why = self._arm.check_reach(*pose)
+        except Exception as error:  # noqa: BLE001 - shown to the operator; the mark is kept
+            logger.warning("[record] could not ask the arm's solver: %s", error)
+            return f" [solver not asked: {error}]"
+        if not self._arm.is_reach_checked:  # this very question found the firmware lacks it
+            return " [solver not asked: this firmware has no InverseSolution()]"
+        if not why:
+            return ""
+        logger.warning("[record] the arm's solver refuses the %s point: %s", kind, why)
+        return f" [the arm's solver refuses it: {why}]"
 
     def _save(self, changed: MapFile) -> str | None:
         """Save `changed` and keep it; on failure keep the old map and return the message."""

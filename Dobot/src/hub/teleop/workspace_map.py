@@ -17,7 +17,7 @@ Three shapes the recorder, the Teleop Bridge and the coverage plot all build aga
 * **`MeasuredWorkspaceMap`**: the real map, built from a map file when the Bridge starts (029-02).
   `load_workspace_map` loads, checks there is enough to build on, and builds it.
 * **`PlaceholderWorkspaceMap`**: allows everything and covers nothing. For tests only: it has no
-  reach band, so the Bridge never uses it. With no map the Bridge uses its estimated clamps.
+  Reach Edge, so the Bridge never uses it. With no map the Bridge uses its estimated clamps.
 
 How the real map is built (ADR-0034):
 
@@ -33,7 +33,10 @@ How the real map is built (ADR-0034):
   on it. `coverage().measured` is near and inside the Reach Edge.
 * `check` looks at the (up to four) samples around the pose and takes the safe side: all must be
   near, and the pose must be at or above the highest of them. It answers in a fixed order:
-  outside reach band, outside Reach Edge, unmeasured, below Floor Surface, above Z_MAX.
+  outside Reach Edge, unmeasured, below Floor Surface, above Z_MAX.
+* The map has no reach band (ADR-0036): the Reach Edge is the reach limit, and the arm's own
+  `InverseSolution()` refuses what it cannot reach. The Bridge adds the estimated band itself,
+  as `REASON_OUTSIDE_BAND`, only while that solver check is off.
 """
 
 import json
@@ -52,9 +55,9 @@ _FLOOR_TOLERANCE_MM = 1e-6  # float noise only: a pose at the Floor Surface heig
 _MIN_POINTS = 3
 _MAX_SAMPLES = 1_000_000  # a 1 m x 1 m table at 1 mm; finer is a typo, not a map
 
-# The reason strings `check` may return. Fixed: the Bridge reports them as they are.
+# The refusal reasons, mostly `check`'s. Fixed: the Bridge reports them as they are.
 REASON_OUTSIDE_EDGE = "outside Reach Edge"
-REASON_OUTSIDE_BAND = "outside reach band"
+REASON_OUTSIDE_BAND = "outside reach band"  # the Bridge's, not `check`'s: solver check off
 REASON_UNMEASURED = "unmeasured"
 REASON_BELOW_FLOOR = "below Floor Surface"
 REASON_ABOVE_Z_MAX = "above Z_MAX"
@@ -200,9 +203,7 @@ def save_map_file(path: Path, content: MapFile) -> None:
         raise
 
 
-def load_workspace_map(
-    path: Path, *, min_reach_mm: float, max_reach_mm: float, z_max_mm: float
-) -> "MeasuredWorkspaceMap":
+def load_workspace_map(path: Path, *, z_max_mm: float) -> "MeasuredWorkspaceMap":
     """Load the map file and build the map; raise `WorkspaceMapError` if it bounds no space.
 
     A map needs at least 3 floor points and 3 Reach Edge points, so a file the recorder has only
@@ -214,23 +215,18 @@ def load_workspace_map(
             f"{path}: needs at least {_MIN_POINTS} floor and {_MIN_POINTS} Reach Edge points, "
             f"has {len(content.floor)} and {len(content.edge)}"
         )
-    return MeasuredWorkspaceMap(
-        content, min_reach_mm=min_reach_mm, max_reach_mm=max_reach_mm, z_max_mm=z_max_mm
-    )
+    return MeasuredWorkspaceMap(content, z_max_mm=z_max_mm)
 
 
 class MeasuredWorkspaceMap:
-    """The Workspace Map: Floor Surface grid and Reach Edge, capped by the solver's reach band."""
+    """The Workspace Map: Floor Surface grid and Reach Edge; the arm's solver caps each move."""
 
-    def __init__(
-        self, content: MapFile, *, min_reach_mm: float, max_reach_mm: float, z_max_mm: float
-    ) -> None:
-        """Build the grid from the map file's raw points; the band and Z_MAX are the Bridge's.
+    def __init__(self, content: MapFile, *, z_max_mm: float) -> None:
+        """Build the grid from the map file's raw points; Z_MAX is the Bridge's.
 
         Raises:
             WorkspaceMapError: the cell size would make an unreasonably large grid.
         """
-        self._min_reach_mm, self._max_reach_mm = min_reach_mm, max_reach_mm
         self._z_max_mm = z_max_mm
         self._cell_mm = content.cell_mm
         self._edge = content.edge
@@ -258,10 +254,8 @@ class MeasuredWorkspaceMap:
 
     def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return why the pose is refused (a `REASON_*` string), or None when allowed."""
-        if not self._min_reach_mm <= math.hypot(x_mm, y_mm) <= self._max_reach_mm:
-            return REASON_OUTSIDE_BAND  # NaN lands here too: every comparison with it is False
         if not _inside_loop(self._edge, np.array(x_mm), np.array(y_mm)):
-            return REASON_OUTSIDE_EDGE
+            return REASON_OUTSIDE_EDGE  # NaN lands here too: every comparison with it is False
         around = self._samples_around(x_mm, y_mm)
         if around is None or not self._is_near[around].all():
             return REASON_UNMEASURED

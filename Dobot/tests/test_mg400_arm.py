@@ -4,7 +4,7 @@ from collections.abc import Iterator
 import pytest
 
 from hub.dashboard import TcpDashboard
-from hub.teleop.core import RobotError
+from hub.teleop.core import RobotError, clamp_workspace
 from hub.teleop.mg400_arm import MODE_NAMES, MG400Arm
 from tests.fakes.mg400 import FakeMG400
 
@@ -194,6 +194,8 @@ def test_digital_output_enable_disable_and_reset(
         "DO(1,0)",
         "ClearError()",
         "EnableRobot()",
+        "GetPose()",  # the InverseSolution() probe at the default pose (no pose read)
+        "InverseSolution(300.0,0.0,50.0,0.0,0,0)",
         "DisableRobot()",
         "ResetRobot()",
     ]
@@ -311,3 +313,142 @@ def test_a_refused_drag_command_raises(arm: MG400Arm, fake_mg400: FakeMG400, com
 
     with pytest.raises(RobotError, match=f"arm refused {command}"):
         getattr(arm, "start_drag" if command == "StartDrag" else "stop_drag")()
+
+
+# ADR-0036: enable() probes InverseSolution() once, so the Bridge knows before any target whether
+# the arm's own solver checks every move.
+
+
+def test_reach_is_not_checked_before_enable(arm: MG400Arm) -> None:
+    assert arm.is_reach_checked is False
+
+
+def test_enable_probes_inverse_solution_at_the_current_pose(
+    arm: MG400Arm, fake_mg400: FakeMG400
+) -> None:
+    fake_mg400.script("GetPose", "0,{310.5,-2,40,10,0,0},GetPose();")
+
+    arm.enable()
+
+    assert fake_mg400.received[-2:] == ["GetPose()", "InverseSolution(310.5,-2.0,40.0,10.0,0,0)"]
+    assert arm.is_reach_checked is True
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "-1,{},command not supported;",  # old firmware: the per-move check goes off too
+        "-1,{},InverseSolution();",  # unclear: the solver answered, but refused the pose it is at
+        "0,{},InverseSolution();",  # unclear: no joint angles
+    ],
+)
+def test_an_unclear_or_missing_probe_answer_leaves_reach_unchecked(
+    arm: MG400Arm, fake_mg400: FakeMG400, reply: str
+) -> None:
+    fake_mg400.script("InverseSolution", reply)
+
+    arm.enable()
+
+    assert arm.is_reach_checked is False
+
+
+def test_an_unclear_probe_keeps_the_per_move_check_on(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    fake_mg400.script("InverseSolution", "-1,{},InverseSolution();")
+    arm.enable()
+
+    with pytest.raises(ValueError, match="unreachable"):
+        arm.move_to(300, 0, 50, 0)
+
+    assert fake_motion.received == []
+
+
+def test_a_failed_probe_leaves_reach_unchecked_and_enable_still_returns(
+    arm: MG400Arm, fake_mg400: FakeMG400
+) -> None:
+    fake_mg400.script("GetPose", None)  # drops the link, and again on the retry
+
+    arm.enable()
+
+    assert arm.is_reach_checked is False
+
+
+def test_the_move_that_turns_the_check_off_mid_session_is_not_sent(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    # The Bridge let it past the band because the check was on: it must not go out unchecked.
+    arm.enable()
+    assert arm.is_reach_checked is True
+    fake_mg400.script("InverseSolution", "-1,{},command not supported;")
+
+    with pytest.raises(ValueError, match="not checked"):
+        arm.move_to(400, 0, 50, 0)
+
+    assert fake_motion.received == []
+    assert arm.is_reach_checked is False  # the Bridge applies the band from the next target
+    arm.move_to(300, 0, 50, 0)
+    assert len(fake_motion.received) == 1
+
+
+def test_with_the_check_off_a_move_outside_the_reach_band_is_refused(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    # Old firmware, found on the first move: from then on the adapter holds the band itself.
+    fake_mg400.script("InverseSolution", "-1,{},command not supported;")
+    arm.move_to(300, 0, 50, 0)
+
+    with pytest.raises(ValueError, match="reach band"):
+        arm.move_to(400, 0, 50, 0)
+
+    assert fake_motion.received == ["MovJ(300.00,0.00,50.00,0.00)"]
+
+
+def test_a_check_turned_off_by_another_thread_never_lets_a_far_move_out(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    # The race in --record-map mode: the Bridge reads is_reach_checked (True) and lets a 400 mm
+    # target past the band; the recorder thread's check_reach then turns the check off before
+    # the control thread's move_to runs.
+    arm.enable()
+    bridge_saw = arm.is_reach_checked
+    fake_mg400.script("InverseSolution", "-1,{},command not supported;")
+    arm.check_reach(300, 0, 50, 0)  # the recorder thread
+
+    with pytest.raises(ValueError, match="reach band"):
+        arm.move_to(400, 0, 50, 0)  # the control thread
+
+    assert bridge_saw is True
+    assert fake_motion.received == []
+
+
+def test_with_the_check_off_a_target_clamped_to_the_band_edge_is_sent(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    # No map: the core clamps into the band; float rounding at its edge is no new refusal.
+    fake_mg400.script("InverseSolution", "-1,{},command not supported;")
+    arm.move_to(300, 0, 50, 0)
+
+    arm.move_to(*clamp_workspace(500.0, 400.0, 50.0, 0.0))
+    arm.move_to(*clamp_workspace(10.0, 3.0, 50.0, 0.0))
+
+    assert len(fake_motion.received) == 3
+
+
+def test_check_reach_does_not_apply_the_band(arm: MG400Arm, fake_mg400: FakeMG400) -> None:
+    # It answers for the arm's own solver only; with the check off it has nothing to say.
+    assert arm.check_reach(400, 0, 50, 0) is None
+    fake_mg400.script("InverseSolution", "-1,{},command not supported;")
+    assert arm.check_reach(400, 0, 50, 0) is None
+    assert arm.check_reach(450, 0, 50, 0) is None
+
+
+def test_check_reach_returns_why_the_solver_refuses_a_pose(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    assert arm.check_reach(300, 0, 50, 0) is None
+    fake_mg400.script("InverseSolution", "-1,{},InverseSolution();")
+    assert "unreachable" in (arm.check_reach(450, 0, 50, 0) or "")
+    fake_mg400.script("InverseSolution", "0,{10,100,30,0},InverseSolution();")  # j2 > 85
+    assert "j2" in (arm.check_reach(300, 0, 50, 0) or "")
+    assert fake_motion.received == []
