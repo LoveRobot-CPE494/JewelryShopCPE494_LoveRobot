@@ -28,6 +28,7 @@ namespace JewelryShop.Networking
     {
         private const string MessageName = "StaffCall";
         private const string OrderMessageName = "StaffCallOrder";
+        private const string MusicMessageName = "StaffMusicTrack";
         private const string VoiceMessageName = "StaffVoice";
         private byte[] _voiceBuffer = new byte[OpusVoiceCodec.MaxPacketBytes];
         private readonly NetworkManager _networkManager;
@@ -69,6 +70,9 @@ namespace JewelryShop.Networking
         /// <inheritdoc />
         public event Action<byte[]> OrderReceived;
 
+        /// <inheritdoc />
+        public event Action<byte[]> MusicTrackReceived;
+
         public void Connect()
         {
             // Listening already means hosting, connected, or a client attempt still in flight.
@@ -95,14 +99,18 @@ namespace JewelryShop.Networking
             _networkManager.CustomMessagingManager.SendNamedMessage(MessageName, target, writer);
         }
 
-        public void SendOrder(byte[] payload)
+        public void SendOrder(byte[] payload) => SendBytes(OrderMessageName, payload);
+
+        public void SendMusicTrack(byte[] payload) => SendBytes(MusicMessageName, payload);
+
+        private void SendBytes(string messageName, byte[] payload)
         {
             if (!IsConnected || !TryGetPeerId(out var target)) return;
             // Room for the length prefix WriteValueSafe adds.
             using var writer = new FastBufferWriter(payload.Length + 16, Allocator.Temp);
             writer.WriteValueSafe(payload);
             _networkManager.CustomMessagingManager
-                .SendNamedMessage(OrderMessageName, target, writer);
+                .SendNamedMessage(messageName, target, writer);
         }
 
         /// <inheritdoc />
@@ -126,21 +134,29 @@ namespace JewelryShop.Networking
             var messaging = _networkManager.CustomMessagingManager;
             messaging.RegisterNamedMessageHandler(MessageName, OnMessage);
             messaging.RegisterNamedMessageHandler(OrderMessageName, OnOrder);
+            messaging.RegisterNamedMessageHandler(MusicMessageName, OnMusicTrack);
             messaging.RegisterNamedMessageHandler(VoiceMessageName, OnVoice);
         }
 
-        private void OnOrder(ulong senderId, FastBufferReader reader)
+        private void OnOrder(ulong senderId, FastBufferReader reader) =>
+            ReadBytes(reader, "Order", OrderReceived);
+
+        private void OnMusicTrack(ulong senderId, FastBufferReader reader) =>
+            ReadBytes(reader, "music track", MusicTrackReceived);
+
+        private static void ReadBytes(
+            FastBufferReader reader, string label, Action<byte[]> received)
         {
             // Trust boundary: a truncated or oversized payload throws while reading; drop it.
             try
             {
                 reader.ReadValueSafe(out byte[] data);
-                OrderReceived?.Invoke(data);
+                received?.Invoke(data);
             }
             catch (OverflowException e)
             {
                 UnityEngine.Debug.LogWarning(
-                    $"Staff link: dropped a malformed Order message ({e.Message}).");
+                    $"Staff link: dropped a malformed {label} message ({e.Message}).");
             }
         }
 
@@ -189,6 +205,7 @@ namespace JewelryShop.Networking
             if (!_networkManager.IsListening) return;
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(MessageName);
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(OrderMessageName);
+            _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(MusicMessageName);
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(VoiceMessageName);
             _networkManager.Shutdown();
         }

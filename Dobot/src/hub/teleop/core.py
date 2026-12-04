@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from hub.teleop.workspace_map import REASON_DRAG_MODE, WorkspaceMap
+
 logger = logging.getLogger(__name__)
 
 UDP_PORT = 9000
@@ -89,7 +91,13 @@ class Arm(Protocol):
         """Clear the arm's alarm."""
 
     def get_mode(self) -> str:
-        """Return "enabled", "disabled", "error" or "unknown"."""
+        """Return "enabled", "disabled", "drag", "error" or "unknown"."""
+
+    def start_drag(self) -> None:
+        """Enter drag mode (StartDrag): the arm is moved by hand; mode becomes "drag"."""
+
+    def stop_drag(self) -> None:
+        """Leave drag mode (StopDrag)."""
 
     def get_error_id(self) -> int:
         """Return the arm's error id, 0 when none."""
@@ -165,7 +173,9 @@ def _engage_scale(value: Any) -> float:
     return min(max(float(value), MIN_SCALE), MAX_SCALE)
 
 
-def _parse_step(step: Any) -> tuple[Any, ...]:
+def _parse_step(
+    step: Any, workspace_map: WorkspaceMap | None = None, number: int = 0
+) -> tuple[Any, ...]:
     kind = step.get("type") if isinstance(step, dict) else None
     if kind == "move":
         x, y, z, r = (_number(step.get(axis)) for axis in "xyzr")
@@ -177,6 +187,11 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
             raise ValueError(f"move z={z:g} is outside {Z_MIN_MM:g} to {Z_MAX_MM:g} mm")
         if not R_MIN_DEG <= r <= R_MAX_DEG:
             raise ValueError(f"move r={r:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg")
+        if workspace_map is not None and (why := workspace_map.check(x, y, z, r)):
+            raise ValueError(
+                f"step {number}: move x={x:g} y={y:g} z={z:g} r={r:g} "
+                f"refused by the Workspace Map: {why}"
+            )
         return ("move", x, y, z, r)
     if kind == "pump":
         return ("pump", _pump_mode(step.get("mode")))
@@ -194,8 +209,11 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
     raise ValueError(f"unknown step: {step!r}")
 
 
-def load_presets(path: Path) -> list[Preset]:
+def load_presets(path: Path, workspace_map: WorkspaceMap | None = None) -> list[Preset]:
     """Read the Presets file; a bad Preset is kept with a reason, never clamped or run.
+
+    With a `workspace_map`, each move step must also pass `workspace_map.check`; the reach and Z
+    checks stay, so the map only makes the check stricter.
 
     A missing or unreadable file gives an empty list and a logged reason. A repeated id rejects
     that id. An entry whose id is not 1-9 is only logged: it has no button to grey out.
@@ -224,7 +242,8 @@ def load_presets(path: Path) -> list[Preset]:
                 raise ValueError("name must be a non-empty string")
             if not isinstance(steps, list) or not steps:
                 raise ValueError("steps must be a non-empty list")
-            presets[preset_id] = Preset(preset_id, name, tuple(_parse_step(s) for s in steps))
+            parsed = tuple(_parse_step(s, workspace_map, n) for n, s in enumerate(steps, 1))
+            presets[preset_id] = Preset(preset_id, name, parsed)
         except ValueError as error:
             logger.warning("[presets] %d rejected: %s", preset_id, error)
             shown = name if isinstance(name, str) else ""
@@ -243,16 +262,19 @@ class TeleopCore:
         speed_percent: int = PRESET_MAX_SPEED_PCT,
         suck_do: int = PUMP_SUCK_DO,
         blow_do: int = PUMP_BLOW_DO,
+        workspace_map: WorkspaceMap | None = None,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
         `speed_percent` is the arm's current speed setting, so a Preset can cap it and restore it.
         `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
+        `workspace_map` is kept for later; nothing checks it yet (029-02).
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
         self._arm = arm
         self._clock = clock
+        self._workspace_map = workspace_map
         self._presets = {p.id: p for p in presets}
         self._speed = speed_percent
         self._running: _Running | None = None  # one Preset at a time
@@ -308,7 +330,9 @@ class TeleopCore:
             )
         pose = self._latest_pose
         if pose and self._clock() - pose[1] < STALE_S:
-            self._safe(self._follow, pose[0])
+            reason = self._safe(self._follow, pose[0])
+            if reason == REASON_DRAG_MODE:  # the other refusals of a pose are not reported
+                self._last_result = ("pose", "refused", reason)
         reason = self._safe(self._step_preset, {"type": "preset"})
         if reason is not None:
             self._last_result = ("preset", "refused", reason)
@@ -415,6 +439,12 @@ class TeleopCore:
     def _restart_motion(self) -> None:
         self._last_sent = self._filtered = None
 
+    def _check_not_dragging(self) -> None:
+        # Asked right before every move goes to the arm: a move sent during a drag would wait 30 s
+        # and then ResetRobot. Never a cached mode.
+        if self._arm.get_mode() == "drag":
+            raise RefusedError(REASON_DRAG_MODE)
+
     def _check_can_move(self) -> None:
         if self._is_stopped:
             raise RefusedError("stop latched")
@@ -462,6 +492,8 @@ class TeleopCore:
         step = run.preset.steps[run.index]
         if self._is_stopped:  # a stop may land from the UDP thread between ticks
             return
+        if step[0] in ("move", "home"):
+            self._check_not_dragging()  # tick() ends the Preset on this refusal
         if step[0] == "move":
             self._arm.move_to(*_safe_target(*step[1:]))
         elif step[0] == "pump":
@@ -479,6 +511,7 @@ class TeleopCore:
         # A Robot Panel move (jog, move_to): ends engage, then one clamped MovJ.
         self._check_can_move()
         target = _safe_target(x_mm, y_mm, z_mm, r_deg)
+        self._check_not_dragging()
         self._end_engage()
         self._filtered = None
         self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
@@ -535,11 +568,13 @@ class TeleopCore:
             self._set_pump(mode)
         elif kind == "home":
             self._check_can_move()
+            self._check_not_dragging()
             self._end_engage()
             self._arm.move_joints(0, 0, 0, 0)
             self._restart_motion()
         elif kind == "joint":
             self._check_can_move()
+            self._check_not_dragging()
             self._end_engage()
             self._arm.move_joints(
                 float(event["j1"]),
@@ -641,6 +676,14 @@ class TeleopCore:
             or math.dist(self._filtered[:3], last[:3]) > DEADBAND_MM
             or abs(self._filtered[3] - last[3]) > R_DEADBAND_DEG
         ):
+            try:
+                self._check_not_dragging()
+            except RefusedError:
+                # The arm was moved by hand, so the Engage mapping no longer matches it: end Engage
+                # (a new one reads the pose) rather than jump back when the drag ends.
+                self._end_engage()
+                self._restart_motion()
+                raise
             self._last_sent = self._filtered  # set first: a target that errors is not resent
             self._arm.move_to(*self._filtered)
 

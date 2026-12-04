@@ -12,13 +12,16 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Tests
 {
-    // The Loupe View follows the Gem Details Panel through a real XRI selection (ADR-0029).
+    // The Loupe View opens with the held Loupe held up to the held Gem Model (ADR-0029, ADR-0032).
     [TestFixture]
     public class LoupeViewTests
     {
         private GameObject _root;
         private XRInteractionManager _manager;
         private XRDirectInteractor _interactor;
+        private XRDirectInteractor _loupeHand;
+        private PocketItem _loupeItem;
+        private Transform _head;
         private GemModel _gem;
         private GemDetailsBehaviour _details;
         private LoupeView _loupe;
@@ -36,38 +39,82 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Open_ShowsEnlargedCopyWithLegend_ClosesWithPanel()
+        public IEnumerator LateUpdate_LoupeHeldAtHeldGem_ShowsCopyWithLegendBehindLoupe()
         {
             Build();
             yield return null;
-
             Hold();
             yield return null;
-            Assert.That(_loupe.Copy, Is.Null, "closed panel, no copy");
+            Assert.That(_loupe.Copy, Is.Null, "Loupe not near, no copy");
 
-            _details.Flow.Toggle();
-            yield return null;
+            yield return HoldLoupeUntilCopy();
             Assert.That(_loupe.Copy, Is.Not.Null);
             var size = _loupe.Copy.GetComponentInChildren<MeshRenderer>().bounds.size;
             Assert.That(Mathf.Max(size.x, size.z), Is.EqualTo(0.20f).Within(0.001f));
             Assert.That(_legend.text, Is.EqualTo("Inclusions: pinpoints, needle"));
             Assert.That(_legend.gameObject.activeSelf, Is.True);
+            // Head at the origin, Loupe at z 0.45: the copy is 0.30 m further out on that line.
+            Assert.That(_loupe.Copy.position.z, Is.EqualTo(0.75f).Within(0.001f));
+        }
 
-            _details.Flow.Toggle();
+        [UnityTest]
+        public IEnumerator LateUpdate_LoupeMovedAway_HidesCopyAndLegend()
+        {
+            Build();
             yield return null;
-            yield return null;
+            Hold();
+            yield return HoldLoupeUntilCopy();
+            Assert.That(_loupe.Copy, Is.Not.Null);
+
+            _loupeHand.transform.position = new Vector3(0f, 0f, 0.2f); // the grab carries the Loupe
+            yield return Settle(() => _loupe.Copy == null);
+
             Assert.That(_loupe.Copy, Is.Null);
             Assert.That(_legend.gameObject.activeSelf, Is.False);
         }
 
         [UnityTest]
-        public IEnumerator LetGo_ClosesCopy()
+        public IEnumerator LateUpdate_PanelOpenWithoutLoupe_NoCopy()
         {
             Build();
             yield return null;
             Hold();
             _details.Flow.Toggle();
             yield return null;
+
+            Assert.That(_details.Flow.IsOpen, Is.True);
+            Assert.That(_loupe.Copy, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator LateUpdate_LoupeNotHeld_NoCopy()
+        {
+            Build();
+            yield return null;
+            Hold();
+            _loupeItem.transform.position = new Vector3(0f, 0f, 0.45f); // near, but not in a hand
+            yield return null;
+
+            Assert.That(_loupe.Copy, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator LateUpdate_GemNotHeld_NoCopy()
+        {
+            Build();
+            yield return null;
+            yield return HoldLoupeUntilCopy();
+
+            Assert.That(_loupe.Copy, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator LateUpdate_GemLetGo_ClosesCopy()
+        {
+            Build();
+            yield return null;
+            Hold();
+            yield return HoldLoupeUntilCopy();
             Assert.That(_loupe.Copy, Is.Not.Null);
 
             _manager.SelectExit((IXRSelectInteractor)_interactor,
@@ -84,8 +131,7 @@ namespace JewelryShop.Tests
             Build();
             yield return null;
             Hold();
-            _details.Flow.Toggle();
-            yield return null;
+            yield return HoldLoupeUntilCopy();
 
             var turned = Quaternion.Euler(10f, 70f, 25f);
             _gem.transform.Find("Visual").rotation = turned;
@@ -100,8 +146,7 @@ namespace JewelryShop.Tests
             Build();
             yield return null;
             Hold();
-            _details.Flow.Toggle();
-            yield return null;
+            yield return HoldLoupeUntilCopy();
 
             var copy = _loupe.Copy.gameObject;
             Assert.That(copy.GetComponentsInChildren<Collider>(), Is.Empty);
@@ -113,66 +158,66 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Copy_StaysClearOfPanelAndGem()
-        {
-            Build();
-            yield return null;
-            Hold();
-            _details.Flow.Toggle();
-            yield return null;
-
-            // No head: the panel and the copy both go to world left (-X) of the Gem.
-            float gemX = _gem.transform.position.x;
-            float copyRight = _loupe.Copy.position.x + 0.10f;
-            float panelLeft = gemX - 0.15f - 0.12f;
-            Assert.That(copyRight, Is.LessThan(panelLeft));
-        }
-
-        [UnityTest]
-        public IEnumerator TurnedOff_NoCopy_PanelStillOpens()
+        public IEnumerator LateUpdate_TurnedOff_NoCopy()
         {
             Build();
             Set(_loupe, "_isOn", false);
             yield return null;
             Hold();
-            _details.Flow.Toggle();
-            yield return null;
+            yield return HoldLoupeUntilCopy();
 
-            Assert.That(_details.Flow.IsOpen, Is.True);
             Assert.That(_loupe.Copy, Is.Null);
         }
 
         [UnityTest]
-        public IEnumerator Unwired_NoCopy_PanelStillOpens()
+        public IEnumerator LateUpdate_Unwired_NoCopy()
         {
             Build();
-            Set(_loupe, "_details", null);
+            Set(_loupe, "_loupe", null);
             LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("unwired"));
             _loupe.enabled = false;
             _loupe.enabled = true;
             yield return null;
             Hold();
-            _details.Flow.Toggle();
-            yield return null;
+            yield return HoldLoupeUntilCopy();
 
-            Assert.That(_details.Flow.IsOpen, Is.True);
             Assert.That(_loupe.Copy, Is.Null);
         }
 
         [UnityTest]
-        public IEnumerator Disable_CleansUpCopy()
+        public IEnumerator OnDisable_ShownCopy_IsDestroyed()
         {
             Build();
             yield return null;
             Hold();
-            _details.Flow.Toggle();
-            yield return null;
+            yield return HoldLoupeUntilCopy();
             Assert.That(_loupe.Copy, Is.Not.Null);
 
             _loupe.enabled = false;
             yield return null;
 
             Assert.That(GameObject.Find("LoupeCopy"), Is.Null);
+        }
+
+        private IEnumerator HoldLoupeUntilCopy()
+        {
+            HoldLoupeAt(0.05f);
+            yield return Settle(() => _loupe.Copy != null); // the grab lands first
+        }
+
+        // A grab lands over a frame or two; wait for the outcome, never past 30 frames.
+        private static IEnumerator Settle(System.Func<bool> done)
+        {
+            for (var i = 0; i < 30 && !done(); i++) yield return null;
+        }
+
+        // The Gem Model sits at z 0.5, the head at the origin; the Loupe goes gap short of the Gem.
+        private void HoldLoupeAt(float gap)
+        {
+            _loupeHand.transform.position = _loupeItem.transform.position =
+                new Vector3(0f, 0f, 0.5f - gap);
+            _manager.SelectEnter((IXRSelectInteractor)_loupeHand,
+                (IXRSelectInteractable)_loupeItem.GetComponent<XRGrabInteractable>());
         }
 
         private void Hold() =>
@@ -187,8 +232,27 @@ namespace JewelryShop.Tests
 
             var interactorGo = new GameObject("interactor");
             interactorGo.transform.SetParent(_root.transform);
+            // The grab carries the Gem Model to its hand.
+            interactorGo.transform.position = new Vector3(0f, 0f, 0.5f);
             interactorGo.AddComponent<SphereCollider>().isTrigger = true;
             _interactor = interactorGo.AddComponent<XRDirectInteractor>();
+
+            var loupeHandGo = new GameObject("loupeHand");
+            loupeHandGo.transform.SetParent(_root.transform);
+            loupeHandGo.AddComponent<SphereCollider>().isTrigger = true;
+            _loupeHand = loupeHandGo.AddComponent<XRDirectInteractor>();
+
+            _head = new GameObject("head").transform;
+            _head.SetParent(_root.transform);
+
+            var loupeItemGo = new GameObject("loupeItem");
+            loupeItemGo.SetActive(false);
+            loupeItemGo.transform.SetParent(_root.transform);
+            loupeItemGo.AddComponent<BoxCollider>();
+            loupeItemGo.AddComponent<Rigidbody>();
+            loupeItemGo.AddComponent<XRGrabInteractable>();
+            _loupeItem = loupeItemGo.AddComponent<PocketItem>();
+            loupeItemGo.SetActive(true);
 
             var entry = ScriptableObject.CreateInstance<GemCatalogEntry>();
             Set(entry, "_gemName", "Ruby");
@@ -204,6 +268,7 @@ namespace JewelryShop.Tests
             gemGo.AddComponent<BoxCollider>();
             gemGo.AddComponent<Rigidbody>();
             gemGo.AddComponent<XRGrabInteractable>();
+            gemGo.transform.position = new Vector3(0f, 0f, 0.5f);
             var visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
             visual.name = "Visual";
             Object.Destroy(visual.GetComponent<Collider>());
@@ -232,6 +297,8 @@ namespace JewelryShop.Tests
             loupeGo.transform.SetParent(_root.transform);
             _loupe = loupeGo.AddComponent<LoupeView>();
             Set(_loupe, "_details", _details);
+            Set(_loupe, "_loupe", _loupeItem);
+            Set(_loupe, "_head", _head);
             Set(_loupe, "_legend", _legend);
             Set(_loupe, "_inclusionMaterial",
                 new Material(Shader.Find("Universal Render Pipeline/Unlit")));
