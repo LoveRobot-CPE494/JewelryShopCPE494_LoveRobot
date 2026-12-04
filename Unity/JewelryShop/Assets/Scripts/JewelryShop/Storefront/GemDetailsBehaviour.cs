@@ -45,10 +45,6 @@ namespace JewelryShop.Storefront
         /// <summary>The held Gem Model's transform, or null when nothing is held.</summary>
         public Transform HeldGem => _gem != null ? _gem.transform : null;
 
-        /// <summary>The panel's transform, or null when unwired; the Loupe View sits beside it.
-        /// </summary>
-        public Transform Panel => _panel != null ? _panel.transform : null;
-
         private bool IsWired => _interactor != null && _panel != null && _text != null;
 
         private void Awake() => _shortcuts = new Shortcuts();

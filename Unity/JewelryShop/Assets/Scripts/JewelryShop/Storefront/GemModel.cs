@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Storefront
 {
@@ -20,6 +21,7 @@ namespace JewelryShop.Storefront
         [Tooltip("Sold out tag text size.")]
         [SerializeField] private float _soldOutTagFontSize = 0.1f;
 
+        private readonly GemSelectFilter _selectFilter = new GemSelectFilter();
         private XRGrabInteractable _grab;
         private TextMeshPro _soldOutTag;
         private Rigidbody _body;
@@ -81,6 +83,8 @@ namespace JewelryShop.Storefront
             if (_grab == null) return;
             _grab.selectEntered.AddListener(OnGrabbed);
             _grab.selectExited.AddListener(OnReleased);
+            _grab.hoverEntered.AddListener(OnHovered);
+            _grab.selectFilters.Add(_selectFilter);
         }
 
         private void OnDisable()
@@ -89,9 +93,19 @@ namespace JewelryShop.Storefront
             {
                 _grab.selectEntered.RemoveListener(OnGrabbed);
                 _grab.selectExited.RemoveListener(OnReleased);
+                _grab.hoverEntered.RemoveListener(OnHovered);
+                _grab.selectFilters.Remove(_selectFilter);
             }
             _timer.Grab();
             if (_isFlying) EndFlight();
+        }
+
+        // #355: picked up by the index Trigger. Installed on first hover; a press on that very
+        // frame is missed.
+        private static void OnHovered(HoverEnterEventArgs args)
+        {
+            if (args.interactorObject is XRBaseInputInteractor interactor)
+                GemPickupInput.Install(interactor);
         }
 
         // Leave the body to XRI: it has already set up the held Rigidbody.

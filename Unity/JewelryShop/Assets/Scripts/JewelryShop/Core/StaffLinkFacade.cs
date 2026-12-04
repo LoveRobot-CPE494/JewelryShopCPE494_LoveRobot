@@ -29,6 +29,11 @@ namespace JewelryShop.Core
             {
                 if (OrderCodec.TryDecode(data, out var order)) OrderReceived?.Invoke(order);
             };
+            _link.MusicTrackReceived += data =>
+            {
+                if (MusicTrackCodec.TryDecode(data, out var state))
+                    MusicTrackReceived?.Invoke(state);
+            };
         }
 
         /// <summary>Raised when the other end sends a Staff Call message.</summary>
@@ -44,6 +49,16 @@ namespace JewelryShop.Core
 
         /// <summary>Send the current Order; the link drops it when not connected.</summary>
         public void SendOrder(Order order) => _link.SendOrder(OrderCodec.Encode(order));
+
+        /// <summary>Raised when the Staff Console says which track it plays (#111).</summary>
+        public event Action<MusicTrackState> MusicTrackReceived;
+
+        /// <summary>Send the current track; the link drops it when not connected.</summary>
+        public void SendMusicTrack(MusicTrackState state)
+        {
+            var data = MusicTrackCodec.Encode(state);
+            if (data != null) _link.SendMusicTrack(data);
+        }
 
         /// <summary>Whether the link is connected right now (as of the last tick).</summary>
         public bool IsConnected => _isConnected;

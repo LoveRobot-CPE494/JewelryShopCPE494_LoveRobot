@@ -225,6 +225,41 @@ namespace JewelryShop.Tests
             Assert.That(MusicShuffle.Next(0, -1, 3), Is.EqualTo(-1));
 
         [Test]
+        public void Follower_StaffTrack_IsFollowedAtItsPosition()
+        {
+            var follower = new MusicFollower();
+            follower.Receive(new MusicTrackState("A", 30f), 100);
+            Assert.That(follower.TryGetTarget(101.5, out var target), Is.True);
+            Assert.That(target.TrackName, Is.EqualTo("A"));
+            Assert.That(target.PositionSeconds, Is.EqualTo(31.5f).Within(1e-3f));
+        }
+
+        [Test]
+        public void Follower_NothingReceived_PlaysItsOwn() =>
+            Assert.That(new MusicFollower().TryGetTarget(5, out _), Is.False);
+
+        [Test]
+        public void Follower_LinkDropped_PlaysItsOwnUntilReconnect()
+        {
+            var follower = new MusicFollower();
+            follower.Receive(new MusicTrackState("A", 30f), 100);
+            follower.Clear();
+            Assert.That(follower.TryGetTarget(100.1, out _), Is.False);
+            follower.Receive(new MusicTrackState("B", 5f), 200);
+            Assert.That(follower.TryGetTarget(200, out var target), Is.True);
+            Assert.That(target.TrackName, Is.EqualTo("B"));
+        }
+
+        [Test]
+        public void Follower_MessagesStopped_PlaysItsOwn()
+        {
+            var follower = new MusicFollower();
+            follower.Receive(new MusicTrackState("A", 30f), 100);
+            Assert.That(follower.TryGetTarget(
+                100 + MusicFollower.StaleSeconds + 0.1, out _), Is.False);
+        }
+
+        [Test]
         public void MusicPlayer_Toggle_TurnsMusicOffAndOn()
         {
             var go = new GameObject("MusicPlayer");

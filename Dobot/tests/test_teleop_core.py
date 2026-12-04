@@ -22,6 +22,7 @@ from hub.teleop.core import (
     TeleopCore,
     load_presets,
 )
+from hub.teleop.workspace_map import PlaceholderWorkspaceMap
 
 PRESETS_FILE = Path(__file__).parents[1] / "presets.json"
 EXAMPLES = json.loads(
@@ -87,6 +88,14 @@ class FakeArm:
 
     def get_error_id(self) -> int:
         return self.error_id
+
+    def start_drag(self) -> None:
+        self.calls.append(("start_drag",))
+        self.mode = "drag"
+
+    def stop_drag(self) -> None:
+        self.calls.append(("stop_drag",))
+        self.mode = "enabled"
 
     @property
     def moves(self) -> list[tuple[object, ...]]:
@@ -728,6 +737,63 @@ def move(x: float = 300, y: float = 0, z: float = 50, r: float = 0) -> dict:
 
 def by_id(presets: list[Preset]) -> dict[int, Preset]:
     return {p.id: p for p in presets}
+
+
+class RefusingMap:
+    """A fake Workspace Map that refuses one pose and allows the rest."""
+
+    def __init__(self, refused: tuple[float, ...], reason: str = "below Floor Surface") -> None:
+        self.refused, self.reason = refused, reason
+        self.asked: list[tuple[float, ...]] = []
+
+    def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        self.asked.append((x_mm, y_mm, z_mm, r_deg))
+        return self.reason if (x_mm, y_mm, z_mm, r_deg) == self.refused else None
+
+
+def test_a_move_step_the_map_refuses_marks_the_preset_invalid_naming_step_and_reason(
+    tmp_path: Path,
+) -> None:
+    path = write_presets(
+        tmp_path,
+        {"id": 1, "name": "Bad", "steps": [move(), {"type": "wait", "ms": 10}, move(x=320)]},
+        {"id": 2, "name": "Good", "steps": [move()]},
+    )
+
+    presets = by_id(load_presets(path, RefusingMap((320.0, 0.0, 50.0, 0.0))))
+
+    assert presets[1].steps == ()
+    assert presets[1].reason == (
+        "step 3: move x=320 y=0 z=50 r=0 refused by the Workspace Map: below Floor Surface"
+    )
+    assert presets[2].reason == "" and len(presets[2].steps) == 1
+
+
+def test_a_preset_whose_steps_the_map_allows_stays_valid(tmp_path: Path) -> None:
+    path = write_presets(tmp_path, {"id": 1, "name": "Fine", "steps": [move(), {"type": "home"}]})
+    workspace_map = RefusingMap((1.0, 1.0, 1.0, 1.0))
+
+    (preset,) = load_presets(path, workspace_map)
+
+    assert preset.reason == "" and len(preset.steps) == 2
+    assert workspace_map.asked == [(300.0, 0.0, 50.0, 0.0)]  # only the move step was asked
+
+
+def test_the_reach_check_still_applies_when_the_map_allows_everything(tmp_path: Path) -> None:
+    path = write_presets(tmp_path, {"id": 1, "name": "Far", "steps": [move(x=500)]})
+
+    (preset,) = load_presets(path, PlaceholderWorkspaceMap())
+
+    assert "outside reach" in preset.reason
+
+
+def test_status_lists_the_map_reason_for_a_refused_preset(tmp_path: Path, clock: Clock) -> None:
+    path = write_presets(tmp_path, {"id": 1, "name": "Bad", "steps": [move()]})
+    presets = load_presets(path, RefusingMap((300.0, 0.0, 50.0, 0.0), "unmeasured"))
+
+    entry = TeleopCore(FakeArm(), clock, presets).status()["presets"][0]
+
+    assert entry["valid"] is False and "unmeasured" in entry["reason"]
 
 
 def test_shipped_presets_load_valid_with_the_default_z_min() -> None:
@@ -1504,3 +1570,20 @@ def test_disable_sets_the_pump_off_even_when_the_disable_command_fails(
     assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
     assert core.status()["pump"] == "off"
     assert core.status()["result"] == "refused"
+
+
+def test_fake_and_dry_run_arms_drag_and_back() -> None:
+    for arm in (FakeArm(), DryRunArm()):
+        arm.start_drag()
+        assert arm.get_mode() == "drag"
+        arm.stop_drag()
+        assert arm.get_mode() == "enabled"
+
+
+def test_core_takes_an_optional_workspace_map_without_changing_behaviour() -> None:
+
+    arm = FakeArm()
+    core = TeleopCore(arm, workspace_map=PlaceholderWorkspaceMap())
+    core.receive(b'{"type": "move_to", "x": 300, "y": 0, "z": 50, "r": 0}')
+    core.tick()
+    assert arm.moves == [(300.0, 0.0, 50.0, 0.0)]

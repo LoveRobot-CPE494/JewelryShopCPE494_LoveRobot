@@ -29,6 +29,9 @@ namespace JewelryShop.Networking
         private StaffCallSession _session;
         private string _microphoneText = "";
 
+        /// <summary>The Staff Link this end uses; null when not wired.</summary>
+        public StaffLinkBehaviour Link => _link;
+
         /// <summary>The session, available from Start on (null before).</summary>
         public StaffCallSession Session => _session;
 

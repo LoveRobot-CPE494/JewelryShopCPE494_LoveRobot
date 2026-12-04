@@ -27,6 +27,10 @@ namespace JewelryShop.Tests
             public void SendOrder(byte[] payload) => SentOrders.Add(payload);
             public event System.Action<byte[]> OrderReceived;
             public void ReceiveOrder(byte[] payload) => OrderReceived?.Invoke(payload);
+            public readonly List<byte[]> SentTracks = new List<byte[]>();
+            public void SendMusicTrack(byte[] payload) => SentTracks.Add(payload);
+            public event System.Action<byte[]> MusicTrackReceived;
+            public void ReceiveTrack(byte[] payload) => MusicTrackReceived?.Invoke(payload);
             public void Receive(StaffCallMessage message) => MessageReceived?.Invoke(message);
         }
 
@@ -44,6 +48,36 @@ namespace JewelryShop.Tests
             var connectsBefore = link.Connects;
             facade.Tick(10);
             Assert.That(link.Connects, Is.EqualTo(connectsBefore + 1));
+        }
+
+        [Test]
+        public void MusicTrack_SentAndReceived_KeepsNameAndPosition()
+        {
+            var link = new FakeLink();
+            var facade = new StaffLinkFacade(link, RetrySeconds, AttemptTimeoutSeconds);
+            var received = new List<MusicTrackState>();
+            facade.MusicTrackReceived += received.Add;
+            facade.SendMusicTrack(new MusicTrackState("If the Sky Clears é", 61.25f));
+            link.ReceiveTrack(link.SentTracks[0]);
+            Assert.That(received.Count, Is.EqualTo(1));
+            Assert.That(received[0].TrackName, Is.EqualTo("If the Sky Clears é"));
+            Assert.That(received[0].PositionSeconds, Is.EqualTo(61.25f).Within(0.001f));
+        }
+
+        [TestCase(null)]
+        [TestCase(new byte[] { })]
+        [TestCase(new byte[] { 0, 0, 0, 1 })]
+        [TestCase(new byte[] { 255, 255, 255, 255, 65 })]
+        [TestCase(new byte[] { 0, 0, 0, 1, 255 })]
+        public void MusicTrack_Malformed_IsDropped(byte[] payload)
+        {
+            var link = new FakeLink();
+            var facade = new StaffLinkFacade(link, RetrySeconds, AttemptTimeoutSeconds);
+            var received = 0;
+            facade.MusicTrackReceived += _ => received++;
+            link.ReceiveTrack(payload);
+            link.ReceiveTrack(new byte[1000]);
+            Assert.That(received, Is.Zero);
         }
 
         [Test]
