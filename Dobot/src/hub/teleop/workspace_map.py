@@ -256,14 +256,21 @@ class MeasuredWorkspaceMap:
         """Return why the pose is refused (a `REASON_*` string), or None when allowed."""
         if not inside_reach_edge(self._edge, np.array(x_mm), np.array(y_mm)):
             return REASON_OUTSIDE_EDGE  # NaN lands here too: every comparison with it is False
-        around = self._samples_around(x_mm, y_mm)
-        if around is None or not self._is_near[around].all():
+        floor_mm = self.floor_height(x_mm, y_mm)
+        if floor_mm is None:
             return REASON_UNMEASURED
-        if not z_mm >= self._heights_mm[around].max() - _FLOOR_TOLERANCE_MM:
+        if not z_mm >= floor_mm - _FLOOR_TOLERANCE_MM:
             return REASON_BELOW_FLOOR
         if not z_mm <= self._z_max_mm:
             return REASON_ABOVE_Z_MAX
         return None
+
+    def floor_height(self, x_mm: float, y_mm: float) -> float | None:
+        """Return the Floor Surface height (mm) at the spot, or None when it is unmeasured."""
+        around = self._samples_around(x_mm, y_mm)
+        if around is None or not self._is_near[around].all():
+            return None
+        return float(self._heights_mm[around].max())
 
     def coverage(self) -> Coverage:
         """Return the grid, Floor Surface heights, measured mask and Reach Edge."""
