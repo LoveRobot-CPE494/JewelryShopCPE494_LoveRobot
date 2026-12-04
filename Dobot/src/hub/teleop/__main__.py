@@ -2,36 +2,85 @@
 
     python -m hub.teleop --dry-run          # no arm: log each command instead
     python -m hub.teleop --ip 192.168.1.6   # the real arm (Robot pen)
+
+With a Workspace Map file (ADR-0034) every Teleop move is checked against it; without one, or
+with a bad one, the estimated clamps apply and the log says so loudly.
 """
 
 import argparse
+import importlib.util
 import json
 import logging
+import _thread
 import socket
+import subprocess
+import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from hub.dashboard import TcpDashboard
 from hub.teleop.beacon import start_beacon
 from hub.teleop.core import (
+    MAX_REACH_MM,
+    MIN_REACH_MM,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
     STATUS_HZ,
     STATUS_PORT,
     UDP_PORT,
+    Z_MAX_MM,
+    Z_MIN_MM,
     TeleopCore,
+    load_bridge_workspace_map,
     load_presets,
 )
 from hub.teleop.mg400_arm import MG400Arm
+from hub.teleop.record_map import MapRecorder, run_keys
+from hub.teleop.workspace_map import WorkspaceMap, WorkspaceMapError, load_map_file
 
 logger = logging.getLogger("hub.teleop")
 
 DASHBOARD_PORT = 29999
 MOTION_PORT = 30003
 DEFAULT_PRESETS = Path(__file__).parents[3] / "presets.json"  # Dobot/presets.json
+DEFAULT_WORKSPACE_MAP = Path(__file__).parents[3] / "config" / "workspace_map.json"
 _DATAGRAM_BYTES = 4096
+
+
+def start_map_plot(
+    path: Path,
+    *,
+    popen: Callable[[list[str]], object] = subprocess.Popen,
+    has_matplotlib: Callable[[], bool] = lambda: importlib.util.find_spec("matplotlib") is not None,
+) -> None:
+    """Open the coverage plot of `path` in its own process, so the Bridge never loads matplotlib."""
+    if not has_matplotlib():
+        logger.warning("[plot] no coverage plot: matplotlib is missing (pip install -e Dobot[map])")
+        return
+    popen([sys.executable, "-m", "hub.teleop.map_plot", str(path)])
+    logger.info("[plot] coverage plot of %s opened in its own window", path)
+
+
+def load_workspace_map_or_warn(path: Path) -> WorkspaceMap | None:
+    """Build the Workspace Map from `path`, or return None (the clamps) and warn loudly."""
+    start_s = time.perf_counter()
+    try:
+        workspace_map = load_bridge_workspace_map(path)
+    except WorkspaceMapError as error:
+        logger.warning(
+            "[map] !!! NO WORKSPACE MAP: %s. Using the ESTIMATED clamps instead (reach %g-%g mm,"
+            " Z %g-%g mm), which know nothing about the table or obstacles.",
+            error,
+            MIN_REACH_MM,
+            MAX_REACH_MM,
+            Z_MIN_MM,
+            Z_MAX_MM,
+        )
+        return None
+    logger.info("[map] %s: grid built in %.0f ms", path, (time.perf_counter() - start_s) * 1000)
+    return workspace_map
 
 
 def _log_call(name: str, *args: object) -> None:
@@ -63,6 +112,16 @@ class DryRunArm:
     def get_mode(self) -> str:
         """Return the mode the last enable or disable left."""
         return self._mode
+
+    def start_drag(self) -> None:
+        """Log StartDrag; the mode becomes "drag"."""
+        _log_call("start_drag")
+        self._mode = "drag"
+
+    def stop_drag(self) -> None:
+        """Log StopDrag; the mode goes back to "enabled"."""
+        _log_call("stop_drag")
+        self._mode = "enabled"
 
     def get_error_id(self) -> int:
         """Return 0: a dry run has no alarms."""
@@ -130,6 +189,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--presets", type=Path, default=DEFAULT_PRESETS, help="Preset Actions file (JSON)"
     )
+    parser.add_argument(
+        "--workspace-map",
+        type=Path,
+        default=DEFAULT_WORKSPACE_MAP,
+        help="Workspace Map file (JSON); missing or bad: the estimated clamps",
+    )
     parser.add_argument("--dry-run", action="store_true", help="no arm: log each command")
     parser.add_argument("--beacon-ip", help="LAN address to announce (default: auto-picked)")
     parser.add_argument(
@@ -138,22 +203,41 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--blow-do", type=int, default=PUMP_BLOW_DO, help="the pump's blow output (DO number)"
     )
+    parser.add_argument(
+        "--record-map",
+        type=Path,
+        metavar="FILE",
+        help="record the Workspace Map to FILE from console keys while Teleop runs",
+    )
+    parser.add_argument(
+        "--no-plot",
+        action="store_true",
+        help="with --record-map, do not open the coverage plot window (e.g. over SSH)",
+    )
     args = parser.parse_args(argv)
     if args.suck_do == args.blow_do:
         parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if args.record_map and args.record_map.exists():
+        try:
+            load_map_file(args.record_map)  # fail before the arm is enabled
+        except WorkspaceMapError as error:
+            parser.error(str(error))
 
+    workspace_map = load_workspace_map_or_warn(args.workspace_map)  # before the arm connects
     mg400 = None
     if not args.dry_run:
         mg400 = MG400Arm(TcpDashboard(args.ip, DASHBOARD_PORT), TcpDashboard(args.ip, MOTION_PORT))
         mg400.enable()
         mg400.set_speed(args.speed)
+    arm = mg400 or DryRunArm()
     core = TeleopCore(
-        mg400 or DryRunArm(),
-        presets=load_presets(args.presets),
+        arm,
+        presets=load_presets(args.presets, workspace_map),
         speed_percent=args.speed,
         suck_do=args.suck_do,
         blow_do=args.blow_do,
+        workspace_map=workspace_map,
     )
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -162,6 +246,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     last_sender: list[str] = []  # the receive thread writes it, the status thread reads it
     threading.Thread(target=_receive_forever, args=(sock, core, last_sender), daemon=True).start()
     threading.Thread(target=_send_status_forever, args=(core, last_sender), daemon=True).start()
+    if args.record_map:  # Q stops the Bridge like Ctrl+C
+        recorder = MapRecorder(arm, args.record_map)
+        if not args.no_plot:
+            start_map_plot(args.record_map)
+        threading.Thread(
+            target=run_keys, args=(recorder, _thread.interrupt_main), daemon=True
+        ).start()
     stop_beacon = start_beacon(args.port, args.ip, args.beacon_ip)
     try:
         core.run()

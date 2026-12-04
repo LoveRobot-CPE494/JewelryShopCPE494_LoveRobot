@@ -11,7 +11,7 @@ The jewelry store in the virtual world where a Customer browses and buys through
 _Avoid_: AR shop, shop scene, AR storefront
 
 **Controller**:
-The Quest 3's hand controllers, left and right (the team first thought it had only a right one), used as the "hands" of the Customer. The right Controller is also the Maintenance Operator's hand that drives the arm in Teleop; the left plays no part in driving the arm, but opens the Robot Panel in AR Mode ([ADR-0021](Docs/adr/0021-two-controllers-in-the-storefront.md), [ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
+The Quest 3's hand controllers, left and right (the team first thought it had only a right one), used as the "hands" of the Customer. The right Controller is also the Maintenance Operator's hand that drives the arm in Teleop; the left plays no part in driving the arm, but opens the Robot Panel in AR Mode and marks points for the Room Map ([ADR-0021](Docs/adr/0021-two-controllers-in-the-storefront.md), [ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md), [ADR-0035](Docs/adr/0035-controller-room-map-for-layout-planning.md))
 _Avoid_: gripper (that word means the arm's end effector, see Suction Cup), joystick, hand
 
 **Customer**:
@@ -183,15 +183,15 @@ The one Input System asset that defines every key, mouse input and Controller bu
 _Avoid_: keymap, hotkeys file, key bindings
 
 **Staff Room**:
-The back room behind the Storefront, where the Staff Avatar waits while no Staff Call is being served. The Customer can see in from the Storefront. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
+The staff area inside the shop, where the Staff Avatar waits while no Staff Call is being served. The Customer can see it from the Storefront. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
 _Avoid_: back office, backstage
 
 **Staff Door**:
-The door between the Storefront and the Staff Room
+The spot beside the Staff Room where Answer warps the Staff Avatar. It is not a door that opens
 _Avoid_: back door
 
 **Front Door**:
-The glass door between the Storefront and the Street. Like the Staff Door, it opens by itself for the Customer or the Staff Avatar and closes again behind them
+The glass door between the Storefront and the Street. It opens by itself for the Customer or the Staff Avatar and closes again behind them
 _Avoid_: entrance, main door
 
 **Street**:
@@ -199,7 +199,7 @@ The one block of road outside the Front Door, where the Customer and the Staff A
 _Avoid_: outside, city, exterior
 
 **Decor**:
-Everything in the Storefront, the Staff Room and the Street that is only there to look at and is never picked up. Decorative jewelry is never a Gem Model and stays out of the Customer's reach
+Everything in the Storefront, the Staff Room and the Street that is only there to look at and is never picked up. Decorative jewelry is never a Gem Model and stays out of the Customer's reach, except the two shelf crystals, which are only never grabbable
 _Avoid_: props, decoration
 
 **Customer Avatar**:
@@ -334,6 +334,26 @@ _Avoid_: macro, script, routine
 **Robot Status**:
 The packet the Teleop Bridge sends back to the Quest a few times a second: robot mode, error, pose, pump state, Stop latch, last command result, the Preset list and the running Preset's progress ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
 _Avoid_: feedback (that is the MG400's port 30004), telemetry, ack
+
+**Workspace Map**:
+The space the Suction Cup tip may move in, measured by touching the tip to points around the real setup: a Floor Surface bounded by a Reach Edge. The Teleop Bridge's safe workspace once one is recorded ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md))
+_Avoid_: reach map, envelope, safe zone
+
+**Floor Surface**:
+The lowest height the tip may go at each point on the table, joined from the touched points on the table and on top of each obstacle, with each obstacle widened sideways by a margin ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md))
+_Avoid_: heightmap, terrain, ground
+
+**Reach Edge**:
+The closed loop traced with the tip around the outer edge of where the arm can go. With a Workspace Map it is the reach limit, capped on each move by the arm's own solver ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0036](Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md))
+_Avoid_: boundary, reach band (that is the estimated 225–365 mm fallback), fence
+
+**Room Map**:
+The objects around the arm, each a named box measured with the left Controller, kept for planning the layout and never for safety ([ADR-0035](Docs/adr/0035-controller-room-map-for-layout-planning.md))
+_Avoid_: obstacle map, nested diagram
+
+**Arm Calibration**:
+The three touches of a Controller to the Suction Cup that tie headset space to the arm's coordinates for the Room Map ([ADR-0035](Docs/adr/0035-controller-room-map-for-layout-planning.md))
+_Avoid_: registration, alignment, calibrate (that is the MG400's test message)
 
 **Dropped Gem**:
 A Gem Piece lying on the MG400's table or on the Gem Stock but not in any Stock Slot

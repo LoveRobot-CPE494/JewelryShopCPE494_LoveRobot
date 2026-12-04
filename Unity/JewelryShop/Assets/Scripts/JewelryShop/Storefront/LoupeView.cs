@@ -4,21 +4,24 @@ using UnityEngine;
 
 namespace JewelryShop.Storefront
 {
-    /// <summary>The Loupe View (ADR-0029): while the Gem Details Panel is open, an enlarged copy
-    /// of the held Gem Model floats beside the panel, turns with the Gem Model and shows its
-    /// Inclusions. Look only: the copy has no collider, Rigidbody, interactable or Order
-    /// behaviour, and goes with the panel.</summary>
-    [DefaultExecutionOrder(1)] // after GemDetailsBehaviour has placed the panel
+    /// <summary>The Loupe View (ADR-0029, ADR-0032): while the held Loupe is held up to the held
+    /// Gem Model, an enlarged copy floats just behind the Loupe, turns with the Gem Model and
+    /// shows its Inclusions. Look only: the copy has no collider, Rigidbody, interactable or
+    /// Order behaviour, and goes when the Loupe moves away.</summary>
     public class LoupeView : MonoBehaviour
     {
-        [Tooltip("The Gem Details Panel; unwired = no Loupe View (the panel is unaffected).")]
+        [Tooltip("The Gem Details Behaviour, for the held Gem Model; unwired = no Loupe View.")]
         [SerializeField] private GemDetailsBehaviour _details;
+        [Tooltip("The Loupe (its Pocket Item); unwired = no Loupe View.")]
+        [SerializeField] private PocketItem _loupe;
+        [Tooltip("Show/hide distances, copy distance and the optional facing check. The "
+            + "Loupe prefab's forward (blue axis) must point out of the Loupe's front.")]
+        [SerializeField]
+        private LoupeOnGemSettings _loupeOnGem = LoupeOnGemSettings.Defaults;
         [Tooltip("Untick to turn the Loupe View off (e.g. the headset drops frames).")]
         [SerializeField] private bool _isOn = true;
         [Tooltip("Metres: the copy's largest horizontal size.")]
         [SerializeField] private float _widthM = 0.20f;
-        [Tooltip("Metres to the Customer's left of the Gem Details Panel's center.")]
-        [SerializeField] private float _sideOffsetM = 0.27f;
         [Tooltip("0-1: how far Inclusions stand out from the Gem color (dark on a light Gem, "
             + "light on a dark one).")]
         [Range(0f, 1f)]
@@ -33,20 +36,25 @@ namespace JewelryShop.Storefront
 
         private GameObject _copy;
         private Transform _source;
+        private Transform _heldIgnoringLoupe;
         private Material _runtimeMaterial;
         private bool _hasWarnedMaterial;
         private bool _hasWarnedLegend;
         private bool _hasWarnedDetails;
+        private bool _hasWarnedHead;
+        private bool _wasShown;
+        private Vector3 _copyPosition;
 
         /// <summary>The copy's root while shown; null when closed.</summary>
         public Transform Copy => _copy != null ? _copy.transform : null;
 
         private void OnEnable()
         {
-            if (_details == null && !_hasWarnedDetails)
+            if ((_details == null || _loupe == null) && !_hasWarnedDetails)
             {
                 _hasWarnedDetails = true;
-                Debug.LogWarning("LoupeView: Gem Details Panel is unwired; no Loupe View.", this);
+                Debug.LogWarning(
+                    "LoupeView: Gem Details or Loupe is unwired; no Loupe View.", this);
             }
         }
 
@@ -54,14 +62,40 @@ namespace JewelryShop.Storefront
 
         private void LateUpdate()
         {
-            var isOpen = _isOn && _details != null && _details.Panel != null
-                && _details.Flow.IsOpen;
-            var held = isOpen ? _details.HeldGem : null;
-            if (held == null) { Close(); return; }
+            var held = _isOn && _details != null && _loupe != null ? _details.HeldGem : null;
+            var head = _head != null ? _head : (Camera.main != null ? Camera.main.transform : null);
+            if (held != null && head == null && !_hasWarnedHead)
+            {
+                _hasWarnedHead = true;
+                Debug.LogWarning("LoupeView: no head (wire it or tag a Main Camera).", this);
+            }
+            if (held == null || head == null) { _wasShown = false; Close(); return; }
+
+            if (held != _heldIgnoringLoupe) IgnoreCollisions(held);
+            var loupe = _loupe.transform;
+            var result = LoupeOnGem.Next(ToCore(loupe.position), ToCore(loupe.forward),
+                ToCore(held.position), ToCore(head.position), _loupe.IsHeld, true, _wasShown,
+                _loupeOnGem);
+            _wasShown = result.IsShown;
+            if (!_wasShown) { Close(); return; }
+            _copyPosition = new Vector3(
+                result.CopyPosition.X, result.CopyPosition.Y, result.CopyPosition.Z);
             if (held != _source) Open(held);
             if (_copy == null) return;
-            Follow(held);
+            Follow(held, head);
         }
+
+        // The held Gem Model is physics-driven (#375): a Loupe held up to it must not shove it.
+        // Persists for the colliders' lifetime; Loupe and Gem Model never need to touch.
+        private void IgnoreCollisions(Transform held)
+        {
+            _heldIgnoringLoupe = held;
+            foreach (var gemCollider in held.GetComponentsInChildren<Collider>())
+                foreach (var loupeCollider in _loupe.GetComponentsInChildren<Collider>())
+                    Physics.IgnoreCollision(gemCollider, loupeCollider);
+        }
+
+        private static InclusionVec3 ToCore(Vector3 v) => new InclusionVec3(v.x, v.y, v.z);
 
         private void Open(Transform held)
         {
@@ -159,20 +193,16 @@ namespace JewelryShop.Storefront
             _legend.gameObject.SetActive(true);
         }
 
-        private void Follow(Transform held)
+        private void Follow(Transform held, Transform head)
         {
             var visual = held.Find("Visual");
             _copy.transform.rotation = (visual != null ? visual : held).rotation;
-            var head = _head != null ? _head : (Camera.main != null ? Camera.main.transform : null);
-            var left = head != null
-                ? -Vector3.ProjectOnPlane(head.right, Vector3.up).normalized
-                : Vector3.left;
-            _copy.transform.position = _details.Panel.position + left * _sideOffsetM;
+            _copy.transform.position = _copyPosition;
             if (_legend == null) return;
             var legendTransform = _legend.transform;
             legendTransform.position =
                 _copy.transform.position + Vector3.down * (_widthM * 0.5f + 0.03f);
-            var toLegend = head != null ? legendTransform.position - head.position : Vector3.zero;
+            var toLegend = legendTransform.position - head.position;
             if (toLegend != Vector3.zero)
                 legendTransform.rotation = Quaternion.LookRotation(toLegend);
         }

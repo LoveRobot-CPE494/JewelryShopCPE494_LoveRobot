@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
 
 namespace JewelryShop.Core
 {
@@ -11,11 +9,11 @@ namespace JewelryShop.Core
         /// <summary>Copies one Gem Catalog Entry's facts. The quality texts are empty when the
         /// Gem has none (a colored Gem has no Color Grade or Cut Grade).</summary>
         public GemDetails(
-            string name, GemKey key, float carat, string clarity, string origin, int priceBaht,
+            string name, GemKey key, float carat, string clarity, int priceBaht,
             string colorQuality = "", string colorGrade = "", string cutGrade = "",
             string clarityExplanation = "")
         {
-            Name = name; Key = key; Carat = carat; Clarity = clarity; Origin = origin;
+            Name = name; Key = key; Carat = carat; Clarity = clarity ?? "";
             PriceBaht = priceBaht;
             ColorQuality = colorQuality ?? ""; ColorGrade = colorGrade ?? "";
             CutGrade = cutGrade ?? ""; ClarityExplanation = clarityExplanation ?? "";
@@ -33,9 +31,6 @@ namespace JewelryShop.Core
         /// <summary>Clarity grade, e.g. "VS1".</summary>
         public string Clarity { get; }
 
-        /// <summary>Where the gem comes from.</summary>
-        public string Origin { get; }
-
         /// <summary>Price of one Gem in baht.</summary>
         public int PriceBaht { get; }
 
@@ -50,30 +45,6 @@ namespace JewelryShop.Core
 
         /// <summary>Plain words after the Clarity; empty when there are none.</summary>
         public string ClarityExplanation { get; }
-
-        /// <summary>Panel text: the name as heading, the facts and quality lines, the Price
-        /// last. A quality line with no data is left out.</summary>
-        public string[] Lines()
-        {
-            var lines = new List<string>
-            {
-                Name,
-                "Cut: " + Key.Cut,
-                "Color: " + Key.Color,
-            };
-            if (ColorGrade.Length > 0)
-                lines.Add("Color Grade: " + ColorGrade + " ("
-                    + ColorGradeScale.Group(ColorGrade) + ")");
-            else if (ColorQuality.Length > 0) lines.Add("Color quality: " + ColorQuality);
-            if (CutGrade.Length > 0) lines.Add("Cut Grade: " + CutGrade);
-            lines.Add("Carat: " + Carat.ToString("0.##", CultureInfo.InvariantCulture));
-            lines.Add(ClarityExplanation.Length > 0
-                ? "Clarity: " + Clarity + " (" + ClarityExplanation + ")"
-                : "Clarity: " + Clarity);
-            lines.Add("Origin: " + Origin);
-            lines.Add(OrderPanelText.FormatBaht(PriceBaht));
-            return lines.ToArray();
-        }
     }
 
     /// <summary>When the Gem Details Panel is open: the held Gem Model entering the Viewing Zone

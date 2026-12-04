@@ -35,5 +35,15 @@ namespace JewelryShop.Core
         /// Raised with the raw bytes of an Order the other end sent; not yet validated.
         /// </summary>
         event Action<byte[]> OrderReceived;
+
+        /// <summary>
+        /// Send an encoded track (<see cref="MusicTrackCodec"/>); dropped when not connected.
+        /// </summary>
+        void SendMusicTrack(byte[] payload);
+
+        /// <summary>
+        /// Raised with the raw bytes of a track the other end sent; not yet validated.
+        /// </summary>
+        event Action<byte[]> MusicTrackReceived;
     }
 }
