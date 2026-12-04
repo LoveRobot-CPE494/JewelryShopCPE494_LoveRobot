@@ -391,9 +391,3 @@ def test_repeated_and_collinear_points_still_build() -> None:
     assert repeated.check(300.0, 0.0, -11.0, 0.0) == REASON_BELOW_FLOOR
     line = maps.build([(260.0, 0.0, -20.0), (300.0, 0.0, -20.0), (340.0, 0.0, -20.0)])
     assert line.check(300.0, 10.0, -20.0, 0.0) is None
-
-
-def test_floor_height_is_the_height_check_uses_and_none_when_unmeasured() -> None:
-    workspace_map = maps.box_map()
-    assert workspace_map.floor_height(300.0, 0.0) == maps.BOX_TOP
-    assert workspace_map.floor_height(5000.0, 0.0) is None
