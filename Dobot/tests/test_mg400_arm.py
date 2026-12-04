@@ -303,3 +303,11 @@ def test_start_drag_and_stop_drag_use_the_dashboard_port(
 
     assert fake_mg400.received == ["StartDrag()", "StopDrag()"]
     assert fake_motion.received == []
+
+
+@pytest.mark.parametrize("command", ["StartDrag", "StopDrag"])
+def test_a_refused_drag_command_raises(arm: MG400Arm, fake_mg400: FakeMG400, command: str) -> None:
+    fake_mg400.script(command, f"-1,{{}},{command}();")
+
+    with pytest.raises(RobotError, match=f"arm refused {command}"):
+        getattr(arm, "start_drag" if command == "StartDrag" else "stop_drag")()

@@ -133,12 +133,17 @@ class MG400Arm:
         self._send_dashboard("ClearError()")
 
     def start_drag(self) -> None:
-        """Enter drag mode (StartDrag): the arm is moved by hand."""
-        self._send_dashboard("StartDrag()")
+        """Enter drag mode (StartDrag): the arm is moved by hand. Refused under an alarm."""
+        self._send_checked("StartDrag()")
 
     def stop_drag(self) -> None:
         """Leave drag mode (StopDrag)."""
-        self._send_dashboard("StopDrag()")
+        self._send_checked("StopDrag()")
+
+    def _send_checked(self, command: str) -> None:
+        reply = self._send_dashboard(command)
+        if not is_ok_reply(reply):
+            raise RobotError(f"arm refused {command}: {reply}")
 
     def get_mode(self) -> str:
         """Return "enabled", "disabled", "drag", "error" or "unknown" from RobotMode()."""
