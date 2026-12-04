@@ -344,8 +344,8 @@ The lowest height the tip may go at each point on the table, joined from the tou
 _Avoid_: heightmap, terrain, ground
 
 **Reach Edge**:
-The closed loop traced with the tip around the outer edge of where the arm can go ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md))
-_Avoid_: boundary, reach limit (that is the solver's band), fence
+The closed loop traced with the tip around the outer edge of where the arm can go. With a Workspace Map it is the reach limit, capped on each move by the arm's own solver ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0036](Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md))
+_Avoid_: boundary, reach band (that is the estimated 225–365 mm fallback), fence
 
 **Room Map**:
 The objects around the arm, each a named box measured with the left Controller, kept for planning the layout and never for safety ([ADR-0035](Docs/adr/0035-controller-room-map-for-layout-planning.md))
