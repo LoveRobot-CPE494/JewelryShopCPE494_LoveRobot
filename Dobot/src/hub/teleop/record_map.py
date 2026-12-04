@@ -21,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 from hub.teleop.core import MAX_REACH_MM, MIN_REACH_MM, Arm
+from hub.teleop.map_planner import plan_points
 from hub.teleop.workspace_map import (
     MAP_VERSION,
     MapFile,
@@ -151,7 +152,16 @@ class MapRecorder:
         if not MIN_REACH_MM <= reach <= MAX_REACH_MM:
             note = f" [outside reach band {MIN_REACH_MM:g}-{MAX_REACH_MM:g}: reach {reach:.1f}]"
             logger.warning("[record] %s point x=%.1f y=%.1f is outside the reach band", kind, x, y)
-        return f"{kind} point at x={x:.1f} y={y:.1f} z={z:.1f}{note}; {self._summary()}"
+        message = f"{kind} point at x={x:.1f} y={y:.1f} z={z:.1f}{note}; {self._summary()}"
+        return message + (self._next_hint(x, y) if kind == "floor" else "")
+
+    def _next_hint(self, x: float, y: float) -> str:
+        # The suggested point nearest the mark; the plan is recomputed per mark (about 0.2 s).
+        plan = plan_points(self._map) if self._map else []
+        if not plan:
+            return ""
+        nx, ny = min(plan, key=lambda point: math.hypot(point[0] - x, point[1] - y))
+        return f" | next: x={nx:.1f} y={ny:.1f} ({len(plan)} left)"
 
     def _save(self, changed: MapFile) -> str | None:
         """Save `changed` and keep it; on failure keep the old map and return the message."""
