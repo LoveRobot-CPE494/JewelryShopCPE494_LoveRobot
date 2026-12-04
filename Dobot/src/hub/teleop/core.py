@@ -1,6 +1,9 @@
 """Teleop Bridge core: messages and the clock in, `Arm` calls out; no sockets, no threads.
 
-The only safety point for Teleop (ADR-0017): every move is clamped and filtered here.
+The only safety point for Teleop (ADR-0017): every move is clamped and filtered here. With a
+Workspace Map (ADR-0034), an Engage, jog or move_to target is checked with it instead of the reach
+and Z clamps: a refused target is not sent, and its reason goes into Robot Status. R is clamped
+either way.
 """
 
 import json
@@ -135,17 +138,20 @@ def clamp_workspace(x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose
     target_mm = min(max(reach_mm, MIN_REACH_MM), MAX_REACH_MM)
     if target_mm != reach_mm:
         x_mm, y_mm = x_mm * target_mm / reach_mm, y_mm * target_mm / reach_mm
-    return (
-        x_mm,
-        y_mm,
-        min(max(z_mm, Z_MIN_MM), Z_MAX_MM),
-        min(max(r_deg, R_MIN_DEG), R_MAX_DEG),
-    )
+    return x_mm, y_mm, min(max(z_mm, Z_MIN_MM), Z_MAX_MM), _clamp_r(r_deg)
+
+
+def _clamp_r(r_deg: float) -> float:
+    return min(max(r_deg, R_MIN_DEG), R_MAX_DEG)
+
+
+def _check_finite(*values: float) -> None:
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("non-finite coordinate")  # NaN slips through min/max clamps
 
 
 def _safe_target(x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
-    if not all(math.isfinite(v) for v in (x_mm, y_mm, z_mm, r_deg)):
-        raise ValueError("non-finite coordinate")  # NaN slips through min/max clamps
+    _check_finite(x_mm, y_mm, z_mm, r_deg)
     return clamp_workspace(x_mm, y_mm, z_mm, r_deg)
 
 
@@ -257,7 +263,8 @@ class TeleopCore:
 
         `speed_percent` is the arm's current speed setting, so a Preset can cap it and restore it.
         `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
-        `workspace_map` is kept for later; nothing checks it yet (029-02).
+        `workspace_map`, when given, replaces the reach and Z clamps for Teleop moves; Presets
+        keep the clamps.
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
@@ -486,10 +493,27 @@ class TeleopCore:
         if run.index >= len(run.preset.steps):
             self._end_preset()
 
+    def _bounded(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
+        # No map: today's reach and Z clamps. With a map only R is clamped here, and
+        # `_map_refusal` refuses (never clamps) the rest.
+        if self._workspace_map is None:
+            return _safe_target(x_mm, y_mm, z_mm, r_deg)
+        _check_finite(x_mm, y_mm, z_mm, r_deg)
+        return x_mm, y_mm, z_mm, _clamp_r(r_deg)
+
+    def _map_refusal(self, target: Pose) -> str | None:
+        # Why the Workspace Map refuses the target; None with no map (the clamps hold it).
+        if self._workspace_map is None:
+            return None
+        return self._workspace_map.check(*target)
+
     def _move_once(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
         # A Robot Panel move (jog, move_to): ends engage, then one clamped MovJ.
         self._check_can_move()
-        target = _safe_target(x_mm, y_mm, z_mm, r_deg)
+        target = self._bounded(x_mm, y_mm, z_mm, r_deg)
+        reason = self._map_refusal(target)
+        if reason:
+            raise RefusedError(reason)
         self._end_engage()
         self._filtered = None
         self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
@@ -633,27 +657,35 @@ class TeleopCore:
         else:
             x, y, z = float(message["x"]), float(message["y"]), float(message["z"])
             r = float(message.get("r", 0))
-        target = _safe_target(x, y, z, r)
+        target = self._bounded(x, y, z, r)
 
-        if self._filtered is None:
-            self._filtered = target
-        else:
-            previous = self._filtered
-            self._filtered = (
-                SMOOTHING * previous[0] + (1 - SMOOTHING) * target[0],
-                SMOOTHING * previous[1] + (1 - SMOOTHING) * target[1],
-                SMOOTHING * previous[2] + (1 - SMOOTHING) * target[2],
-                SMOOTHING * previous[3] + (1 - SMOOTHING) * target[3],
+        previous = self._filtered
+        filtered = (
+            target
+            if previous is None
+            else tuple(
+                SMOOTHING * p + (1 - SMOOTHING) * t for p, t in zip(previous, target, strict=True)
             )
-
-        last = self._last_sent
-        if (
-            last is None
-            or math.dist(self._filtered[:3], last[:3]) > DEADBAND_MM
-            or abs(self._filtered[3] - last[3]) > R_DEADBAND_DEG
-        ):
-            self._last_sent = self._filtered  # set first: a target that errors is not resent
-            self._arm.move_to(*self._filtered)
+        )
+        # The map checks the filtered pose, the one that would be sent. A refused one is
+        # skipped, and the filter stays where it was, so it never drifts toward it.
+        reason = self._map_refusal(filtered)
+        if reason:
+            if self._last_result != ("pose", "refused", reason):
+                logger.warning("[refused] pose: %s", reason)
+            self._last_result = ("pose", "refused", reason)
+        else:
+            self._filtered = filtered
+            if self._last_result[:2] == ("pose", "refused"):
+                self._last_result = ("pose", "done", "")
+            last = self._last_sent
+            if (
+                last is None
+                or math.dist(filtered[:3], last[:3]) > DEADBAND_MM
+                or abs(filtered[3] - last[3]) > R_DEADBAND_DEG
+            ):
+                self._last_sent = filtered  # set first: a target that errors is not resent
+                self._arm.move_to(*filtered)
 
         if "grip" in message and self._is_engaged:  # the pump works only while Engaged
             self._set_pump(_on_off_mode(_number(message["grip"])))

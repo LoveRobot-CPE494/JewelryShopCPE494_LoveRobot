@@ -2,6 +2,9 @@
 
     python -m hub.teleop --dry-run          # no arm: log each command instead
     python -m hub.teleop --ip 192.168.1.6   # the real arm (Robot pen)
+
+With a Workspace Map file (ADR-0034) every Teleop move is checked against it; without one, or
+with a bad one, the estimated clamps apply and the log says so loudly.
 """
 
 import argparse
@@ -16,22 +19,50 @@ from pathlib import Path
 from hub.dashboard import TcpDashboard
 from hub.teleop.beacon import start_beacon
 from hub.teleop.core import (
+    MAX_REACH_MM,
+    MIN_REACH_MM,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
     STATUS_HZ,
     STATUS_PORT,
     UDP_PORT,
+    Z_MAX_MM,
+    Z_MIN_MM,
     TeleopCore,
     load_presets,
 )
 from hub.teleop.mg400_arm import MG400Arm
+from hub.teleop.workspace_map import WorkspaceMap, WorkspaceMapError, load_workspace_map
 
 logger = logging.getLogger("hub.teleop")
 
 DASHBOARD_PORT = 29999
 MOTION_PORT = 30003
 DEFAULT_PRESETS = Path(__file__).parents[3] / "presets.json"  # Dobot/presets.json
+DEFAULT_WORKSPACE_MAP = Path(__file__).parents[3] / "config" / "workspace_map.json"
 _DATAGRAM_BYTES = 4096
+
+
+def load_workspace_map_or_warn(path: Path) -> WorkspaceMap | None:
+    """Build the Workspace Map from `path`, or return None (the clamps) and warn loudly."""
+    start_s = time.perf_counter()
+    try:
+        workspace_map = load_workspace_map(
+            path, min_reach_mm=MIN_REACH_MM, max_reach_mm=MAX_REACH_MM, z_max_mm=Z_MAX_MM
+        )
+    except WorkspaceMapError as error:
+        logger.warning(
+            "[map] !!! NO WORKSPACE MAP: %s. Using the ESTIMATED clamps instead (reach %g-%g mm,"
+            " Z %g-%g mm), which know nothing about the table or obstacles.",
+            error,
+            MIN_REACH_MM,
+            MAX_REACH_MM,
+            Z_MIN_MM,
+            Z_MAX_MM,
+        )
+        return None
+    logger.info("[map] %s: grid built in %.0f ms", path, (time.perf_counter() - start_s) * 1000)
+    return workspace_map
 
 
 def _log_call(name: str, *args: object) -> None:
@@ -140,6 +171,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--presets", type=Path, default=DEFAULT_PRESETS, help="Preset Actions file (JSON)"
     )
+    parser.add_argument(
+        "--workspace-map",
+        type=Path,
+        default=DEFAULT_WORKSPACE_MAP,
+        help="Workspace Map file (JSON); missing or bad: the estimated clamps",
+    )
     parser.add_argument("--dry-run", action="store_true", help="no arm: log each command")
     parser.add_argument("--beacon-ip", help="LAN address to announce (default: auto-picked)")
     parser.add_argument(
@@ -153,6 +190,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
+    workspace_map = load_workspace_map_or_warn(args.workspace_map)  # before the arm connects
     mg400 = None
     if not args.dry_run:
         mg400 = MG400Arm(TcpDashboard(args.ip, DASHBOARD_PORT), TcpDashboard(args.ip, MOTION_PORT))
@@ -164,6 +202,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         speed_percent=args.speed,
         suck_do=args.suck_do,
         blow_do=args.blow_do,
+        workspace_map=workspace_map,
     )
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

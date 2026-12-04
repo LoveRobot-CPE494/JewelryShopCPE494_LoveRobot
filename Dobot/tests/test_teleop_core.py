@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from hub.teleop.__main__ import DryRunArm
+from hub.teleop.__main__ import DEFAULT_WORKSPACE_MAP, DryRunArm, load_workspace_map_or_warn
 from hub.teleop.core import (
     DEFAULT_ROBOT_POSE,
     MAX_REACH_MM,
@@ -22,7 +22,13 @@ from hub.teleop.core import (
     TeleopCore,
     load_presets,
 )
-from hub.teleop.workspace_map import PlaceholderWorkspaceMap
+from hub.teleop.workspace_map import (
+    REASON_BELOW_FLOOR,
+    REASON_OUTSIDE_BAND,
+    PlaceholderWorkspaceMap,
+    save_map_file,
+)
+from tests import maps
 
 PRESETS_FILE = Path(__file__).parents[1] / "presets.json"
 EXAMPLES = json.loads(
@@ -1530,3 +1536,136 @@ def test_core_takes_an_optional_workspace_map_without_changing_behaviour() -> No
     core.receive(b'{"type": "move_to", "x": 300, "y": 0, "z": 50, "r": 0}')
     core.tick()
     assert arm.moves == [(300.0, 0.0, 50.0, 0.0)]
+
+
+# The real Workspace Map (029-02): with one, a refused target is not sent; without, the clamps.
+
+
+def map_core(arm: FakeArm, clock: Clock) -> TeleopCore:
+    return TeleopCore(arm, clock, workspace_map=maps.box_map())
+
+
+def result_of(core: TeleopCore) -> tuple[str, str, str]:
+    status = core.status()
+    return status["last_command"], status["result"], status["reason"]
+
+
+def test_with_a_map_a_refused_move_to_is_not_sent_and_reports_the_reason(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = map_core(arm, clock)
+    send(core, type="move_to", x=300, y=0, z=maps.TABLE_Z, r=0)  # inside the box
+    core.tick()
+    assert arm.moves == []
+    assert result_of(core) == ("move_to", "refused", REASON_BELOW_FLOOR)
+
+    send(core, type="move_to", x=500, y=0, z=50, r=0)  # clamped without a map
+    core.tick()
+    assert arm.moves == []
+    assert result_of(core) == ("move_to", "refused", REASON_OUTSIDE_BAND)
+
+
+def test_with_a_map_an_allowed_move_to_is_sent_unchanged_below_z_min(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = map_core(arm, clock)
+    send(core, type="move_to", x=300, y=80, z=maps.TABLE_Z, r=0)
+    core.tick()
+    assert maps.TABLE_Z < Z_MIN_MM  # the Floor Surface replaces the estimated Z floor
+    assert arm.moves == [(300.0, 80.0, maps.TABLE_Z, 0.0)]
+    assert result_of(core) == ("move_to", "done", "")
+
+
+def test_with_a_map_r_is_still_clamped(arm: FakeArm, clock: Clock) -> None:
+    core = map_core(arm, clock)
+    send(core, type="move_to", x=300, y=80, z=0, r=200)
+    core.tick()
+    assert arm.moves == [(300.0, 80.0, 0.0, R_MAX_DEG)]
+
+
+def test_with_a_map_a_refused_jog_is_not_sent(clock: Clock) -> None:
+    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))
+    core = map_core(arm, clock)
+    send(core, type="jog", axis="y", step=-50)
+    core.tick()
+    assert arm.moves == []
+    assert result_of(core) == ("jog", "refused", REASON_BELOW_FLOOR)
+
+
+def engage_beside_the_box(clock: Clock) -> tuple[FakeArm, TeleopCore]:
+    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))
+    core = map_core(arm, clock)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+    return arm, core
+
+
+def send_headset_pose(core: TeleopCore, right_m: float, **extra: object) -> None:
+    # Unity right is the arm's -Y: +0.07 m moves the tip from y = 70 to y = 0, into the box.
+    send(core, type="pose", frame="headset", x=right_m, y=1.0, z=0.3, **extra)
+    core.tick()
+
+
+def test_with_a_map_a_refused_engage_target_is_not_sent_and_reports_the_reason(
+    clock: Clock,
+) -> None:
+    arm, core = engage_beside_the_box(clock)
+    send_headset_pose(core, 0.04)  # y = 30: 10 mm beside the box at table height
+    assert arm.moves == []
+    assert result_of(core) == ("pose", "refused", REASON_BELOW_FLOOR)
+
+    send_headset_pose(core, 0.0)  # back to y = 70: allowed, sent unchanged
+    assert arm.moves == [(300.0, 70.0, maps.TABLE_Z, 0.0)]
+    assert result_of(core) == ("pose", "done", "")
+
+
+def test_with_a_map_the_filter_does_not_drift_toward_a_refused_target(clock: Clock) -> None:
+    arm, core = engage_beside_the_box(clock)
+    send_headset_pose(core, 0.0)  # sent: y = 70
+    send_headset_pose(core, 0.07)  # filtered y = 35, inside the box's margin: refused, filter kept
+    send_headset_pose(core, -0.02)  # target y = 90: filtered from 70, not from 35
+    assert arm.moves == [
+        approx((300.0, 70.0, maps.TABLE_Z, 0.0)),
+        approx((300.0, 80.0, maps.TABLE_Z, 0.0)),
+    ]
+
+
+def test_with_a_map_the_pump_still_follows_a_refused_pose(clock: Clock) -> None:
+    arm, core = engage_beside_the_box(clock)
+    send_headset_pose(core, 0.07, grip=1)
+    assert arm.moves == []
+    assert arm.outputs[-1] == (PUMP_SUCK_DO, True)
+
+
+def test_with_no_map_file_or_a_bad_one_the_clamps_apply_and_a_warning_is_logged(
+    tmp_path: Path, arm: FakeArm, clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", "utf-8")
+    for path in (tmp_path / "missing.json", bad):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            workspace_map = load_workspace_map_or_warn(path)
+        assert workspace_map is None
+        assert "NO WORKSPACE MAP" in caplog.text and str(path) in caplog.text
+
+    core = TeleopCore(arm, clock, workspace_map=workspace_map)
+    send(core, type="move_to", x=500, y=0, z=-500, r=0)
+    core.tick()
+    assert arm.moves == [(MAX_REACH_MM, 0.0, Z_MIN_MM, 0.0)]
+
+
+def test_a_good_map_file_is_built_and_its_build_time_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "workspace_map.json"
+    save_map_file(path, maps.map_file(maps.box_floor()))
+    with caplog.at_level(logging.INFO):
+        workspace_map = load_workspace_map_or_warn(path)
+    assert workspace_map is not None
+    assert workspace_map.check(300.0, 0.0, maps.TABLE_Z, 0.0) == REASON_BELOW_FLOOR
+    assert "built in" in caplog.text
+
+
+def test_the_default_map_file_is_dobot_config_workspace_map_json() -> None:
+    assert DEFAULT_WORKSPACE_MAP == Path(__file__).parents[1] / "config" / "workspace_map.json"

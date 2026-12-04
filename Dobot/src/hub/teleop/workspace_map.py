@@ -14,19 +14,43 @@ Three shapes the recorder, the Teleop Bridge and the coverage plot all build aga
   sees half a file. An empty `floor` and `edge` are valid: the recorder starts from empty.
 * **`WorkspaceMap`**: `check(x, y, z, r)` returns a reason (one of the `REASON_*` strings) or
   None when the move is allowed; `coverage()` returns a `Coverage` of plain tuples.
-* **`PlaceholderWorkspaceMap`**: allows everything and covers nothing, until a real map replaces
-  it (029-02). With no map the Bridge behaves as before.
+* **`MeasuredWorkspaceMap`**: the real map, built from a map file when the Bridge starts (029-02).
+  `load_workspace_map` loads, checks there is enough to build on, and builds it.
+* **`PlaceholderWorkspaceMap`**: allows everything and covers nothing. For tests only: it has no
+  reach band, so the Bridge never uses it. With no map the Bridge uses its estimated clamps.
+
+How the real map is built (ADR-0034):
+
+* The floor points are joined into a Delaunay triangulation seen from above (Bowyer-Watson; no
+  SciPy) and sampled every `cell_mm`. A sample outside the triangles takes the height of the
+  nearest floor point. The four samples around every floor point, and around points every half
+  cell along every triangle side, are raised to at least that height, so a touch or a ridge
+  between samples is never lost: the highest of a grid square's four samples is at least the
+  triangulated surface anywhere in that square. Each sample is then raised to the highest sample
+  within `margin_mm`, so an obstacle grows sideways by the margin; it is never added upwards.
+* A sample is near when a floor point lies within `unmeasured_mm`. The grid reaches
+  `unmeasured_mm + margin_mm` past the outermost points, so every near sample's margin disc lies
+  on it. `coverage().measured` is near and inside the Reach Edge.
+* `check` looks at the (up to four) samples around the pose and takes the safe side: all must be
+  near, and the pose must be at or above the highest of them. It answers in a fixed order:
+  outside reach band, outside Reach Edge, unmeasured, below Floor Surface, above Z_MAX.
 """
 
 import json
 import math
 import os
 import tempfile
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+import numpy as np
+
 MAP_VERSION = 1
+_FLOOR_TOLERANCE_MM = 1e-6  # float noise only: a pose at the Floor Surface height is allowed
+_MIN_POINTS = 3
+_MAX_SAMPLES = 1_000_000  # a 1 m x 1 m table at 1 mm; finer is a typo, not a map
 
 # The reason strings `check` may return. Fixed: the Bridge reports them as they are.
 REASON_OUTSIDE_EDGE = "outside Reach Edge"
@@ -84,7 +108,7 @@ class WorkspaceMap(Protocol):
 
 
 class PlaceholderWorkspaceMap:
-    """Allows everything; replaced by the real map in 029-02."""
+    """Allows everything, with no reach band: for tests only, never the Bridge."""
 
     def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return None: every pose is allowed."""
@@ -174,3 +198,251 @@ def save_map_file(path: Path, content: MapFile) -> None:
     except BaseException:
         Path(temp_name).unlink(missing_ok=True)
         raise
+
+
+def load_workspace_map(
+    path: Path, *, min_reach_mm: float, max_reach_mm: float, z_max_mm: float
+) -> "MeasuredWorkspaceMap":
+    """Load the map file and build the map; raise `WorkspaceMapError` if it bounds no space.
+
+    A map needs at least 3 floor points and 3 Reach Edge points, so a file the recorder has only
+    just started is treated like no map, not as a map that refuses every move.
+    """
+    content = load_map_file(path)
+    if len(content.floor) < _MIN_POINTS or len(content.edge) < _MIN_POINTS:
+        raise WorkspaceMapError(
+            f"{path}: needs at least {_MIN_POINTS} floor and {_MIN_POINTS} Reach Edge points, "
+            f"has {len(content.floor)} and {len(content.edge)}"
+        )
+    return MeasuredWorkspaceMap(
+        content, min_reach_mm=min_reach_mm, max_reach_mm=max_reach_mm, z_max_mm=z_max_mm
+    )
+
+
+class MeasuredWorkspaceMap:
+    """The Workspace Map: Floor Surface grid and Reach Edge, capped by the solver's reach band."""
+
+    def __init__(
+        self, content: MapFile, *, min_reach_mm: float, max_reach_mm: float, z_max_mm: float
+    ) -> None:
+        """Build the grid from the map file's raw points; the band and Z_MAX are the Bridge's.
+
+        Raises:
+            WorkspaceMapError: the cell size would make an unreasonably large grid.
+        """
+        self._min_reach_mm, self._max_reach_mm = min_reach_mm, max_reach_mm
+        self._z_max_mm = z_max_mm
+        self._cell_mm = content.cell_mm
+        self._edge = content.edge
+        floor = _highest_per_xy(content.floor)
+        if len(floor) == 0:
+            self._x_axis = self._y_axis = np.empty(0)
+            self._heights_mm = np.empty((0, 0))
+            self._is_near = np.empty((0, 0), bool)
+            return
+        pad_mm = content.unmeasured_mm + content.margin_mm
+        low, high = floor[:, :2].min(axis=0) - pad_mm, floor[:, :2].max(axis=0) + pad_mm
+        counts = np.ceil((high - low) / content.cell_mm).astype(int) + 1
+        if counts.prod() > _MAX_SAMPLES:
+            raise WorkspaceMapError(
+                f"a {content.cell_mm:g} mm cell makes a {counts[0]} x {counts[1]} grid,"
+                f" over {_MAX_SAMPLES} samples"
+            )
+        self._x_axis = low[0] + content.cell_mm * np.arange(counts[0])
+        self._y_axis = low[1] + content.cell_mm * np.arange(counts[1])
+        surface_mm, distance_mm = _sample_surface(
+            floor, self._x_axis, self._y_axis, content.cell_mm
+        )
+        self._heights_mm = _raise_by_margin(surface_mm, content.margin_mm / content.cell_mm)
+        self._is_near = distance_mm <= content.unmeasured_mm
+
+    def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        """Return why the pose is refused (a `REASON_*` string), or None when allowed."""
+        if not self._min_reach_mm <= math.hypot(x_mm, y_mm) <= self._max_reach_mm:
+            return REASON_OUTSIDE_BAND  # NaN lands here too: every comparison with it is False
+        if not _inside_loop(self._edge, np.array(x_mm), np.array(y_mm)):
+            return REASON_OUTSIDE_EDGE
+        around = self._samples_around(x_mm, y_mm)
+        if around is None or not self._is_near[around].all():
+            return REASON_UNMEASURED
+        if not z_mm >= self._heights_mm[around].max() - _FLOOR_TOLERANCE_MM:
+            return REASON_BELOW_FLOOR
+        if not z_mm <= self._z_max_mm:
+            return REASON_ABOVE_Z_MAX
+        return None
+
+    def coverage(self) -> Coverage:
+        """Return the grid, Floor Surface heights, measured mask and Reach Edge."""
+        grid_x, grid_y = np.meshgrid(self._x_axis, self._y_axis, indexing="ij")
+        measured = self._is_near & _inside_loop(self._edge, grid_x, grid_y)
+        return Coverage(
+            x_axis=tuple(self._x_axis.tolist()),
+            y_axis=tuple(self._y_axis.tolist()),
+            heights=tuple(tuple(row) for row in self._heights_mm.tolist()),
+            measured=tuple(tuple(row) for row in measured.tolist()),
+            edge=self._edge,
+        )
+
+    def _samples_around(self, x_mm: float, y_mm: float) -> tuple[slice, slice] | None:
+        # The samples at the corners of the grid square the pose is in (one, two or four).
+        spans = []
+        for value, axis in ((x_mm, self._x_axis), (y_mm, self._y_axis)):
+            if len(axis) == 0:
+                return None
+            index = (value - axis[0]) / self._cell_mm
+            first, last = math.floor(index), math.ceil(index)
+            if first < 0 or last >= len(axis):
+                return None
+            spans.append(slice(first, last + 1))
+        return spans[0], spans[1]
+
+
+def _highest_per_xy(floor: tuple[tuple[float, float, float], ...]) -> np.ndarray:
+    # A spot touched twice keeps its higher reading; the triangulation needs distinct x, y.
+    highest: dict[tuple[float, float], float] = {}
+    for x, y, z in floor:
+        key = (round(x, 3), round(y, 3))
+        highest[key] = max(z, highest.get(key, -math.inf))
+    return np.array([(x, y, z) for (x, y), z in highest.items()], float).reshape(-1, 3)
+
+
+def _circumcircle(
+    a: tuple[float, float], b: tuple[float, float], c: tuple[float, float]
+) -> tuple[float, float, float]:
+    # Centre x, y and squared radius. A flat triangle gets an infinite circle, so the next
+    # point always replaces it.
+    (ax, ay), (bx, by), (cx, cy) = a, b, c
+    divisor = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(divisor) < 1e-12:
+        return 0.0, 0.0, math.inf
+    a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+    ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / divisor
+    uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / divisor
+    return ux, uy, (ax - ux) ** 2 + (ay - uy) ** 2
+
+
+def _delaunay(points: np.ndarray) -> list[tuple[int, int, int]]:
+    # The Delaunay triangles of distinct (x, y) points, as index triples (Bowyer-Watson).
+    count = len(points)
+    if count < 3:
+        return []
+    centre = (points.min(axis=0) + points.max(axis=0)) / 2
+    shifted = points - centre  # near the origin: smaller numbers, less rounding
+    size_mm = max(float(np.ptp(shifted, axis=0).max()), 1.0) * 100
+    vertices = [(float(x), float(y)) for x, y in shifted]
+    vertices += [(-2 * size_mm, -size_mm), (2 * size_mm, -size_mm), (0.0, 2 * size_mm)]
+    first = (count, count + 1, count + 2)  # the super-triangle holds every point
+    triangles = {first: _circumcircle(*(vertices[i] for i in first))}
+    for index in range(count):
+        px, py = vertices[index]
+        bad = [
+            corners
+            for corners, (ux, uy, radius2) in triangles.items()
+            if (px - ux) ** 2 + (py - uy) ** 2 < radius2
+        ]
+        sides = Counter(
+            tuple(sorted(side)) for a, b, c in bad for side in ((a, b), (b, c), (c, a))
+        )
+        for corners in bad:
+            del triangles[corners]
+        for (a, b), uses in sides.items():
+            if uses == 1:  # the hole's outline
+                corners = (a, b, index)
+                triangles[corners] = _circumcircle(*(vertices[i] for i in corners))
+    return [corners for corners in triangles if max(corners) < count]
+
+
+def _sample_surface(
+    floor: np.ndarray,
+    x_axis: np.ndarray,
+    y_axis: np.ndarray,
+    cell_mm: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    # Floor Surface heights (mm) at the samples, and each sample's distance (mm) to the nearest
+    # floor point. Inside the triangles the height is interpolated, outside it is the nearest
+    # point's height.
+    grid_x, grid_y = np.meshgrid(x_axis, y_axis, indexing="ij")
+    surface_mm = np.full(grid_x.shape, np.nan)
+    triangles = _delaunay(floor[:, :2])
+    for corners in triangles:
+        (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = floor[list(corners)]
+        determinant = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
+        if abs(determinant) < 1e-9:
+            continue  # a flat sliver covers no area
+        i0 = np.searchsorted(x_axis, min(x1, x2, x3), side="left")
+        i1 = np.searchsorted(x_axis, max(x1, x2, x3), side="right")
+        j0 = np.searchsorted(y_axis, min(y1, y2, y3), side="left")
+        j1 = np.searchsorted(y_axis, max(y1, y2, y3), side="right")
+        px, py = grid_x[i0:i1, j0:j1], grid_y[i0:i1, j0:j1]
+        w1 = ((y2 - y3) * (px - x3) + (x3 - x2) * (py - y3)) / determinant
+        w2 = ((y3 - y1) * (px - x3) + (x1 - x3) * (py - y3)) / determinant
+        w3 = 1 - w1 - w2
+        is_inside = (w1 >= -1e-9) & (w2 >= -1e-9) & (w3 >= -1e-9)
+        block = surface_mm[i0:i1, j0:j1]
+        # fmax: where triangles share an edge the higher (equal up to rounding) value stays
+        block[is_inside] = np.fmax(block[is_inside], (w1 * z1 + w2 * z2 + w3 * z3)[is_inside])
+    nearest_mm2 = np.full(grid_x.shape, np.inf)
+    nearest_z_mm = np.zeros(grid_x.shape)
+    for x, y, z in floor:
+        distance_mm2 = (grid_x - x) ** 2 + (grid_y - y) ** 2
+        is_closer = distance_mm2 < nearest_mm2
+        nearest_mm2[is_closer], nearest_z_mm[is_closer] = distance_mm2[is_closer], z
+    surface_mm = np.where(np.isnan(surface_mm), nearest_z_mm, surface_mm)
+    _raise_squares(surface_mm, x_axis, y_axis, cell_mm, _peaks(floor, triangles, cell_mm))
+    return surface_mm, np.sqrt(nearest_mm2)
+
+
+def _peaks(floor: np.ndarray, triangles: list[tuple[int, int, int]], cell_mm: float) -> np.ndarray:
+    # Where the triangulated surface can peak between samples: every floor point, and points at
+    # most half a cell apart along every triangle side (the surface is linear in between).
+    sides = {tuple(sorted(side)) for a, b, c in triangles for side in ((a, b), (b, c), (c, a))}
+    marks = [floor]
+    for a, b in sides:
+        length_mm = math.dist(floor[a, :2], floor[b, :2])
+        steps = np.linspace(0.0, 1.0, math.ceil(2 * length_mm / cell_mm) + 1)[:, None]
+        marks.append(floor[a] + steps * (floor[b] - floor[a]))
+    return np.concatenate(marks)
+
+
+def _raise_squares(
+    surface_mm: np.ndarray, x_axis: np.ndarray, y_axis: np.ndarray, cell_mm: float, marks: np.ndarray
+) -> None:
+    # Raise the four samples around each mark to at least its height, so the highest of a grid
+    # square's four samples is never below the surface anywhere in that square.
+    i = np.clip(np.floor((marks[:, 0] - x_axis[0]) / cell_mm).astype(int), 0, len(x_axis) - 2)
+    j = np.clip(np.floor((marks[:, 1] - y_axis[0]) / cell_mm).astype(int), 0, len(y_axis) - 2)
+    for di in (0, 1):
+        for dj in (0, 1):
+            np.maximum.at(surface_mm, (i + di, j + dj), marks[:, 2])
+
+
+def _raise_by_margin(heights_mm: np.ndarray, radius_cells: float) -> np.ndarray:
+    # Each sample takes the highest sample within the disc (a max filter).
+    reach_cells = math.floor(radius_cells)
+    rows, columns = heights_mm.shape
+    padded = np.pad(heights_mm, reach_cells, constant_values=-np.inf)
+    raised = heights_mm.copy()
+    for di in range(-reach_cells, reach_cells + 1):
+        for dj in range(-reach_cells, reach_cells + 1):
+            if di * di + dj * dj <= radius_cells * radius_cells + 1e-9:
+                shifted = padded[
+                    reach_cells + di : reach_cells + di + rows,
+                    reach_cells + dj : reach_cells + dj + columns,
+                ]
+                np.maximum(raised, shifted, out=raised)
+    return raised
+
+
+def _inside_loop(
+    loop: tuple[tuple[float, float], ...], x: np.ndarray, y: np.ndarray
+) -> np.ndarray:
+    # Even-odd ray casting; a loop of fewer than 3 points holds nothing.
+    inside = np.zeros(np.shape(x), bool)
+    if len(loop) < _MIN_POINTS:
+        return inside
+    for (x1, y1), (x2, y2) in zip(loop, loop[1:] + loop[:1], strict=True):
+        if y1 == y2:
+            continue  # a level side never crosses a level ray
+        crosses = (y1 > y) != (y2 > y)
+        inside ^= crosses & (x < x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+    return inside
