@@ -6,7 +6,9 @@ reads keys with `msvcrt` (Windows, the Robot PC) until Q.
 
 A mark reads the pose `SAMPLES` times, `SAMPLE_GAP_S` apart. It is kept only when the readings
 spread less than `MAX_SPREAD_MM` (the largest distance between any two readings); the kept point
-is their mean. Every change is saved at once.
+is their mean. Every change is saved at once. R is not checked: it follows the arm as it
+swings around the base, and the map is of the flange point, which R does not move; the file
+keeps the first mark's R for reference.
 """
 
 import itertools
@@ -31,7 +33,6 @@ logger = logging.getLogger("hub.teleop")
 SAMPLES = 5
 SAMPLE_GAP_S = 0.05
 MAX_SPREAD_MM = 0.5
-R_TOLERANCE_DEG = 0.5  # a mark whose R differs from the file's r_deg by more is rejected
 # Starting values from ADR-0034 for a new file.
 NEW_CELL_MM = 5.0
 NEW_MARGIN_MM = 20.0
@@ -137,8 +138,6 @@ class MapRecorder:
             current = MapFile(
                 MAP_VERSION, self._now(), r, NEW_CELL_MM, NEW_MARGIN_MM, NEW_UNMEASURED_MM, (), ()
             )
-        elif abs(r - current.r_deg) > R_TOLERANCE_DEG:
-            return f"rejected: R {r:.1f} differs from the map's R {current.r_deg:.1f}"
         if kind == "floor":
             changed = replace(current, floor=(*current.floor, (x, y, z)))
         else:

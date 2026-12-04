@@ -101,15 +101,17 @@ def test_out_of_band_mark_is_kept_and_flagged(
     assert len(load_map_file(tmp_path / "map.json").floor) == 1
 
 
-def test_mark_at_another_r_is_rejected(tmp_path: Path) -> None:
+def test_a_mark_at_another_r_is_kept(tmp_path: Path) -> None:
+    # R follows the arm as it swings around the base (148 deg between two marks on the real
+    # arm), and the map is of the flange point, which R does not move: R is not checked.
     arm = FakeArm(STEADY)
     rec = recorder(arm, tmp_path)
     rec.mark_floor()
-    arm.pose = (300.0, 50.0, 12.0, 5.0)
-    assert "rejected" in rec.mark_floor()
-    arm.pose = (300.0, 50.0, 12.0, 0.3)  # within tolerance
+    arm.pose = (300.0, 60.0, 12.0, 119.3)
     assert "rejected" not in rec.mark_floor()
-    assert len(load_map_file(tmp_path / "map.json").floor) == 2
+    saved = load_map_file(tmp_path / "map.json")
+    assert len(saved.floor) == 2
+    assert saved.r_deg == 0.0  # the first mark's R, kept for reference
 
 
 def test_no_pose_is_rejected(tmp_path: Path) -> None:
