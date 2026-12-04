@@ -22,6 +22,7 @@ from hub.teleop.core import (
     TeleopCore,
     load_presets,
 )
+from hub.teleop.workspace_map import PlaceholderWorkspaceMap
 
 PRESETS_FILE = Path(__file__).parents[1] / "presets.json"
 EXAMPLES = json.loads(
@@ -87,6 +88,14 @@ class FakeArm:
 
     def get_error_id(self) -> int:
         return self.error_id
+
+    def start_drag(self) -> None:
+        self.calls.append(("start_drag",))
+        self.mode = "drag"
+
+    def stop_drag(self) -> None:
+        self.calls.append(("stop_drag",))
+        self.mode = "enabled"
 
     @property
     def moves(self) -> list[tuple[object, ...]]:
@@ -1504,3 +1513,20 @@ def test_disable_sets_the_pump_off_even_when_the_disable_command_fails(
     assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
     assert core.status()["pump"] == "off"
     assert core.status()["result"] == "refused"
+
+
+def test_fake_and_dry_run_arms_drag_and_back() -> None:
+    for arm in (FakeArm(), DryRunArm()):
+        arm.start_drag()
+        assert arm.get_mode() == "drag"
+        arm.stop_drag()
+        assert arm.get_mode() == "enabled"
+
+
+def test_core_takes_an_optional_workspace_map_without_changing_behaviour() -> None:
+
+    arm = FakeArm()
+    core = TeleopCore(arm, workspace_map=PlaceholderWorkspaceMap())
+    core.receive(b'{"type": "move_to", "x": 300, "y": 0, "z": 50, "r": 0}')
+    core.tick()
+    assert arm.moves == [(300.0, 0.0, 50.0, 0.0)]

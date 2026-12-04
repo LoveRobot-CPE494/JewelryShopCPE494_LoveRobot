@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from hub.teleop.workspace_map import WorkspaceMap
+
 logger = logging.getLogger(__name__)
 
 UDP_PORT = 9000
@@ -89,7 +91,13 @@ class Arm(Protocol):
         """Clear the arm's alarm."""
 
     def get_mode(self) -> str:
-        """Return "enabled", "disabled", "error" or "unknown"."""
+        """Return "enabled", "disabled", "drag", "error" or "unknown"."""
+
+    def start_drag(self) -> None:
+        """Enter drag mode (StartDrag): the arm is moved by hand; mode becomes "drag"."""
+
+    def stop_drag(self) -> None:
+        """Leave drag mode (StopDrag)."""
 
     def get_error_id(self) -> int:
         """Return the arm's error id, 0 when none."""
@@ -243,16 +251,19 @@ class TeleopCore:
         speed_percent: int = PRESET_MAX_SPEED_PCT,
         suck_do: int = PUMP_SUCK_DO,
         blow_do: int = PUMP_BLOW_DO,
+        workspace_map: WorkspaceMap | None = None,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
         `speed_percent` is the arm's current speed setting, so a Preset can cap it and restore it.
         `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
+        `workspace_map` is kept for later; nothing checks it yet (029-02).
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
         self._arm = arm
         self._clock = clock
+        self._workspace_map = workspace_map
         self._presets = {p.id: p for p in presets}
         self._speed = speed_percent
         self._running: _Running | None = None  # one Preset at a time
