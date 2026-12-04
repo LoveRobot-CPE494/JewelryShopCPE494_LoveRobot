@@ -1,3 +1,4 @@
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -92,3 +93,27 @@ def test_the_bridge_does_not_import_matplotlib() -> None:
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_record_map_starts_the_plot_in_its_own_process(tmp_path: Path) -> None:
+    from hub.teleop.__main__ import start_map_plot
+
+    started: list[list[str]] = []
+    path = tmp_path / "map.json"
+
+    start_map_plot(path, popen=started.append, has_matplotlib=lambda: True)
+
+    assert started == [[sys.executable, "-m", "hub.teleop.map_plot", str(path)]]
+
+
+def test_without_matplotlib_the_bridge_says_how_to_get_the_plot(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    from hub.teleop.__main__ import start_map_plot
+
+    started: list[list[str]] = []
+    with caplog.at_level(logging.WARNING):
+        start_map_plot(tmp_path / "map.json", popen=started.append, has_matplotlib=lambda: False)
+
+    assert started == []
+    assert "pip install -e Dobot[map]" in caplog.text

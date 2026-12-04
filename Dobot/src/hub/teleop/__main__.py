@@ -8,13 +8,16 @@ with a bad one, the estimated clamps apply and the log says so loudly.
 """
 
 import argparse
+import importlib.util
 import json
 import logging
 import _thread
 import socket
+import subprocess
+import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from hub.dashboard import TcpDashboard
@@ -44,6 +47,20 @@ MOTION_PORT = 30003
 DEFAULT_PRESETS = Path(__file__).parents[3] / "presets.json"  # Dobot/presets.json
 DEFAULT_WORKSPACE_MAP = Path(__file__).parents[3] / "config" / "workspace_map.json"
 _DATAGRAM_BYTES = 4096
+
+
+def start_map_plot(
+    path: Path,
+    *,
+    popen: Callable[[list[str]], object] = subprocess.Popen,
+    has_matplotlib: Callable[[], bool] = lambda: importlib.util.find_spec("matplotlib") is not None,
+) -> None:
+    """Open the coverage plot of `path` in its own process, so the Bridge never loads matplotlib."""
+    if not has_matplotlib():
+        logger.warning("[plot] no coverage plot: matplotlib is missing (pip install -e Dobot[map])")
+        return
+    popen([sys.executable, "-m", "hub.teleop.map_plot", str(path)])
+    logger.info("[plot] coverage plot of %s opened in its own window", path)
 
 
 def load_workspace_map_or_warn(path: Path) -> WorkspaceMap | None:
@@ -192,6 +209,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         metavar="FILE",
         help="record the Workspace Map to FILE from console keys while Teleop runs",
     )
+    parser.add_argument(
+        "--no-plot",
+        action="store_true",
+        help="with --record-map, do not open the coverage plot window (e.g. over SSH)",
+    )
     args = parser.parse_args(argv)
     if args.suck_do == args.blow_do:
         parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
@@ -226,6 +248,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     threading.Thread(target=_send_status_forever, args=(core, last_sender), daemon=True).start()
     if args.record_map:  # Q stops the Bridge like Ctrl+C
         recorder = MapRecorder(arm, args.record_map)
+        if not args.no_plot:
+            start_map_plot(args.record_map)
         threading.Thread(
             target=run_keys, args=(recorder, _thread.interrupt_main), daemon=True
         ).start()
