@@ -183,15 +183,15 @@ The one Input System asset that defines every key, mouse input and Controller bu
 _Avoid_: keymap, hotkeys file, key bindings
 
 **Staff Room**:
-The back room behind the Storefront, where the Staff Avatar waits while no Staff Call is being served. The Customer can see in from the Storefront. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
+The staff area inside the shop, where the Staff Avatar waits while no Staff Call is being served. The Customer can see it from the Storefront. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
 _Avoid_: back office, backstage
 
 **Staff Door**:
-The door between the Storefront and the Staff Room
+The spot beside the Staff Room where Answer warps the Staff Avatar. It is not a door that opens
 _Avoid_: back door
 
 **Front Door**:
-The glass door between the Storefront and the Street. Like the Staff Door, it opens by itself for the Customer or the Staff Avatar and closes again behind them
+The glass door between the Storefront and the Street. It opens by itself for the Customer or the Staff Avatar and closes again behind them
 _Avoid_: entrance, main door
 
 **Street**:
@@ -199,7 +199,7 @@ The one block of road outside the Front Door, where the Customer and the Staff A
 _Avoid_: outside, city, exterior
 
 **Decor**:
-Everything in the Storefront, the Staff Room and the Street that is only there to look at and is never picked up. Decorative jewelry is never a Gem Model and stays out of the Customer's reach
+Everything in the Storefront, the Staff Room and the Street that is only there to look at and is never picked up. Decorative jewelry is never a Gem Model and stays out of the Customer's reach, except the two shelf crystals, which are only never grabbable
 _Avoid_: props, decoration
 
 **Customer Avatar**:
