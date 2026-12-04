@@ -188,6 +188,10 @@ namespace JewelryShop.Tests
                 (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());
             for (var i = 0; i < 30; i++) yield return null; // grab ease-in
             gem.GetComponent<XRGrabInteractable>().trackPosition = false;
+            // The test places the Gem Model by hand; physics would pull it back to the Controller.
+            var body = gem.GetComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.interpolation = RigidbodyInterpolation.None;
         }
 
         private Transform NewChild(string name)

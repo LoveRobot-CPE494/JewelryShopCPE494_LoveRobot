@@ -185,8 +185,16 @@ namespace JewelryShop.Tests
         {
             var hand = NewHand("RightHand");
             var gem = NewGem();
+            // The test teleports the Gem Model; an interpolated body would pull it back.
+            gem.GetComponent<Rigidbody>().interpolation = RigidbodyInterpolation.None;
             gem.transform.position = new Vector3(0f, 0f, 50f); // out of reach
-            yield return Frames(2);
+            // The collider moves on a physics step; wait until the interactor has let go of it.
+            for (var i = 0; i < 20 && (i == 0 || hand.Interactor.hasHover); i++)
+            {
+                yield return new WaitForFixedUpdate();
+                yield return null;
+            }
+            Assert.That(hand.Interactor.hasHover, Is.False, "precondition: out of reach");
             Press(hand, "triggerButton", 1f);
             yield return Frames(3);
 

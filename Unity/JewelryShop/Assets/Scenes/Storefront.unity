@@ -7617,6 +7617,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6125504805377442983, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1734531794}
+    - targetCorrespondingSourceObject: {fileID: 8728888543080750883, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1734531798}
+    - targetCorrespondingSourceObject: {fileID: 5353741519731853346, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1734531797}
     - targetCorrespondingSourceObject: {fileID: 4375846235428612383, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
       insertIndex: -1
       addedObject: {fileID: 367047349}
@@ -7768,6 +7774,60 @@ MonoBehaviour:
   m_Teleporting:
     m_PersistentCalls:
       m_Calls: []
+--- !u!1 &1734531795 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5353741519731853346, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
+  m_PrefabInstance: {fileID: 1734531790}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &1734531796 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8728888543080750883, guid: 8afe89535839e524d8b7b54cf6475c76, type: 3}
+  m_PrefabInstance: {fileID: 1734531790}
+  m_PrefabAsset: {fileID: 0}
+--- !u!64 &1734531797
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1734531795}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 8403544399406102180, guid: 9902773c6eca9c341a02faa9dc94212d, type: 2}
+--- !u!64 &1734531798
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1734531796}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: -5432583604685741402, guid: 9902773c6eca9c341a02faa9dc94212d, type: 2}
 --- !u!1 &1756878377
 GameObject:
   m_ObjectHideFlags: 0
@@ -10068,6 +10128,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.GemDetailsBehaviour
   _interactor: {fileID: 1614837437}
   _panel: {fileID: 43948201}
+  _view: {fileID: 0}
   _text: {fileID: 2052720396}
   _head: {fileID: 1217203839}
   _sideOffsetM: 0.25

@@ -36,6 +36,7 @@ namespace JewelryShop.Storefront
 
         private GameObject _copy;
         private Transform _source;
+        private Transform _heldIgnoringLoupe;
         private Material _runtimeMaterial;
         private bool _hasWarnedMaterial;
         private bool _hasWarnedLegend;
@@ -70,6 +71,7 @@ namespace JewelryShop.Storefront
             }
             if (held == null || head == null) { _wasShown = false; Close(); return; }
 
+            if (held != _heldIgnoringLoupe) IgnoreCollisions(held);
             var loupe = _loupe.transform;
             var result = LoupeOnGem.Next(ToCore(loupe.position), ToCore(loupe.forward),
                 ToCore(held.position), ToCore(head.position), _loupe.IsHeld, true, _wasShown,
@@ -81,6 +83,16 @@ namespace JewelryShop.Storefront
             if (held != _source) Open(held);
             if (_copy == null) return;
             Follow(held, head);
+        }
+
+        // The held Gem Model is physics-driven (#375): a Loupe held up to it must not shove it.
+        // Persists for the colliders' lifetime; Loupe and Gem Model never need to touch.
+        private void IgnoreCollisions(Transform held)
+        {
+            _heldIgnoringLoupe = held;
+            foreach (var gemCollider in held.GetComponentsInChildren<Collider>())
+                foreach (var loupeCollider in _loupe.GetComponentsInChildren<Collider>())
+                    Physics.IgnoreCollision(gemCollider, loupeCollider);
         }
 
         private static InclusionVec3 ToCore(Vector3 v) => new InclusionVec3(v.x, v.y, v.z);
