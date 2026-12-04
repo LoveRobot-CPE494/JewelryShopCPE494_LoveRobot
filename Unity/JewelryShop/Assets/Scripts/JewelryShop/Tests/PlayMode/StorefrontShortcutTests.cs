@@ -150,6 +150,31 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
+        public IEnumerator Zone_GemBesideHead_StaysVisibleAfterTurnAndClosesOnRelease()
+        {
+            var head = NewChild("head");
+            var (details, gem, interactor, manager) = Build();
+            Set(details, "_head", head);
+            yield return HoldFree(gem, interactor, manager);
+            var panel = _root.transform.Find("panel");
+
+            gem.transform.position = new Vector3(-0.35f, 0f, 0f);
+            yield return null;
+            Assert.That(details.Flow.IsOpen, Is.True);
+            Assert.That(panel.position.x, Is.GreaterThan(0f));
+
+            head.rotation = Quaternion.Euler(0f, 90f, 0f);
+            yield return null;
+            Assert.That(details.Flow.IsOpen, Is.True);
+            Assert.That(head.InverseTransformPoint(panel.position).z, Is.GreaterThan(0.3f));
+
+            manager.SelectExit((IXRSelectInteractor)interactor,
+                (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());
+            yield return null;
+            Assert.That(panel.gameObject.activeSelf, Is.False);
+        }
+
+        [UnityTest]
         public IEnumerator Zone_HeadUnwired_UsesMainCamera()
         {
             var camera = new GameObject("camera", typeof(Camera)) { tag = "MainCamera" };
