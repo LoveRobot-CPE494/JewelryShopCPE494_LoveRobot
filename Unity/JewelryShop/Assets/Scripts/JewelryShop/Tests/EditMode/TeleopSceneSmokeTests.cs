@@ -49,8 +49,11 @@ namespace JewelryShop.Tests
             Assert.That((serialized.FindProperty("_aim").objectReferenceValue as Transform)?.name,
                 Is.EqualTo(hand + " Controller"));
             Assert.That(model.transform.lossyScale, Is.EqualTo(Vector3.one), "not mirrored");
-            Assert.That(model.transform.Find("TouchPlus_" + hand), Is.Not.Null,
-                "Touch Plus model under Grip Model");
+            var touchPlus = model.transform.Find("TouchPlus_" + hand);
+            Assert.That(touchPlus, Is.Not.Null, "Touch Plus model under Grip Model");
+            // The imported mesh is a mirror image of the real Controller (seen on Quest 3S).
+            Assert.That(touchPlus.localScale, Is.EqualTo(new Vector3(-1f, 1f, 1f)),
+                "Touch Plus model flipped on X (#358)");
             var universal = model.transform.parent.Find("UniversalController");
             Assert.That(universal, Is.Not.Null, "UniversalController under Controller Visual");
             Assert.That(universal.gameObject.activeSelf, Is.False,
