@@ -173,7 +173,9 @@ def _engage_scale(value: Any) -> float:
     return min(max(float(value), MIN_SCALE), MAX_SCALE)
 
 
-def _parse_step(step: Any) -> tuple[Any, ...]:
+def _parse_step(
+    step: Any, workspace_map: WorkspaceMap | None = None, number: int = 0
+) -> tuple[Any, ...]:
     kind = step.get("type") if isinstance(step, dict) else None
     if kind == "move":
         x, y, z, r = (_number(step.get(axis)) for axis in "xyzr")
@@ -185,6 +187,11 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
             raise ValueError(f"move z={z:g} is outside {Z_MIN_MM:g} to {Z_MAX_MM:g} mm")
         if not R_MIN_DEG <= r <= R_MAX_DEG:
             raise ValueError(f"move r={r:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg")
+        if workspace_map is not None and (why := workspace_map.check(x, y, z, r)):
+            raise ValueError(
+                f"step {number}: move x={x:g} y={y:g} z={z:g} r={r:g} "
+                f"refused by the Workspace Map: {why}"
+            )
         return ("move", x, y, z, r)
     if kind == "pump":
         return ("pump", _pump_mode(step.get("mode")))
@@ -202,8 +209,11 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
     raise ValueError(f"unknown step: {step!r}")
 
 
-def load_presets(path: Path) -> list[Preset]:
+def load_presets(path: Path, workspace_map: WorkspaceMap | None = None) -> list[Preset]:
     """Read the Presets file; a bad Preset is kept with a reason, never clamped or run.
+
+    With a `workspace_map`, each move step must also pass `workspace_map.check`; the reach and Z
+    checks stay, so the map only makes the check stricter.
 
     A missing or unreadable file gives an empty list and a logged reason. A repeated id rejects
     that id. An entry whose id is not 1-9 is only logged: it has no button to grey out.
@@ -232,7 +242,8 @@ def load_presets(path: Path) -> list[Preset]:
                 raise ValueError("name must be a non-empty string")
             if not isinstance(steps, list) or not steps:
                 raise ValueError("steps must be a non-empty list")
-            presets[preset_id] = Preset(preset_id, name, tuple(_parse_step(s) for s in steps))
+            parsed = tuple(_parse_step(s, workspace_map, n) for n, s in enumerate(steps, 1))
+            presets[preset_id] = Preset(preset_id, name, parsed)
         except ValueError as error:
             logger.warning("[presets] %d rejected: %s", preset_id, error)
             shown = name if isinstance(name, str) else ""
