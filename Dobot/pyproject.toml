@@ -12,6 +12,8 @@ dependencies = ["numpy>=2"]
 
 [project.optional-dependencies]
 dev = ["ruff==0.17.5", "pytest"]
+# Only the coverage plot (hub.teleop.map_plot) draws; the Teleop Bridge never imports matplotlib.
+map = ["matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

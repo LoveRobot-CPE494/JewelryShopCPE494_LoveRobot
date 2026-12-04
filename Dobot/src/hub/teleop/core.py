@@ -16,7 +16,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from hub.teleop.workspace_map import REASON_DRAG_MODE, WorkspaceMap
+from hub.teleop.workspace_map import (
+    REASON_DRAG_MODE,
+    MeasuredWorkspaceMap,
+    WorkspaceMap,
+    load_workspace_map,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +49,15 @@ MAX_REACH_MM = 365.0
 # Provisional 0 mm until then: a guess on the safe side, not a measured value.
 Z_MIN_MM, Z_MAX_MM = 0.0, 150.0
 R_MIN_DEG, R_MAX_DEG = -170.0, 170.0
+
+
+def load_bridge_workspace_map(path: Path) -> MeasuredWorkspaceMap:
+    """Build the Workspace Map with the Bridge's own reach band and Z_MAX (also used by the plot)."""
+    return load_workspace_map(
+        path, min_reach_mm=MIN_REACH_MM, max_reach_mm=MAX_REACH_MM, z_max_mm=Z_MAX_MM
+    )
+
+
 JOINT_LIMITS_DEG = {
     "j1": (-160.0, 160.0),
     "j2": (-25.0, 85.0),

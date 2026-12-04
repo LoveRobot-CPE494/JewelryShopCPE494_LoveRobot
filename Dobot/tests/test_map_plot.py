@@ -1,0 +1,94 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("matplotlib")
+
+from matplotlib.figure import Figure  # noqa: E402
+
+from hub.teleop import map_plot  # noqa: E402
+from hub.teleop.workspace_map import save_map_file  # noqa: E402
+from tests import maps  # noqa: E402
+
+
+def write_map(path: Path, floor: list[tuple[float, ...]] | None = None) -> None:
+    save_map_file(path, maps.map_file(floor if floor is not None else maps.box_floor()))
+
+
+def test_watcher_reports_first_look_then_only_changes(tmp_path: Path) -> None:
+    path = tmp_path / "map.json"
+    write_map(path)
+    watcher = map_plot.FileWatcher(path)
+    assert watcher.changed() is True
+    assert watcher.changed() is False
+    write_map(path, maps.table())
+    assert watcher.changed() is True
+    assert watcher.changed() is False
+
+
+def test_watcher_sees_a_file_appear_and_disappear(tmp_path: Path) -> None:
+    path = tmp_path / "map.json"
+    watcher = map_plot.FileWatcher(path)
+    assert watcher.changed() is True  # first look, file missing
+    assert watcher.changed() is False
+    write_map(path)
+    assert watcher.changed() is True
+    path.unlink()
+    assert watcher.changed() is True
+
+
+def test_render_writes_the_png_next_to_the_map(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    write_map(path)
+    fig = Figure()
+    assert map_plot.render(path, fig) is True
+    png = tmp_path / "rec.png"
+    assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(fig.axes) >= 2  # top view and 3D (plus colorbar)
+
+
+def test_render_redraws_over_the_old_figure_and_png(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    write_map(path)
+    fig = Figure()
+    map_plot.render(path, fig)
+    first = (tmp_path / "rec.png").read_bytes()
+    write_map(path, maps.table())
+    map_plot.render(path, fig)
+    assert (tmp_path / "rec.png").read_bytes() != first
+
+
+def test_unmeasured_cells_come_from_coverage(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    write_map(path)
+    cov = map_plot.load_coverage(path)
+    flat = [cell for row in cov.measured for cell in row]
+    assert any(flat) and not all(flat)  # the box hole and the far corners are unmeasured
+
+
+def test_missing_or_short_file_waits_instead_of_crashing(tmp_path: Path) -> None:
+    fig = Figure()
+    assert map_plot.render(tmp_path / "nope.json", fig) is False
+    assert not (tmp_path / "nope.png").exists()
+    short = tmp_path / "short.json"
+    write_map(short, [(300.0, 0.0, 1.0)])
+    assert map_plot.render(short, fig) is False
+    assert not (tmp_path / "short.png").exists()
+    assert "waiting for a usable map" in fig._suptitle.get_text()
+
+
+def test_half_written_file_waits(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    path.write_text('{"version": 1, "flo', "utf-8")
+    assert map_plot.render(path, Figure()) is False
+
+
+def test_the_bridge_does_not_import_matplotlib() -> None:
+    code = (
+        "import sys, hub.teleop.__main__\n"
+        "assert not any(m == 'matplotlib' or m.startswith('matplotlib.') for m in sys.modules)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr

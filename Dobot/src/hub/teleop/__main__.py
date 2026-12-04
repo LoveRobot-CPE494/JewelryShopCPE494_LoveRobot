@@ -29,10 +29,11 @@ from hub.teleop.core import (
     Z_MAX_MM,
     Z_MIN_MM,
     TeleopCore,
+    load_bridge_workspace_map,
     load_presets,
 )
 from hub.teleop.mg400_arm import MG400Arm
-from hub.teleop.workspace_map import WorkspaceMap, WorkspaceMapError, load_workspace_map
+from hub.teleop.workspace_map import WorkspaceMap, WorkspaceMapError
 
 logger = logging.getLogger("hub.teleop")
 
@@ -47,9 +48,7 @@ def load_workspace_map_or_warn(path: Path) -> WorkspaceMap | None:
     """Build the Workspace Map from `path`, or return None (the clamps) and warn loudly."""
     start_s = time.perf_counter()
     try:
-        workspace_map = load_workspace_map(
-            path, min_reach_mm=MIN_REACH_MM, max_reach_mm=MAX_REACH_MM, z_max_mm=Z_MAX_MM
-        )
+        workspace_map = load_bridge_workspace_map(path)
     except WorkspaceMapError as error:
         logger.warning(
             "[map] !!! NO WORKSPACE MAP: %s. Using the ESTIMATED clamps instead (reach %g-%g mm,"
