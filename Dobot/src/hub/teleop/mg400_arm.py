@@ -12,6 +12,7 @@ from collections.abc import Callable
 
 from hub.dashboard import Dashboard
 from hub.teleop.core import (
+    ArmRefusedError,
     DEFAULT_ROBOT_POSE,
     JOINT_LIMITS_DEG,
     MAX_REACH_MM,
@@ -20,6 +21,8 @@ from hub.teleop.core import (
 )
 
 logger = logging.getLogger(__name__)
+
+SOLVER_REFUSES = "the arm's solver refuses it: "
 
 MODE_NAMES = {
     1: "INIT",
@@ -63,7 +66,7 @@ def _check_joints(j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) ->
     for name, value in zip(("j1", "j2", "j3", "j4"), (j1_deg, j2_deg, j3_deg, j4_deg), strict=True):
         low, high = JOINT_LIMITS_DEG[name]
         if not low <= value <= high:
-            raise ValueError(f"{name} = {value:.1f} deg is outside {low}..{high} deg")
+            raise ArmRefusedError(f"{name} = {value:.1f} deg is outside {low}..{high} deg")
 
 
 class MG400Arm:
@@ -311,7 +314,7 @@ class MG400Arm:
         if joints:
             try:
                 _check_joints(*joints[:4])
-            except ValueError as error:
+            except ArmRefusedError as error:
                 return str(error)
             return None
         if self._is_inverse_solution_check_on:
@@ -328,12 +331,13 @@ class MG400Arm:
             was_reach_checked = self.is_reach_checked
             reason = self._solver_refusal(x_mm, y_mm, z_mm, r_deg)
             if reason:
-                raise ValueError(reason)
+                raise ArmRefusedError(f"{SOLVER_REFUSES}{reason}")
             if self._is_inverse_solution_check_on:
                 return
             if was_reach_checked:
-                raise ValueError(
-                    f"({x_mm}, {y_mm}, {z_mm}, {r_deg}) not checked: InverseSolution() turned off"
+                raise ArmRefusedError(
+                    f"{SOLVER_REFUSES}({x_mm}, {y_mm}, {z_mm}, {r_deg}) not checked:"
+                    " InverseSolution() turned off"
                 )
         # The check is off: the reach band is the cap here, whatever the Bridge read before (the
         # recorder thread can turn the check off between its decision and this move; ADR-0036).
@@ -342,7 +346,7 @@ class MG400Arm:
             <= math.hypot(x_mm, y_mm)
             <= (MAX_REACH_MM + _BAND_TOLERANCE_MM)
         ):
-            raise ValueError(
+            raise ArmRefusedError(
                 f"({x_mm}, {y_mm}) is outside the reach band {MIN_REACH_MM:g}-{MAX_REACH_MM:g} mm"
                 " and the InverseSolution() check is off"
             )

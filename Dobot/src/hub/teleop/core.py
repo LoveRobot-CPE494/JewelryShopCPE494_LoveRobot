@@ -156,7 +156,11 @@ class _Running:
 
 
 class RefusedError(Exception):
-    """The core refused a command (Stop latched, motors disabled); nothing was sent."""
+    """The core or the arm's own check refused it; nothing was sent."""
+
+
+class ArmRefusedError(RefusedError):
+    """The arm's own pre-send check (its solver, joint limits, reach band) refused a move."""
 
 
 def clamp_workspace(x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
