@@ -99,6 +99,7 @@ namespace JewelryShop.Tests
         [TestCase("OperatorPanelToggle", "<Keyboard>/c")]
         [TestCase("ConsolePanelsToggle", "<Keyboard>/tab")]
         [TestCase("ReturnCard", "<Keyboard>/g")]
+        [TestCase("Certificate", "<Keyboard>/y")]
         public void StaffAction_Bindings_AreUnchanged(string action, string expected)
         {
             var paths = _shortcuts.Staff.Get().FindAction(action, true).bindings
@@ -112,6 +113,7 @@ namespace JewelryShop.Tests
         [TestCase("Storefront", "RollScroll", "<Mouse>/scroll|Keyboard&Mouse")]
         [TestCase("Storefront", "Warp", "<XRController>{LeftHand}/{Primary2DAxisClick}|XR")]
         [TestCase("Storefront", "DevReturnCard", "<Keyboard>/u|Keyboard&Mouse")]
+        [TestCase("Storefront", "DevCertificate", "<Keyboard>/o|Keyboard&Mouse")]
         [TestCase("Teleop", "Grip",
             "<Keyboard>/g|Keyboard&Mouse,<XRController>{RightHand}/{GripButton}|XR")]
         [TestCase("Teleop", "Trigger",
@@ -150,7 +152,7 @@ namespace JewelryShop.Tests
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
         }
 
-        [TestCase("Storefront", 8)]
+        [TestCase("Storefront", 9)]
         [TestCase("Teleop", 8)]
         [TestCase("Controller Model", 6)]
         public void SceneMap_HasNoOtherActions(string map, int count)
@@ -239,7 +241,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(26));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(27));
         }
 
         [Test]

@@ -51,6 +51,13 @@ namespace JewelryShop.Networking
                 : null;
         }
 
+        public override void OnNetworkDespawn()
+        {
+            if (StaffAvatarSpot.Root != transform) return;
+            StaffAvatarSpot.Root = null;
+            StaffAvatarSpot.Hand = null;
+        }
+
         public override void OnNetworkSpawn()
         {
             _animator = GetComponent<Animator>();
@@ -59,6 +66,10 @@ namespace JewelryShop.Networking
                 _avatar = GetComponent<Vrm10Instance>();
                 _head = _animator != null && _animator.isHuman
                     ? _animator.GetBoneTransform(HumanBodyBones.Head)
+                    : null;
+                StaffAvatarSpot.Root = transform;
+                StaffAvatarSpot.Hand = _animator != null && _animator.isHuman
+                    ? _animator.GetBoneTransform(HumanBodyBones.RightHand)
                     : null;
                 if (_avatar != null)
                     _avatar.LookAtTargetType = VRM10ObjectLookAt.LookAtTargetTypes.YawPitchValue;

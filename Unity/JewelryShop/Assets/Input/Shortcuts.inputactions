@@ -238,6 +238,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "Certificate",
+                    "type": "Button",
+                    "id": "c8363714-6434-43c1-a862-918b622ce10c",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -581,6 +590,17 @@
                     "action": "ReturnCard",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "59a5039a-dbd9-42a4-bd34-62a3f146c007",
+                    "path": "<Keyboard>/y",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Certificate",
+                    "isComposite": false,
+                    "isPartOfComposite": false
                 }
             ]
         },
@@ -655,6 +675,15 @@
                     "name": "DevReturnCard",
                     "type": "Button",
                     "id": "89d215f5-fe94-4f55-8916-fb64b907792a",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "DevCertificate",
+                    "type": "Button",
+                    "id": "5f45b43d-4264-41a3-915a-3fadbacfdd1b",
                     "expectedControlType": "Button",
                     "processors": "",
                     "interactions": "",
@@ -813,6 +842,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "DevReturnCard",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "39ae2a86-5943-484e-ba18-ebdaa43f6273",
+                    "path": "<Keyboard>/o",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "DevCertificate",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }
