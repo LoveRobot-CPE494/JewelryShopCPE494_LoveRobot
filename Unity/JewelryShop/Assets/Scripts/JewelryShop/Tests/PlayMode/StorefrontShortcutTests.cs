@@ -150,6 +150,68 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
+        public IEnumerator Zone_HeadTurns_PanelStaysBesideGemUntilRelease()
+        {
+            var head = NewChild("head");
+            var (details, gem, interactor, manager) = Build();
+            Set(details, "_head", head);
+            yield return HoldFree(gem, interactor, manager);
+            var panel = _root.transform.Find("panel");
+
+            gem.transform.position = new Vector3(-0.35f, 0f, 0f);
+            yield return null;
+            Assert.That(details.Flow.IsOpen, Is.True);
+            Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x));
+            var position = panel.position;
+            var rotation = panel.rotation;
+
+            head.rotation = Quaternion.Euler(15f, 90f, 10f);
+            yield return null;
+            Assert.That(details.Flow.IsOpen, Is.True);
+            Assert.That(panel.gameObject.activeSelf, Is.True);
+            Assert.That(Vector3.Distance(panel.position, position), Is.LessThan(0.001f));
+            Assert.That(Quaternion.Angle(panel.rotation, rotation), Is.LessThan(0.1f));
+
+            gem.transform.position = new Vector3(0.15f, 0f, 0.3f);
+            yield return null;
+            Assert.That(panel.position.x - gem.transform.position.x,
+                Is.EqualTo(position.x + 0.35f).Within(0.01f), "same side after crossing");
+
+            manager.SelectExit((IXRSelectInteractor)interactor,
+                (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());
+            yield return null;
+            Assert.That(panel.gameObject.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Panel_RightStickGesture_SelectsSideOnceUntilCentered()
+        {
+            var head = NewChild("head");
+            var (details, gem, interactor, manager) = Build();
+            Set(details, "_head", head);
+            yield return HoldFree(gem, interactor, manager);
+            gem.transform.position = new Vector3(0f, 0f, 0.3f);
+            yield return null;
+            var panel = _root.transform.Find("panel");
+            Assert.That(panel.position.x, Is.LessThan(gem.transform.position.x));
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Numpad6));
+            yield return null;
+            yield return null; // LateUpdate consumes the stick after the input frame.
+            Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x));
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Numpad4));
+            yield return null;
+            yield return null;
+            Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x));
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+            yield return Tap(Key.Numpad4);
+            Assert.That(panel.position.x, Is.LessThan(gem.transform.position.x));
+        }
+
+        [UnityTest]
         public IEnumerator Zone_HeadUnwired_UsesMainCamera()
         {
             var camera = new GameObject("camera", typeof(Camera)) { tag = "MainCamera" };
