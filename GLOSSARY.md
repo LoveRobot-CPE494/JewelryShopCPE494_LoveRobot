@@ -344,8 +344,12 @@ The lowest height the tip may go at each point on the table, joined from the tou
 _Avoid_: heightmap, terrain, ground
 
 **Reach Edge**:
-The closed loop traced with the tip around the outer edge of where the arm can go. With a Workspace Map it is the reach limit, capped on each move by the arm's own solver ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0036](Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md))
+The closed loop traced with the tip around the outer edge of where the arm can go. With a Workspace Map it is the reach limit, kept 10 mm inside because it is traced at the arm's hard limit, and capped on each move by the arm's own solver ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0036](Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md), [ADR-0037](Docs/adr/0037-margins-inside-the-reach-edge-and-reach-ceiling.md))
 _Avoid_: boundary, reach band (that is the estimated 225–365 mm fallback), fence
+
+**Reach Ceiling**:
+The highest z the tip reaches at each distance from the base, measured in 2 mm steps from drag logs and kept in the Workspace Map, with a margin below it the tip may not cross ([ADR-0037](Docs/adr/0037-margins-inside-the-reach-edge-and-reach-ceiling.md))
+_Avoid_: reach band, height limit, `Z_MAX_MM` (that is the fixed top for every distance)
 
 **Room Map**:
 The objects around the arm, each a named box measured with the left Controller, kept for planning the layout and never for safety ([ADR-0035](Docs/adr/0035-controller-room-map-for-layout-planning.md))
