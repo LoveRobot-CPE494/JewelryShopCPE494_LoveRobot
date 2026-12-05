@@ -11,11 +11,11 @@ from hub.teleop.sweep import KIND_POINT, KIND_SKIPPED, KIND_TRANSIT, Step
 from hub.teleop.workspace_map import WorkspaceMapError, save_map_file
 from tests import maps
 
-# Floor 10 mm high over x 100-270, y -70-70; the edge is a box 150-250 x -40-40, so the
-# distance from the base runs 150 to about 253.2.
+# Floor 10 mm high over x 100-270, y -70-70; the edge is a box 150-260 x -60-60, so the
+# distance from the base runs 150 to about 266.8. The Bridge keeps EDGE_INSET_MM inside it.
 FLOOR = [(float(x), float(y), 10.0) for x in range(100, 271, 10) for y in range(-70, 71, 10)]
-EDGE = ((150.0, -40.0), (250.0, -40.0), (250.0, 40.0), (150.0, 40.0))
-FARTHEST_MM = math.hypot(250.0, 40.0)
+EDGE = ((150.0, -60.0), (260.0, -60.0), (260.0, 60.0), (150.0, 60.0))
+FARTHEST_MM = math.hypot(260.0, 60.0)
 
 
 TRANSIT_Z_MM = 100.0  # between the floor (10) + hover and Z_MAX (150)
@@ -72,8 +72,8 @@ def test_points_outside_the_edge_are_skipped_not_sent() -> None:
     plan = small_plan()
     skipped = [step for step in plan if step.kind == KIND_SKIPPED]
     assert skipped and all(step.reason == "outside Reach Edge" for step in skipped)
-    for step in points(plan):
-        assert 150.0 <= step.x_mm <= 250.0 and abs(step.y_mm) <= 40.0
+    for step in points(plan):  # EDGE_INSET_MM inside the edge
+        assert 160.0 <= step.x_mm <= 250.0 and abs(step.y_mm) <= 50.0
 
 
 def test_unmeasured_floor_is_skipped_with_its_reason() -> None:
