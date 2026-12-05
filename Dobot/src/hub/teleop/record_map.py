@@ -10,6 +10,10 @@ is their mean. Every change is saved at once. R is not checked: it follows the a
 swings around the base, and the map is of the flange point, which R does not move; the file
 keeps the first mark's R for reference. A kept mark the arm's own `InverseSolution()` refuses is
 flagged (ADR-0036); one outside the estimated reach band is not.
+
+L logs the pose about 10 times a second while drag mode is on (`hub.teleop.drag_log`, #424):
+a second L, D off, or Q stops it, writes `drag-log-<time>.csv` in the working folder, and
+prints the highest z per distance band with a suggested `--transit-z`. The map file is untouched.
 """
 
 import itertools
@@ -22,6 +26,7 @@ from datetime import datetime
 from pathlib import Path
 
 from hub.teleop.core import Arm
+from hub.teleop.drag_log import DragLog, summarize, write_csv
 from hub.teleop.map_planner import plan_points
 from hub.teleop.workspace_map import (
     MAP_VERSION,
@@ -40,7 +45,10 @@ NEW_CELL_MM = 5.0
 NEW_MARGIN_MM = 20.0
 NEW_UNMEASURED_MM = 30.0
 
-HELP = "keys: D drag on/off, Space floor point, E edge point, U undo, Q quit"
+HELP = (
+    "keys: D drag on/off, L log pose (drag only), Space floor point, E edge point, "
+    "U undo, Q quit"
+)
 
 
 def _now_iso() -> str:
@@ -57,10 +65,17 @@ class MapRecorder:
         *,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], str] = _now_iso,
+        make_log: Callable[[], DragLog] | None = None,
+        log_dir: Path = Path(),
+        log_stamp: Callable[[], str] = lambda: datetime.now().strftime("%Y%m%d-%H%M%S"),
     ) -> None:
         """Load `path` if it exists (a bad file raises `WorkspaceMapError`); else start empty."""
         self._arm = arm
         self._path = path
+        self._make_log = make_log or (lambda: DragLog(arm))
+        self._log_dir = log_dir
+        self._log_stamp = log_stamp
+        self._log: DragLog | None = None
         self._sleep = sleep
         self._now = now
         self._map: MapFile | None = load_map_file(path) if path.exists() else None
@@ -80,12 +95,43 @@ class MapRecorder:
         try:
             if self._arm.get_mode() == "drag":
                 self._arm.stop_drag()
-                return "drag off"
+                # Logging runs only in drag mode, so it ends with it.
+                return "\n".join(filter(None, ["drag off", self.finish_log()]))
             self._arm.start_drag()
             return "drag on: move the arm by hand"
         except Exception as error:  # noqa: BLE001 - any arm failure is shown, never fatal here
             logger.warning("[record] drag toggle failed: %s", error)
             return f"drag toggle failed: {error}"
+
+    def toggle_log(self) -> str:
+        """Start logging the pose (drag mode only), or stop, write the file, and summarize."""
+        if self._log:
+            return self.finish_log()
+        try:
+            is_dragging = self._arm.get_mode() == "drag"
+        except Exception as error:  # noqa: BLE001 - shown to the operator
+            logger.warning("[record] mode read failed: %s", error)
+            return f"log not started: mode read failed: {error}"
+        if not is_dragging:
+            return "log not started: turn drag on first (D)"
+        self._log = self._make_log()
+        self._log.start()
+        return "logging the pose: drag the arm, press L again to stop"
+
+    def finish_log(self) -> str:
+        """Stop a running log, write its CSV, and return the summary; "" when none runs."""
+        if not self._log:
+            return ""
+        samples, failed_reads = self._log.stop()
+        self._log = None
+        path = self._log_dir / f"drag-log-{self._log_stamp()}.csv"
+        try:
+            write_csv(path, samples)
+            saved = f"saved {path}"
+        except OSError as error:
+            logger.warning("[record] drag log not written: %s", error)
+            saved = f"drag log NOT written: {error}"
+        return "\n".join([saved, *summarize(samples, failed_reads)])
 
     def mark_floor(self) -> str:
         """Mark a floor point (X, Y, Z) at the tip."""
@@ -200,6 +246,7 @@ def handle_key(recorder: MapRecorder, char: str) -> str | None:
         " ": recorder.mark_floor,
         "e": recorder.mark_edge,
         "u": recorder.undo,
+        "l": recorder.toggle_log,
     }
     action = actions.get(char.lower())
     return action() if action else None
@@ -213,6 +260,9 @@ def run_keys(recorder: MapRecorder, stop: Callable[[], None]) -> None:
     while True:
         char = msvcrt.getwch()
         if char.lower() == "q":
+            summary = recorder.finish_log()
+            if summary:
+                print(summary)  # noqa: T201
             stop()
             return
         message = handle_key(recorder, char)
