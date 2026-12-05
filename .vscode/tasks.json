@@ -39,6 +39,15 @@
       "problemMatcher": []
     },
     {
+      "label": "Robot: Dry Run (remote)",
+      "detail": "SSH in and run the Bridge on the Robot PC with --dry-run (no arm)",
+      "type": "process",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\Dobot\\scripts\\robot.ps1", "-Bridge", "-BridgeArgs", "--dry-run"],
+      "presentation": { "panel": "dedicated", "group": "robot", "reveal": "always", "focus": true },
+      "problemMatcher": []
+    },
+    {
       "label": "Robot: Sender",
       "detail": "pc_sender.py against the Robot PC; type enable first",
       "type": "process",
