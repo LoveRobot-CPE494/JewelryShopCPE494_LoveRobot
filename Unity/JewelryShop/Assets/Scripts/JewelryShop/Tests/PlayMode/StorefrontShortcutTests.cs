@@ -184,6 +184,32 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
+        public IEnumerator Panel_RightStickGesture_SelectsSideOnceUntilCentered()
+        {
+            var head = NewChild("head");
+            var (details, gem, interactor, manager) = Build();
+            Set(details, "_head", head);
+            yield return HoldFree(gem, interactor, manager);
+            gem.transform.position = new Vector3(0f, 0f, 0.3f);
+            yield return null;
+            var panel = _root.transform.Find("panel");
+            Assert.That(panel.position.x, Is.LessThan(gem.transform.position.x));
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Numpad6));
+            yield return null;
+            Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x));
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Numpad4));
+            yield return null;
+            Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x));
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+            yield return Tap(Key.Numpad4);
+            Assert.That(panel.position.x, Is.LessThan(gem.transform.position.x));
+        }
+
+        [UnityTest]
         public IEnumerator Zone_HeadUnwired_UsesMainCamera()
         {
             var camera = new GameObject("camera", typeof(Camera)) { tag = "MainCamera" };

@@ -1,4 +1,5 @@
 using JewelryShop.Core;
+using JewelryShop.HandMenus;
 using JewelryShop.ShortcutConfig;
 using TMPro;
 using UnityEngine;
@@ -13,6 +14,7 @@ namespace JewelryShop.Storefront
     public class GemDetailsBehaviour : MonoBehaviour
     {
         private const float GemClearanceM = 0.07f;
+        private const float SideFadeSeconds = 0.1f;
 
         [SerializeField] private XRBaseInteractor _interactor;
         [Tooltip("World-space panel root, not this GameObject; toggled active. "
@@ -40,6 +42,10 @@ namespace JewelryShop.Storefront
         private ViewingZoneState _zoneState;
         private Vector3 _panelRight;
         private bool _isPanelOnRight;
+        private bool _isRequestedRight;
+        private bool _isStickCentered = true;
+        private RightHandMenuBehaviour _handMenu;
+        private CanvasGroup _panelFade;
 
         /// <summary>The rules; subscribe to its Opened event (004-02, 004-03).</summary>
         public GemDetailsFlow Flow => _flow;
@@ -68,6 +74,10 @@ namespace JewelryShop.Storefront
             _interactor.selectExited.AddListener(OnReleased);
             _shortcuts.Storefront.GemDetails.performed += OnToggle;
             _shortcuts.Storefront.GemDetails.Enable();
+            _shortcuts.Storefront.HandMenuStick.Enable();
+            _handMenu = FindFirstObjectByType<RightHandMenuBehaviour>();
+            if (_view != null && !_view.TryGetComponent(out _panelFade))
+                _panelFade = _view.gameObject.AddComponent<CanvasGroup>();
             _panel.SetActive(false);
             if (_interactor.hasSelection) Hold(_interactor.interactablesSelected[0]);
         }
@@ -79,6 +89,8 @@ namespace JewelryShop.Storefront
             _interactor.selectExited.RemoveListener(OnReleased);
             _shortcuts.Storefront.GemDetails.performed -= OnToggle;
             _shortcuts.Storefront.GemDetails.Disable();
+            _shortcuts.Storefront.HandMenuStick.Disable();
+            _isStickCentered = true;
             LetGo();
         }
 
@@ -128,17 +140,21 @@ namespace JewelryShop.Storefront
             FeedZone(head);
             bool isOpen = _flow.IsOpen && _gem != null;
             bool isAlreadyShown = _isPanelShown;
+            ReadSideGesture(isOpen && isAlreadyShown);
             if (isOpen && !isAlreadyShown)
             {
                 ShowContent(GemDetailsContent.Build(_flow.Shown));
                 _panelRight = head != null ? Vector3.Cross(Vector3.up, LevelForward(head))
                     : Vector3.right;
                 _isPanelOnRight = _zoneState.IsPanelOnRight;
+                _isRequestedRight = _isPanelOnRight;
+                if (_panelFade != null) _panelFade.alpha = 1f;
                 _panel.SetActive(true);
             }
             else if (!isOpen && isAlreadyShown) _panel.SetActive(false);
             _isPanelShown = isOpen;
             if (!isOpen) return;
+            UpdateSideFade();
 
             var anchor = _gem.transform.position;
             if (head != null)
@@ -156,6 +172,35 @@ namespace JewelryShop.Storefront
             if (head == null) return;
             var toPanel = panel.position - head.position;
             if (toPanel != Vector3.zero) panel.rotation = Quaternion.LookRotation(toPanel);
+        }
+
+        private void ReadSideGesture(bool canSwitchSide)
+        {
+            var stick = _shortcuts.Storefront.HandMenuStick.ReadValue<Vector2>();
+            if (stick.sqrMagnitude <= 0.25f * 0.25f)
+            {
+                _isStickCentered = true;
+                return;
+            }
+            if (!_isStickCentered || Mathf.Abs(stick.x) < 0.65f
+                || Mathf.Abs(stick.x) <= Mathf.Abs(stick.y)) return;
+            _isStickCentered = false;
+            if (canSwitchSide && _handMenu?.Menu?.IsOpen != true)
+                _isRequestedRight = stick.x > 0f;
+        }
+
+        private void UpdateSideFade()
+        {
+            if (_panelFade == null)
+            {
+                _isPanelOnRight = _isRequestedRight;
+                return;
+            }
+            bool isChangingSide = _isPanelOnRight != _isRequestedRight;
+            _panelFade.alpha = Mathf.MoveTowards(_panelFade.alpha, isChangingSide ? 0f : 1f,
+                Time.unscaledDeltaTime / SideFadeSeconds);
+            // Change position at zero opacity so the panel never sweeps across the Gem.
+            if (_panelFade.alpha == 0f) _isPanelOnRight = _isRequestedRight;
         }
 
         // The flow acts on zone edges only, so an F-opened panel stays until the next change.
