@@ -4,6 +4,15 @@ status: accepted
 
 # The Staff Avatar's head and eyes follow a target, with a Staff toggle
 
+## Customer-first Focus amendment (2026-12-05)
+
+- Focus now aims at the **Customer Avatar first** whenever it is shown (a Customer is linked)
+  and in range, even over the surface F picked. This replaces the #174 rule that a picked
+  surface could not be interrupted. Out of range, or with no Customer, F still picks the
+  surface under the camera center, and the head goes back to it when the Customer leaves.
+- The range grows to **7.0 m** to enter and **7.5 m** to leave (was 3.5 m / 4.0 m).
+- Each status row starts with its own key: `8   Look-At: …` then `F   Focus: …`.
+
 ## Staff Console controls amendment (#174)
 
 - **8** toggles Camera Look-At. **F** independently toggles Focus. With no Inspector Interest

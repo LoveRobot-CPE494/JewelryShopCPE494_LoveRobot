@@ -168,22 +168,22 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void StatusText_LookAtAndFocus_DisplaysIndependentRows()
+        public void StatusText_LookAtAndFocus_EachRowLedByItsKey()
         {
             var focus = new LookAtFocus();
-            Assert.That(LookAt.StatusText(true, focus, false, LookAtTarget.Camera, "", "F"),
-                Is.EqualTo("Look-At: ON\nF   Focus: OFF"));
+            Assert.That(LookAt.StatusText(true, focus, false, LookAtTarget.Camera, "", "8", "F"),
+                Is.EqualTo("8   Look-At: ON\nF   Focus: OFF"));
 
             focus.Tick(true, false, 0f, s_defaults);
-            Assert.That(LookAt.StatusText(false, focus, false, LookAtTarget.Camera, "", "F"),
-                Is.EqualTo("Look-At: OFF\nF   Focus: ON · No target"));
-            Assert.That(
-                LookAt.StatusText(false, focus, true, LookAtTarget.Interest, "Display_01", "F"),
-                Is.EqualTo("Look-At: OFF\nF   Focus: ON · Display_01"));
+            Assert.That(LookAt.StatusText(false, focus, false, LookAtTarget.Camera, "", "8", "F"),
+                Is.EqualTo("8   Look-At: OFF\nF   Focus: ON · No target"));
+            Assert.That(LookAt.StatusText(
+                    false, focus, true, LookAtTarget.Interest, "Display_01", "8", "F"),
+                Is.EqualTo("8   Look-At: OFF\nF   Focus: ON · Display_01"));
             focus.Tick(false, true, 2f, s_defaults);
             Assert.That(
-                LookAt.StatusText(true, focus, true, LookAtTarget.Customer, "Display_01", "F"),
-                Is.EqualTo("Look-At: ON\nF   Focus: ON · Customer"));
+                LookAt.StatusText(true, focus, true, LookAtTarget.Customer, "Display_01", "8", "F"),
+                Is.EqualTo("8   Look-At: ON\nF   Focus: ON · Customer"));
         }
 
         [TestCase(true, true, LookAtTarget.Customer)]
@@ -205,20 +205,20 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void Focus_Hysteresis_EnterAt35_ExitPast40()
+        public void Focus_Hysteresis_EnterAt70_ExitPast75()
         {
             var focus = new LookAtFocus();
-            focus.Tick(true, true, 5f, s_defaults);
+            focus.Tick(true, true, 9f, s_defaults);
             Assert.That(focus.InRange, Is.False);
-            focus.Tick(false, true, 3.6f, s_defaults);
+            focus.Tick(false, true, 7.1f, s_defaults);
             Assert.That(focus.InRange, Is.False);
-            focus.Tick(false, true, 3.5f, s_defaults);
+            focus.Tick(false, true, 7.0f, s_defaults);
             Assert.That(focus.InRange, Is.True);
-            focus.Tick(false, true, 4.0f, s_defaults);
+            focus.Tick(false, true, 7.5f, s_defaults);
             Assert.That(focus.InRange, Is.True);
-            focus.Tick(false, true, 4.01f, s_defaults);
+            focus.Tick(false, true, 7.51f, s_defaults);
             Assert.That(focus.InRange, Is.False);
-            focus.Tick(false, true, 3.8f, s_defaults);
+            focus.Tick(false, true, 7.3f, s_defaults);
             Assert.That(focus.InRange, Is.False);
         }
 
@@ -226,7 +226,7 @@ namespace JewelryShop.Tests
         public void Focus_SwitchedOnBetweenDistances_StartsOutOfRange()
         {
             var focus = new LookAtFocus();
-            focus.Tick(true, true, 3.8f, s_defaults);
+            focus.Tick(true, true, 7.3f, s_defaults);
             Assert.That(focus.IsOn, Is.True);
             Assert.That(focus.InRange, Is.False);
         }
@@ -238,7 +238,7 @@ namespace JewelryShop.Tests
             focus.Tick(true, true, 1f, s_defaults);
             focus.Tick(false, false, 0f, s_defaults);
             Assert.That(focus.InRange, Is.False);
-            focus.Tick(false, true, 3.8f, s_defaults);
+            focus.Tick(false, true, 7.3f, s_defaults);
             Assert.That(focus.InRange, Is.False);
         }
 

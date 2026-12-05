@@ -34,8 +34,8 @@ namespace JewelryShop.StaffConsole
 
         [SerializeField] private StaffLookAtConfig _config;
         [SerializeField] private Transform _staffCamera;
-        [Tooltip("Optional. Focus (F) looks at it while it is in range.")]
-        [SerializeField] private Transform _customerAvatar;
+        [Tooltip("Optional. While it is shown and in range, Focus (F) looks at it first.")]
+        [SerializeField] private CustomerAvatarDriver _customerAvatar;
         [Tooltip("Optional. Focus (F) looks at this when no Customer is in range.")]
         [SerializeField] private Transform _interestTarget;
 
@@ -71,6 +71,7 @@ namespace JewelryShop.StaffConsole
         private Transform InterestTarget => _interestTarget != null ? _interestTarget :
             _selectedTarget;
         private bool HasFocus => _movement != null ? _movement.HasFocus : Application.isFocused;
+        private bool HasCustomer => _customerAvatar != null && _customerAvatar.IsVisible;
 
         private void Reset()
         {
@@ -132,11 +133,11 @@ namespace JewelryShop.StaffConsole
             if (isLookTogglePressed)
                 _isOn = LookAt.Toggle(_store, _settings);
 
-            var hasCustomer = _customerAvatar != null;
+            var hasCustomer = HasCustomer;
             var distance = 0f;
             if (hasCustomer)
             {
-                var offset = _customerAvatar.position - transform.position;
+                var offset = _customerAvatar.transform.position - transform.position;
                 distance = new Vector2(offset.x, offset.z).magnitude;
             }
             var previousTarget = CurrentTarget();
@@ -212,7 +213,8 @@ namespace JewelryShop.StaffConsole
         // to the camera for this frame.
         private (float Yaw, float Pitch) Raw(LookAtTarget target)
         {
-            var aimed = target == LookAtTarget.Customer ? _customerAvatar : InterestTarget;
+            var aimed = target != LookAtTarget.Customer ? InterestTarget :
+                _customerAvatar != null ? _customerAvatar.LookPoint : null;
             if (target == LookAtTarget.Camera || aimed == null)
             {
                 var to = transform.InverseTransformDirection(
@@ -263,16 +265,16 @@ namespace JewelryShop.StaffConsole
             _animator.GetCurrentAnimatorStateInfo(0).IsTag(tag) ||
             _animator.GetNextAnimatorStateInfo(0).IsTag(tag);
 
+        // A Customer in range wins over the picked object; out of range it is back (ADR-0020).
         private LookAtTarget CurrentTarget() =>
-            _selectedTarget != null ? LookAtTarget.Interest :
-                LookAt.PickTarget(_focus.InRange, _focus.IsOn && InterestTarget != null);
+            LookAt.PickTarget(_focus.InRange, _focus.IsOn && InterestTarget != null);
 
         private void ShowStatus()
         {
             if (_status == null) return;
-            _status.text = "      " + LookAt.StatusText(_isOn, _focus, _customerAvatar != null,
-                CurrentTarget(), InterestTarget != null ? InterestTarget.name : "",
-                _shortcuts.Staff.Focus.EnglishKeyName());
+            _status.text = LookAt.StatusText(_isOn, _focus, HasCustomer, CurrentTarget(),
+                InterestTarget != null ? InterestTarget.name : "",
+                _shortcuts.Staff.LookAt.EnglishKeyName(), _shortcuts.Staff.Focus.EnglishKeyName());
         }
     }
 }

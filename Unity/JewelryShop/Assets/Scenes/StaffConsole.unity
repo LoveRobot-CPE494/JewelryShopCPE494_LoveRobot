@@ -478,6 +478,17 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 26326155}
   m_CullTransparentMesh: 1
+--- !u!114 &35552305 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4025370179850881788, guid: 1941a7a6c0cb6b049b022bb81c136c3a, type: 3}
+  m_PrefabInstance: {fileID: 7472369564260296769}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f6e500f7f8999a4bb3b6076fede5210, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.StaffConsole::JewelryShop.StaffConsole.CustomerAvatarDriver
 --- !u!21 &37127861
 Material:
   serializedVersion: 8
@@ -1037,85 +1048,6 @@ MonoBehaviour:
   m_OnValueChanged:
     m_PersistentCalls:
       m_Calls: []
---- !u!1 &189835951
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 189835952}
-  - component: {fileID: 189835954}
-  - component: {fileID: 189835953}
-  m_Layer: 0
-  m_Name: Look-At Hint
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &189835952
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 189835951}
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 840393428}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 49, y: -323.99994}
-  m_SizeDelta: {x: 30, y: 24}
-  m_Pivot: {x: 0.5, y: 0.5}
---- !u!114 &189835953
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 189835951}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
-  m_Material: {fileID: 0}
-  m_Color: {r: 0.9372549, g: 0.78039217, b: 0.5137255, a: 1}
-  m_RaycastTarget: 0
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
-    m_FontSize: 17
-    m_FontStyle: 1
-    m_BestFit: 0
-    m_MinSize: 10
-    m_MaxSize: 40
-    m_Alignment: 0
-    m_AlignByGeometry: 0
-    m_RichText: 1
-    m_HorizontalOverflow: 0
-    m_VerticalOverflow: 0
-    m_LineSpacing: 1
-  m_Text: 8
---- !u!222 &189835954
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 189835951}
-  m_CullTransparentMesh: 1
 --- !u!1 &203526525
 GameObject:
   m_ObjectHideFlags: 0
@@ -3327,8 +3259,8 @@ MonoBehaviour:
     m_RichText: 0
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
-    m_LineSpacing: 1
-  m_Text: '      Look-At: OFF
+    m_LineSpacing: 1.3
+  m_Text: '8   Look-At: OFF
 
     F   Focus: OFF'
 --- !u!222 &782480426
@@ -3643,7 +3575,6 @@ RectTransform:
   - {fileID: 1589871820}
   - {fileID: 2131634158}
   - {fileID: 1679105332}
-  - {fileID: 189835952}
   - {fileID: 1133688757}
   - {fileID: 782480424}
   - {fileID: 664635652}
@@ -9411,7 +9342,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: JewelryShop.StaffConsole::JewelryShop.StaffConsole.StaffLookAtDriver
   _config: {fileID: 11400000, guid: 4d9d145e7f5c5e54eb29759901feddca, type: 2}
   _staffCamera: {fileID: 1370927873}
-  _customerAvatar: {fileID: 0}
+  _customerAvatar: {fileID: 35552305}
   _interestTarget: {fileID: 0}
   _avatar: {fileID: 0}
 --- !u!1 &2087338227

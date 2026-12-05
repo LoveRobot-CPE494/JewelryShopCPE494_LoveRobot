@@ -40,8 +40,8 @@ namespace JewelryShop.Core
             FrontHalfAngleDegrees = 90f,
             FrontHysteresisDegrees = 10f,
             BodyTurnSeconds = 0.25f,
-            FocusEnterMeters = 3.5f,
-            FocusExitMeters = 4.0f,
+            FocusEnterMeters = 7.0f,
+            FocusExitMeters = 7.5f,
         };
 
         /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
@@ -185,17 +185,17 @@ namespace JewelryShop.Core
             hasInterest ? LookAtTarget.Interest : LookAtTarget.Camera;
 
         /// <summary>
-        /// The Look-At and Focus rows; <paramref name="interestName"/> names the Interest
-        /// Target and <paramref name="focusKey"/> the Focus key shown in front of the row.
+        /// The Look-At and Focus rows, each led by its key (<paramref name="lookKey"/>,
+        /// <paramref name="focusKey"/>); <paramref name="interestName"/> names the Interest Target.
         /// </summary>
         public static string StatusText(bool isOn, LookAtFocus focus, bool hasCustomer,
-            LookAtTarget target, string interestName, string focusKey)
+            LookAtTarget target, string interestName, string lookKey, string focusKey)
         {
             var focusText = target == LookAtTarget.Customer ? "ON · Customer" :
                 target == LookAtTarget.Interest ? $"ON · {interestName}" :
                 hasCustomer ? "ON · Out of range" : "ON · No target";
-            return $"Look-At: {(isOn ? "ON" : "OFF")}\n{focusKey}   Focus: " +
-                (focus.IsOn ? focusText : "OFF");
+            return $"{lookKey}   Look-At: {(isOn ? "ON" : "OFF")}\n" +
+                $"{focusKey}   Focus: {(focus.IsOn ? focusText : "OFF")}";
         }
     }
 
