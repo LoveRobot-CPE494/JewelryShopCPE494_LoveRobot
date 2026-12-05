@@ -4,7 +4,7 @@ from collections.abc import Iterator
 import pytest
 
 from hub.dashboard import TcpDashboard
-from hub.teleop.core import RobotError, clamp_workspace
+from hub.teleop.core import ArmRefusedError, RobotError, clamp_workspace
 from hub.teleop.mg400_arm import MODE_NAMES, MG400Arm
 from tests.fakes.mg400 import FakeMG400
 
@@ -127,7 +127,7 @@ def test_inverse_solution_joint_limit_stops_the_move_before_it_is_sent(
 ) -> None:
     fake_mg400.script("InverseSolution", "0,{10,100,30,0},InverseSolution();")  # j2 > 85
 
-    with pytest.raises(ValueError, match="j2"):
+    with pytest.raises(ArmRefusedError, match="the arm's solver refuses it: j2"):
         arm.move_to(300, 0, 50, 0)
 
     assert fake_motion.received == []
@@ -138,7 +138,7 @@ def test_unreachable_point_stops_the_move(
 ) -> None:
     fake_mg400.script("InverseSolution", "-1,{},InverseSolution();")
 
-    with pytest.raises(ValueError, match="unreachable"):
+    with pytest.raises(ArmRefusedError, match="the arm's solver refuses it: .*unreachable"):
         arm.move_to(300, 0, 50, 0)
 
     assert fake_motion.received == []
@@ -159,7 +159,7 @@ def test_inverse_solution_check_switches_itself_off_when_the_firmware_lacks_it(
 def test_move_joints_outside_the_joint_limits_is_refused(
     arm: MG400Arm, fake_motion: FakeMG400
 ) -> None:
-    with pytest.raises(ValueError, match="j1"):
+    with pytest.raises(ArmRefusedError, match="j1"):
         arm.move_joints(170, 0, 0, 0)
 
     assert fake_motion.received == []
@@ -358,7 +358,7 @@ def test_an_unclear_probe_keeps_the_per_move_check_on(
     fake_mg400.script("InverseSolution", "-1,{},InverseSolution();")
     arm.enable()
 
-    with pytest.raises(ValueError, match="unreachable"):
+    with pytest.raises(ArmRefusedError, match="the arm's solver refuses it: .*unreachable"):
         arm.move_to(300, 0, 50, 0)
 
     assert fake_motion.received == []
@@ -382,7 +382,7 @@ def test_the_move_that_turns_the_check_off_mid_session_is_not_sent(
     assert arm.is_reach_checked is True
     fake_mg400.script("InverseSolution", "-1,{},command not supported;")
 
-    with pytest.raises(ValueError, match="not checked"):
+    with pytest.raises(ArmRefusedError, match="the arm's solver refuses it: .*not checked"):
         arm.move_to(400, 0, 50, 0)
 
     assert fake_motion.received == []
@@ -398,7 +398,7 @@ def test_with_the_check_off_a_move_outside_the_reach_band_is_refused(
     fake_mg400.script("InverseSolution", "-1,{},command not supported;")
     arm.move_to(300, 0, 50, 0)
 
-    with pytest.raises(ValueError, match="reach band"):
+    with pytest.raises(ArmRefusedError, match="reach band"):
         arm.move_to(400, 0, 50, 0)
 
     assert fake_motion.received == ["MovJ(300.00,0.00,50.00,0.00)"]
@@ -415,7 +415,7 @@ def test_a_check_turned_off_by_another_thread_never_lets_a_far_move_out(
     fake_mg400.script("InverseSolution", "-1,{},command not supported;")
     arm.check_reach(300, 0, 50, 0)  # the recorder thread
 
-    with pytest.raises(ValueError, match="reach band"):
+    with pytest.raises(ArmRefusedError, match="reach band"):
         arm.move_to(400, 0, 50, 0)  # the control thread
 
     assert bridge_saw is True

@@ -17,6 +17,7 @@ from hub.teleop.core import (
     R_MIN_DEG,
     Z_MAX_MM,
     Z_MIN_MM,
+    ArmRefusedError,
     Preset,
     RobotError,
     TeleopCore,
@@ -632,6 +633,21 @@ def test_refused_command_is_reported_with_its_reason(core: TeleopCore) -> None:
         "refused",
         "stop latched",
     )
+
+
+def test_a_solver_refusal_is_reported_as_refused_not_as_a_bad_message(
+    core: TeleopCore, arm: FakeArm, caplog: pytest.LogCaptureFixture
+) -> None:
+    reason = "the arm's solver refuses it: (-74.5, 395.5, 150.0, 56.5) is unreachable: -1,{}"
+    arm.move_error = ArmRefusedError(reason)
+    send(core, type="move_to", x=-74.5, y=395.5, z=150, r=56.5)
+    with caplog.at_level("WARNING"):
+        core.tick()
+
+    status = core.status()
+    assert (status["result"], status["reason"]) == ("refused", reason)
+    assert "[refused]" in caplog.text
+    assert "bad message" not in caplog.text
 
 
 def test_robot_error_is_reported_as_refused(core: TeleopCore, arm: FakeArm) -> None:
