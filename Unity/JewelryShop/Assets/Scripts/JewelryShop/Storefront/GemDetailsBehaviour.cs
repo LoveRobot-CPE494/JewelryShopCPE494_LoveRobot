@@ -188,6 +188,7 @@ namespace JewelryShop.Storefront
             // Keep the panel in front of the head and in front of the Staff Link HUD (#302).
             float depthM = Mathf.Max(MinimumPanelDepthM,
                 new Vector2(localGemM.x, localGemM.z).magnitude);
+            depthM = Mathf.Min(depthM, _maxHeadDistanceM);
             float upM = Mathf.Clamp(localGemM.y, -MaximumPanelVerticalOffsetM,
                 MaximumPanelVerticalOffsetM);
             return Vector3.ClampMagnitude(new Vector3(sideM, upM, depthM), _maxHeadDistanceM);
