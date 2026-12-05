@@ -9,6 +9,7 @@ import pytest
 
 from hub.teleop.core import MAX_REACH_MM, Z_MAX_MM
 from hub.teleop.workspace_map import (
+    EDGE_INSET_MM,
     REASON_ABOVE_Z_MAX,
     REASON_BELOW_FLOOR,
     REASON_DRAG_MODE,
@@ -253,6 +254,39 @@ def test_a_pose_outside_the_reach_edge_is_refused() -> None:
     assert small.check(300.0, 0.0, 0.0, 0.0) is None
     assert small.check(360.0, 0.0, 0.0, 0.0) == REASON_OUTSIDE_EDGE
     assert small.check(300.0, 60.0, 0.0, 0.0) == REASON_OUTSIDE_EDGE
+
+
+@pytest.mark.parametrize(
+    ("x", "y"),
+    [
+        (341.0, 0.0),  # far side, 9 mm in
+        (259.0, 0.0),  # near-base side, 9 mm in: an inset, not a shrink toward the base
+        (300.0, 45.0),  # a side across the base's direction
+        (349.9, 49.9),  # a corner
+    ],
+)
+def test_a_pose_inside_the_loop_but_within_10_mm_of_the_reach_edge_is_refused(
+    x: float, y: float
+) -> None:
+    # ADR-0037: the edge was recorded at the arm's hard limit; keep EDGE_INSET_MM inside it.
+    assert EDGE_INSET_MM == 10.0  # the 9 mm / 10 mm poses here assume this value
+    small = maps.build(maps.table(), edge=SMALL_EDGE)
+    assert small.check(x, y, 0.0, 0.0) == REASON_OUTSIDE_EDGE
+
+
+@pytest.mark.parametrize(("x", "y"), [(340.0, 0.0), (260.0, 0.0), (300.0, 40.0), (340.0, 40.0)])
+def test_a_pose_exactly_10_mm_inside_the_reach_edge_is_allowed(x: float, y: float) -> None:
+    small = maps.build(maps.table(), edge=SMALL_EDGE)
+    assert small.check(x, y, 0.0, 0.0) is None
+
+
+def test_coverage_greys_out_cells_within_10_mm_of_the_reach_edge() -> None:
+    cover = maps.build(maps.table(), edge=SMALL_EDGE).coverage()
+    j = cover.y_axis.index(0.0)
+    assert cover.measured[cover.x_axis.index(340.0)][j]
+    assert not cover.measured[cover.x_axis.index(345.0)][j]
+    assert cover.measured[cover.x_axis.index(260.0)][j]
+    assert not cover.measured[cover.x_axis.index(255.0)][j]
 
 
 def test_above_z_max_is_refused() -> None:

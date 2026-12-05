@@ -31,6 +31,9 @@ How the real map is built (ADR-0034):
 * A sample is near when a floor point lies within `unmeasured_mm`. The grid reaches
   `unmeasured_mm + margin_mm` past the outermost points, so every near sample's margin disc lies
   on it. `coverage().measured` is near and inside the Reach Edge.
+* "Inside the Reach Edge", for `check` and `coverage()`, means inside the loop and at least
+  `EDGE_INSET_MM` from every side of it (ADR-0037); closer counts as outside Reach Edge.
+  `inside_reach_edge` itself is the raw loop: the map planner measures floor up to the edge.
 * `check` looks at the (up to four) samples around the pose and takes the safe side: all must be
   near, and the pose must be at or above the highest of them. It answers in a fixed order:
   outside Reach Edge, unmeasured, below Floor Surface, above Z_MAX.
@@ -54,6 +57,9 @@ MAP_VERSION = 1
 _FLOOR_TOLERANCE_MM = 1e-6  # float noise only: a pose at the Floor Surface height is allowed
 _MIN_POINTS = 3
 _MAX_SAMPLES = 1_000_000  # a 1 m x 1 m table at 1 mm; finer is a typo, not a map
+# ADR-0037: the Reach Edge was recorded at the arm's hard limit; a pose must stay this far
+# inside it. A code constant, not a map field: existing map files keep working.
+EDGE_INSET_MM = 10.0
 
 # The refusal reasons, mostly `check`'s. Fixed: the Bridge reports them as they are.
 REASON_OUTSIDE_EDGE = "outside Reach Edge"
@@ -254,7 +260,7 @@ class MeasuredWorkspaceMap:
 
     def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return why the pose is refused (a `REASON_*` string), or None when allowed."""
-        if not inside_reach_edge(self._edge, np.array(x_mm), np.array(y_mm)):
+        if not _inset_inside_reach_edge(self._edge, np.array(x_mm), np.array(y_mm)):
             return REASON_OUTSIDE_EDGE  # NaN lands here too: every comparison with it is False
         floor_mm = self.floor_height(x_mm, y_mm)
         if floor_mm is None:
@@ -275,7 +281,7 @@ class MeasuredWorkspaceMap:
     def coverage(self) -> Coverage:
         """Return the grid, Floor Surface heights, measured mask and Reach Edge."""
         grid_x, grid_y = np.meshgrid(self._x_axis, self._y_axis, indexing="ij")
-        measured = self._is_near & inside_reach_edge(self._edge, grid_x, grid_y)
+        measured = self._is_near & _inset_inside_reach_edge(self._edge, grid_x, grid_y)
         return Coverage(
             x_axis=tuple(self._x_axis.tolist()),
             y_axis=tuple(self._y_axis.tolist()),
@@ -439,6 +445,20 @@ def _raise_by_margin(heights_mm: np.ndarray, radius_cells: float) -> np.ndarray:
 def within_coverage_radius(distance_mm: np.ndarray, radius_mm: float) -> np.ndarray:
     """The map's measured rule: a spot is covered when a floor point lies within `radius_mm`."""
     return distance_mm <= radius_mm
+
+
+def _inset_inside_reach_edge(
+    loop: tuple[tuple[float, float], ...], x: np.ndarray, y: np.ndarray
+) -> np.ndarray:
+    # Inside the loop and at least EDGE_INSET_MM from every side (a true inset, not a shrink
+    # toward the base). NaN is outside the loop, so it stays refused.
+    inside = inside_reach_edge(loop, x, y)
+    for (x1, y1), (x2, y2) in zip(loop, loop[1:] + loop[:1], strict=True):
+        dx, dy = x2 - x1, y2 - y1
+        length2 = dx * dx + dy * dy
+        along = np.clip(((x - x1) * dx + (y - y1) * dy) / length2, 0.0, 1.0) if length2 else 0.0
+        inside &= np.hypot(x - x1 - along * dx, y - y1 - along * dy) >= EDGE_INSET_MM
+    return inside
 
 
 def inside_reach_edge(
