@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 pytest.importorskip("matplotlib")
@@ -155,3 +156,88 @@ def test_plot_draws_numbered_suggestions_that_follow_the_file(tmp_path: Path) ->
 
 def _top_view(fig: Figure) -> Axes:
     return next(ax for ax in fig.axes if ax.get_title().startswith("Top view"))
+
+
+# An edge triangle with a wedge far from the floor points, outside the coverage grid.
+WEDGE_EDGE = ((200.0, -200.0), (500.0, -200.0), (200.0, 200.0))
+WEDGE_FLOOR = [(x, y, 0.0) for x in (220.0, 240.0, 260.0) for y in (-20.0, 0.0, 20.0)]
+
+
+def _axes_3d(fig: Figure) -> list[Axes]:
+    return [ax for ax in fig.axes if hasattr(ax, "elev")]
+
+
+def test_3d_is_off_by_default_and_only_the_top_view_is_drawn(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    write_map(path)
+    fig = Figure()
+    map_plot.render(path, fig)
+    assert not _axes_3d(fig)
+    assert _top_view(fig)
+
+
+def test_the_key_and_the_button_toggle_3d_through_a_real_redraw(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    write_map(path)
+    fig = Figure()
+    controls = map_plot.Controls(fig, lambda: map_plot.render(path, fig, controls.is_3d_shown))
+    assert controls.is_3d_shown is False
+    controls.press_key("x")  # not the 3 key: nothing changes
+    assert not fig.axes
+    controls.press_key("3")
+    assert len(_axes_3d(fig)) == 1 and _top_view(fig)
+    map_plot.render(path, fig, controls.is_3d_shown)  # a file change redraws: still 3D
+    assert len(_axes_3d(fig)) == 1
+    controls.toggle_3d()  # the button
+    assert not _axes_3d(fig) and _top_view(fig)
+
+
+def test_3d_rotation_is_kept_across_redraws(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    write_map(path)
+    fig = Figure()
+    map_plot.render(path, fig, is_3d_shown=True)
+    _axes_3d(fig)[0].view_init(10.0, 20.0)
+    map_plot.render(path, fig, is_3d_shown=True)
+    assert (_axes_3d(fig)[0].elev, _axes_3d(fig)[0].azim) == (10.0, 20.0)
+
+
+def test_no_window_saves_the_top_view_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "rec.json"
+    write_map(path)
+    shown: list[bool] = []
+    real_render = map_plot.render
+
+    def spy(path: Path, fig: Figure, is_3d_shown: bool = False) -> bool:
+        shown.append(is_3d_shown)
+        return real_render(path, fig, is_3d_shown)
+
+    def stop(_seconds: float) -> None:
+        raise KeyboardInterrupt  # ends the watch loop after its first pass
+
+    monkeypatch.setattr(map_plot, "render", spy)
+    monkeypatch.setattr(map_plot.time, "sleep", stop)
+    map_plot.main([str(path), "--no-window"])
+    assert shown == [False]
+    assert (tmp_path / "rec.png").exists()
+
+
+def test_a_gap_beyond_the_coverage_grid_is_unmeasured_inside_the_edge_only() -> None:
+    content = maps.map_file(WEDGE_FLOOR, edge=WEDGE_EDGE)
+    coverage = maps.build(WEDGE_FLOOR, edge=WEDGE_EDGE).coverage()
+    assert coverage.x_axis[-1] < 400.0  # the coverage grid stops short of the wedge
+    x_mm, y_mm, is_gap, _ = map_plot.unmeasured_gaps(content)
+
+    def at(x: float, y: float) -> bool:
+        return bool(is_gap[np.abs(x_mm - x).argmin(), np.abs(y_mm - y).argmin()])
+
+    assert at(400.0, -150.0)  # inside the edge, 150 mm from any floor point, off the grid
+    assert not at(240.0, 0.0)  # next to a floor point
+    assert not at(400.0, 0.0)  # outside the edge
+    assert not at(305.0, 65.0)  # outside the edge, inside the coverage grid
+
+
+def test_a_flat_reach_edge_does_not_break_the_gap_grid() -> None:
+    flat = ((200.0, 0.0), (300.0, 0.0), (400.0, 0.0))
+    _, y_mm, is_gap, step_mm = map_plot.unmeasured_gaps(maps.map_file(WEDGE_FLOOR, edge=flat))
+    assert len(y_mm) == 1 and step_mm > 0 and not is_gap.any()
