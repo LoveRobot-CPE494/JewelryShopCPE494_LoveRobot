@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.XR.Interaction.Toolkit.Attachment;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace JewelryShop.Tests
@@ -61,6 +62,11 @@ namespace JewelryShop.Tests
             Assert.That(grab.smoothPosition, Is.False);
             Assert.That(grab.smoothRotation, Is.False);
         }
+
+        // #376: a ray grab pulls it to the Controller, so a shake cannot drift it along the ray.
+        [Test]
+        public void Awake_GrabComponentPresent_RayGrabPullsToTheController() =>
+            Assert.That(Build("Visual").farAttachMode, Is.EqualTo(InteractableFarAttachMode.Near));
 
         [Test]
         public void Awake_RigidbodyPresent_BodyInterpolates()
