@@ -2,8 +2,13 @@ import csv
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from hub.teleop.drag_log import DragLog, Sample, summarize
+import pytest
+
+from hub.teleop import drag_log
+from hub.teleop.drag_log import DragLog, Sample, summarize, write_csv
 from hub.teleop.record_map import MapRecorder, handle_key
+from hub.teleop.workspace_map import load_map_file, save_map_file
+from tests import maps
 from tests.test_teleop_core import FakeArm
 
 
@@ -144,3 +149,59 @@ def test_finish_log_writes_a_running_log_and_is_quiet_otherwise(tmp_path: Path) 
     assert "saved" in map_recorder.finish_log()
     assert (tmp_path / "drag-log-STAMP.csv").exists()
     assert map_recorder.finish_log() == ""
+
+
+def write_log(path: Path, points: list[tuple[float, float, float]]) -> Path:
+    write_csv(path, [Sample(0.1 * i, x, y, z, 0.0) for i, (x, y, z) in enumerate(points)])
+    return path
+
+
+def version_1_map(tmp_path: Path) -> Path:
+    path = tmp_path / "workspace_map.json"
+    save_map_file(path, maps.map_file(maps.table()))
+    return path
+
+
+def test_into_map_merges_logs_keeps_the_highest_z_per_2_mm_band_and_writes_version_2(
+    tmp_path: Path,
+) -> None:
+    path = version_1_map(tmp_path)
+    before = load_map_file(path)
+    first = write_log(tmp_path / "drag-log-1.csv", [(189.5, 0.0, 41.0), (430.0, 0.0, 59.0)])
+    second = write_log(
+        tmp_path / "drag-log-2.csv", [(0.0, 188.2, 40.0), (0.0, 189.9, 41.4), (448.9, 0.0, -21.0)]
+    )
+    assert drag_log.main(["--into-map", str(path), str(first), str(second)]) == 0
+    after = load_map_file(path)
+    assert after.version == 2
+    assert after.ceiling == ((188.0, 41.4), (430.0, 59.0), (448.0, -21.0))
+    assert (after.floor, after.edge) == (before.floor, before.edge)
+    assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []
+
+
+def test_into_map_expands_a_pattern_and_a_rerun_replaces_the_ceiling(tmp_path: Path) -> None:
+    path = version_1_map(tmp_path)
+    write_log(tmp_path / "drag-log-1.csv", [(300.0, 0.0, 100.0)])
+    write_log(tmp_path / "drag-log-2.csv", [(310.0, 0.0, 90.0)])
+    assert drag_log.main(["--into-map", str(path), str(tmp_path / "drag-log-*.csv")]) == 0
+    assert load_map_file(path).ceiling == ((300.0, 100.0), (310.0, 90.0))
+    newer = write_log(tmp_path / "newer.csv", [(320.0, 0.0, 80.0)])
+    assert drag_log.main(["--into-map", str(path), str(newer)]) == 0
+    assert load_map_file(path).ceiling == ((320.0, 80.0),)
+
+
+@pytest.mark.parametrize("log_name", ["missing.csv", "empty.csv", "drag-log-none-*.csv"])
+def test_into_map_with_no_usable_log_leaves_the_map(tmp_path: Path, log_name: str) -> None:
+    path = version_1_map(tmp_path)
+    write_log(tmp_path / "empty.csv", [])
+    before = path.read_bytes()
+    with pytest.raises(SystemExit):
+        drag_log.main(["--into-map", str(path), str(tmp_path / log_name)])
+    assert path.read_bytes() == before
+
+
+def test_into_map_refuses_a_missing_map(tmp_path: Path) -> None:
+    log = write_log(tmp_path / "drag-log-1.csv", [(300.0, 0.0, 100.0)])
+    with pytest.raises(SystemExit):
+        drag_log.main(["--into-map", str(tmp_path / "nope.json"), str(log)])
+    assert not (tmp_path / "nope.json").exists()

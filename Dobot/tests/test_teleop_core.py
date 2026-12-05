@@ -23,6 +23,7 @@ from hub.teleop.core import (
     load_presets,
 )
 from hub.teleop.workspace_map import (
+    REASON_ABOVE_CEILING,
     REASON_BELOW_FLOOR,
     REASON_DRAG_MODE,
     REASON_OUTSIDE_BAND,
@@ -1731,6 +1732,22 @@ def test_a_good_map_file_is_built_and_its_build_time_logged(
     assert workspace_map is not None
     assert workspace_map.check(300.0, 0.0, maps.TABLE_Z, 0.0) == REASON_BELOW_FLOOR
     assert "built in" in caplog.text
+
+
+def test_a_map_without_a_reach_ceiling_loads_with_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "workspace_map.json"
+    save_map_file(path, maps.map_file(maps.table()))  # version 1
+    with caplog.at_level(logging.WARNING):
+        assert load_workspace_map_or_warn(path) is not None
+    assert "no Reach Ceiling" in caplog.text
+    caplog.clear()
+    save_map_file(path, maps.map_file(maps.table(), ceiling=((300.0, 100.0),)))
+    with caplog.at_level(logging.WARNING):
+        workspace_map = load_workspace_map_or_warn(path)
+    assert workspace_map is not None and "Reach Ceiling" not in caplog.text
+    assert workspace_map.check(300.0, 0.0, 95.1, 0.0) == REASON_ABOVE_CEILING  # Bridge gets it
 
 
 def test_the_default_map_file_is_dobot_config_workspace_map_json() -> None:

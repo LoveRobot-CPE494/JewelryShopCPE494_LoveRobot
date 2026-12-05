@@ -83,6 +83,14 @@ def load_workspace_map_or_warn(path: Path) -> WorkspaceMap | None:
         )
         return None
     logger.info("[map] %s: grid built in %.0f ms", path, (time.perf_counter() - start_s) * 1000)
+    if not workspace_map.has_ceiling:
+        logger.warning(
+            "[map] %s has no Reach Ceiling (a version 1 map): only Z_MAX %g mm caps the height."
+            " Build one: python -m hub.teleop.drag_log --into-map %s drag-log-*.csv",
+            path,
+            Z_MAX_MM,
+            path,
+        )
     return workspace_map
 
 

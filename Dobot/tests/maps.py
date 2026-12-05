@@ -37,10 +37,11 @@ def map_file(
     cell_mm: float = 5.0,
     margin_mm: float = 20.0,
     unmeasured_mm: float = 30.0,
+    ceiling: Sequence[tuple[float, float]] = (),
 ) -> MapFile:
-    """A map file's content with ADR-0034's starting sizes."""
+    """A map file's content with ADR-0034's starting sizes; a `ceiling` makes it version 2."""
     return MapFile(
-        version=1,
+        version=2 if ceiling else 1,
         recorded="2026-12-04T10:00:00",
         r_deg=0.0,
         cell_mm=cell_mm,
@@ -48,6 +49,7 @@ def map_file(
         unmeasured_mm=unmeasured_mm,
         floor=tuple(floor),
         edge=tuple(edge),
+        ceiling=tuple(ceiling),
     )
 
 
@@ -57,9 +59,10 @@ def build(
     cell_mm: float = 5.0,
     margin_mm: float = 20.0,
     unmeasured_mm: float = 30.0,
+    ceiling: Sequence[tuple[float, float]] = (),
 ) -> MeasuredWorkspaceMap:
     """Build a map with the Bridge's own Z_MAX."""
-    content = map_file(floor, edge, cell_mm, margin_mm, unmeasured_mm)
+    content = map_file(floor, edge, cell_mm, margin_mm, unmeasured_mm, ceiling)
     return MeasuredWorkspaceMap(content, z_max_mm=Z_MAX_MM)
 
 
