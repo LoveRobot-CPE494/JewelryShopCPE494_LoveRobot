@@ -30,6 +30,7 @@ namespace JewelryShop.StaffConsole
         private static readonly int s_turnInPlace =
             Animator.StringToHash("Base Layer.Turn In Place");
         private const string StatusName = "Look-At Status";
+        private const string FocusStatusName = "Focus Status";
         private const string PrefsKey = "LookAt.On";
 
         [SerializeField] private StaffLookAtConfig _config;
@@ -63,6 +64,7 @@ namespace JewelryShop.StaffConsole
         private LookAtSettings _settings;
         private Transform _headBone;
         private Text _status;
+        private Text _focusStatus;
         private bool _isOn;
         private bool _hasTurnAnimation;
         private Transform _selectedTarget;
@@ -104,10 +106,8 @@ namespace JewelryShop.StaffConsole
             else // we feed the eyes yaw and pitch ourselves
                 _avatar.LookAtTargetType = VRM10ObjectLookAt.LookAtTargetTypes.YawPitchValue;
 
-            var statusObject = GameObject.Find(StatusName);
-            _status = statusObject != null ? statusObject.GetComponent<Text>() : null;
-            if (_status == null)
-                Debug.LogWarning($"No Text named '{StatusName}'; Look-At still works.", this);
+            _status = FindText(StatusName);
+            _focusStatus = FindText(FocusStatusName);
             _hasTurnAnimation = _animator.HasState(0, s_turnInPlace);
             _isOn = LookAt.IsOn(_store, _settings);
             ShowStatus();
@@ -269,12 +269,21 @@ namespace JewelryShop.StaffConsole
         private LookAtTarget CurrentTarget() =>
             LookAt.PickTarget(_focus.InRange, _focus.IsOn && InterestTarget != null);
 
+        private Text FindText(string objectName)
+        {
+            var found = GameObject.Find(objectName);
+            var text = found != null ? found.GetComponent<Text>() : null;
+            if (text == null)
+                Debug.LogWarning($"No Text named '{objectName}'; Look-At still works.", this);
+            return text;
+        }
+
         private void ShowStatus()
         {
-            if (_status == null) return;
-            _status.text = LookAt.StatusText(_isOn, _focus, HasCustomer, CurrentTarget(),
-                InterestTarget != null ? InterestTarget.name : "",
-                _shortcuts.Staff.LookAt.EnglishKeyName(), _shortcuts.Staff.Focus.EnglishKeyName());
+            if (_status != null) _status.text = LookAt.LookAtStatusText(_isOn);
+            if (_focusStatus != null)
+                _focusStatus.text = LookAt.FocusStatusText(_focus, HasCustomer, CurrentTarget(),
+                    InterestTarget != null ? InterestTarget.name : "");
         }
     }
 }

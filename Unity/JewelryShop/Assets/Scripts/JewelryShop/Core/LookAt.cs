@@ -40,8 +40,8 @@ namespace JewelryShop.Core
             FrontHalfAngleDegrees = 90f,
             FrontHysteresisDegrees = 10f,
             BodyTurnSeconds = 0.25f,
-            FocusEnterMeters = 7.0f,
-            FocusExitMeters = 7.5f,
+            FocusEnterMeters = 3.0f,
+            FocusExitMeters = 3.5f,
         };
 
         /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
@@ -184,18 +184,20 @@ namespace JewelryShop.Core
             focusLatched ? LookAtTarget.Customer :
             hasInterest ? LookAtTarget.Interest : LookAtTarget.Camera;
 
+        /// <summary>The Look-At row; its key sits in a separate hint text.</summary>
+        public static string LookAtStatusText(bool isOn) => $"Look-At: {(isOn ? "ON" : "OFF")}";
+
         /// <summary>
-        /// The Look-At and Focus rows, each led by its key (<paramref name="lookKey"/>,
-        /// <paramref name="focusKey"/>); <paramref name="interestName"/> names the Interest Target.
+        /// The Focus row; <paramref name="interestName"/> names the Interest Target. Its key sits
+        /// in a separate hint text.
         /// </summary>
-        public static string StatusText(bool isOn, LookAtFocus focus, bool hasCustomer,
-            LookAtTarget target, string interestName, string lookKey, string focusKey)
+        public static string FocusStatusText(LookAtFocus focus, bool hasCustomer,
+            LookAtTarget target, string interestName)
         {
-            var focusText = target == LookAtTarget.Customer ? "ON · Customer" :
-                target == LookAtTarget.Interest ? $"ON · {interestName}" :
-                hasCustomer ? "ON · Out of range" : "ON · No target";
-            return $"{lookKey}   Look-At: {(isOn ? "ON" : "OFF")}\n" +
-                $"{focusKey}   Focus: {(focus.IsOn ? focusText : "OFF")}";
+            if (!focus.IsOn) return "Focus: OFF";
+            return target == LookAtTarget.Customer ? "Focus: ON · Customer" :
+                target == LookAtTarget.Interest ? $"Focus: ON · {interestName}" :
+                hasCustomer ? "Focus: ON · Out of range" : "Focus: ON · No target";
         }
     }
 
