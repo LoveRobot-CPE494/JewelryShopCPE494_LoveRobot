@@ -15,8 +15,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Tests
 {
-    // #355: a Gem Model is picked up with the index Trigger on either Controller; Grip still picks
-    // up everything else. Real XRI selection driven by fake Quest controllers.
+    // The index Trigger picks up a Gem Model and everything else on either Controller (#355, then
+    // Select moved to the Trigger); the Grip picks up nothing. Real XRI selection driven by fake
+    // Quest controllers wired like the Shortcut Config.
     [TestFixture]
     public class GemTriggerPickupTests
     {
@@ -117,26 +118,26 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Grip_PhysicalController_StillPicksUpOtherGrabbables()
-        {
-            var hand = NewHand("RightHand");
-            var card = NewOther();
-            yield return Hover(hand);
-
-            Press(hand, "gripButton", 1f);
-            yield return Frames(3);
-
-            Assert.That(hand.Interactor.IsSelecting(card), Is.True);
-        }
-
-        [UnityTest]
-        public IEnumerator Trigger_HoveringOtherGrabbable_DoesNotPickItUp()
+        public IEnumerator Trigger_PhysicalController_PicksUpOtherGrabbables()
         {
             var hand = NewHand("RightHand");
             var card = NewOther();
             yield return Hover(hand);
 
             Press(hand, "triggerButton", 1f);
+            yield return Frames(3);
+
+            Assert.That(hand.Interactor.IsSelecting(card), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Grip_HoveringOtherGrabbable_DoesNotPickItUp()
+        {
+            var hand = NewHand("RightHand");
+            var card = NewOther();
+            yield return Hover(hand);
+
+            Press(hand, "gripButton", 1f);
             yield return Frames(4);
 
             Assert.That(card.isSelected, Is.False);
@@ -160,20 +161,20 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Trigger_OtherHeldByGrip_PressAndReleaseKeepIt()
+        public IEnumerator Grip_OtherHeldByTrigger_PressAndReleaseKeepIt()
         {
             var hand = NewHand("RightHand");
             var card = NewOther();
             NewGemAt(new Vector3(0.04f, 0f, 0f));
             yield return Hover(hand);
-            Press(hand, "gripButton", 1f);
+            Press(hand, "triggerButton", 1f);
             yield return Frames(3);
             Assert.That(hand.Interactor.IsSelecting(card) || hand.Interactor.hasSelection, Is.True, "precondition");
             var held = hand.Interactor.firstInteractableSelected;
 
-            Press(hand, "triggerButton", 1f);
+            Press(hand, "gripButton", 1f);
             yield return Frames(3);
-            Press(hand, "triggerButton", 0f);
+            Press(hand, "gripButton", 0f);
             yield return Frames(3);
 
             Assert.That(hand.Interactor.IsSelecting(held), Is.True);
@@ -211,20 +212,16 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Grip_SimulatedController_PicksUpGem()
+        public IEnumerator Grip_SimulatedController_DoesNotPickUpGem()
         {
             var hand = NewHand("RightHand", simulated: true);
             var gem = NewGem();
             yield return Hover(hand);
 
-            InputSystem.QueueStateEvent(hand.Device,
-                new XRSimulatedControllerState().WithButton(ControllerButton.GripButton));
-            yield return Frames(3);
-            Assert.That(hand.Interactor.IsSelecting(gem), Is.True, "picked up");
+            SimulatorPress(hand, ControllerButton.GripButton);
+            yield return Frames(4);
 
-            InputSystem.QueueStateEvent(hand.Device, new XRSimulatedControllerState());
-            yield return Frames(3);
-            Assert.That(gem.isSelected, Is.False, "released");
+            Assert.That(gem.isSelected, Is.False);
         }
 
         [UnityTest]
@@ -234,11 +231,14 @@ namespace JewelryShop.Tests
             var gem = NewGem();
             yield return Hover(hand);
 
-            InputSystem.QueueStateEvent(hand.Device,
-                new XRSimulatedControllerState().WithButton(ControllerButton.TriggerButton));
+            SimulatorPress(hand, ControllerButton.TriggerButton);
             yield return Frames(3);
 
-            Assert.That(hand.Interactor.IsSelecting(gem), Is.True);
+            Assert.That(hand.Interactor.IsSelecting(gem), Is.True, "picked up");
+
+            SimulatorRelease(hand);
+            yield return Frames(3);
+            Assert.That(gem.isSelected, Is.False, "released");
         }
 
         [UnityTest]
@@ -335,8 +335,8 @@ namespace JewelryShop.Tests
             var interactor = go.AddComponent<XRDirectInteractor>();
             interactor.interactionManager = _manager;
             interactor.selectInput = Reader(isHand ? "<GemPickupTestHand>{" + side + "}/pinch"
-                : "<XRController>{" + side + "}/{GripButton}");
-            interactor.activateInput = Reader("<XRController>{" + side + "}/{TriggerButton}");
+                : "<XRController>{" + side + "}/{TriggerButton}");
+            interactor.activateInput = Reader("<XRController>{" + side + "}/{GripButton}");
             go.SetActive(true);
             return new Hand { Interactor = interactor, Device = device };
         }
@@ -400,6 +400,26 @@ namespace JewelryShop.Tests
         private static IEnumerator Frames(int count)
         {
             for (var i = 0; i < count; i++) yield return null;
+        }
+
+        // As the XR Interaction Simulator does, the state changes inside the next dynamic update:
+        // a queued event for this device lands in the before-render update, whose press edge XRI
+        // never sees.
+        private static void SimulatorPress(Hand hand, ControllerButton button) =>
+            SimulatorChange(hand, new XRSimulatedControllerState().WithButton(button));
+
+        private static void SimulatorRelease(Hand hand) =>
+            SimulatorChange(hand, new XRSimulatedControllerState());
+
+        private static void SimulatorChange(Hand hand, XRSimulatedControllerState state)
+        {
+            void Change()
+            {
+                if (InputState.currentUpdateType != InputUpdateType.Dynamic) return;
+                InputSystem.onBeforeUpdate -= Change;
+                InputState.Change(hand.Device, state);
+            }
+            InputSystem.onBeforeUpdate += Change;
         }
 
         private static void Press(Hand hand, string control, float value)

@@ -265,15 +265,15 @@ namespace JewelryShop.Tests
             Assert.That(_clicks, Is.EqualTo(1), "control: a new press clicks");
         }
 
-        // Grip still rules every other grabbable, with the UI around.
+        // The Trigger picks up every other grabbable too.
         [UnityTest]
-        public IEnumerator Ray_Grip_StillPicksUpOtherGrabbable()
+        public IEnumerator Ray_Trigger_PicksUpOtherGrabbable()
         {
             var (hand, ray) = NewRay("Right");
             var card = NewGem(new Vector3(0f, 0f, 1f), isGem: false);
             yield return Aim(ray, card);
 
-            Press(hand, "gripButton", 1f);
+            Press(hand, "triggerButton", 1f);
             yield return Frames(4);
 
             Assert.That(ray.IsSelecting(card), Is.True);
@@ -424,8 +424,8 @@ namespace JewelryShop.Tests
             go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             var ray = go.GetComponent<NearFarInteractor>();
             ray.interactionManager = _manager;
-            ray.selectInput = Reader($"<XRController>{{{side}Hand}}/{{GripButton}}");
-            ray.activateInput = Reader($"<XRController>{{{side}Hand}}/{{TriggerButton}}");
+            ray.selectInput = Reader($"<XRController>{{{side}Hand}}/{{TriggerButton}}");
+            ray.activateInput = Reader($"<XRController>{{{side}Hand}}/{{GripButton}}");
             ray.uiPressInput = Reader($"<XRController>{{{side}Hand}}/{{TriggerButton}}");
             return (device, ray);
         }

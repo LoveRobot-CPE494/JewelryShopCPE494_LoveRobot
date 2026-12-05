@@ -12,6 +12,8 @@ Amended by [ADR-0024](0024-robot-panel-presets-and-robot-status.md): the Teleop 
 
 Amended by [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md): A toggles Engage instead of the Grip-held Deadman, forward follows the head's yaw at Engage, Scale (up to 1×) is sent with Engage, and suction becomes a two-mode `pump` message that works only while Engaged.
 
+Amended (2026-12-04, [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md)): the v1 controls engage with the Trigger and run suction with the Grip; read "Grip" below as the Trigger.
+
 Amended by [ADR-0034](0034-measured-workspace-map-replaces-estimated-clamps.md): a measured Workspace Map replaces the reach band and Z range as the safe workspace; the old values stay only as the fallback when there is no map.
 
 Amended by [ADR-0035](0035-controller-room-map-for-layout-planning.md): an Arm Calibration ties headset space to arm space for the Room Map, which is for viewing only; Teleop still uses relative moves.

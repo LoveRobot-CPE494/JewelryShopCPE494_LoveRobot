@@ -2343,7 +2343,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""71a4d23f-3e9a-4513-923b-ba388c5e84bf"",
-                    ""path"": ""<XRController>{LeftHand}/{GripButton}"",
+                    ""path"": ""<XRController>{LeftHand}/{TriggerButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -2431,7 +2431,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""49a23327-a116-48c0-8af9-0d2c50c15a88"",
-                    ""path"": ""<XRController>{LeftHand}/{Grip}"",
+                    ""path"": ""<XRController>{LeftHand}/{Trigger}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -2508,7 +2508,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""487f4f2e-9e9b-49aa-b0f2-4037a24624f5"",
-                    ""path"": ""<XRController>{LeftHand}/{TriggerButton}"",
+                    ""path"": ""<XRController>{LeftHand}/{GripButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -2519,7 +2519,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""3b8b1b59-2fdc-4998-8259-50341075d9a2"",
-                    ""path"": ""<XRController>{LeftHand}/{Trigger}"",
+                    ""path"": ""<XRController>{LeftHand}/{Grip}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -3556,7 +3556,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""1ce80054-410d-4112-a332-50faa7fb4f23"",
-                    ""path"": ""<XRController>{RightHand}/{GripButton}"",
+                    ""path"": ""<XRController>{RightHand}/{TriggerButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -3655,7 +3655,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""dd433817-216c-46b9-8dd3-f3a4ea1767b9"",
-                    ""path"": ""<XRController>{RightHand}/{Grip}"",
+                    ""path"": ""<XRController>{RightHand}/{Trigger}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -3732,7 +3732,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""fa59aed1-ae0b-4074-a58c-294b85f46228"",
-                    ""path"": ""<XRController>{RightHand}/{TriggerButton}"",
+                    ""path"": ""<XRController>{RightHand}/{GripButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -3743,7 +3743,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""150f414f-61bf-47b1-b4f8-f772a2a40565"",
-                    ""path"": ""<XRController>{RightHand}/{Trigger}"",
+                    ""path"": ""<XRController>{RightHand}/{Grip}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",

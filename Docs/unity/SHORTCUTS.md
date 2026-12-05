@@ -105,10 +105,10 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 
 | Action | Keyboard and mouse | XR |
 |---|---|---|
-| Select | - | GripButton [LeftHand XR Controller]<br>indexPressed [LeftHand MetaAimHand]<br>graspFirm [LeftHand HandInteraction]<br>pinchTouched [LeftHand HandInteraction]<br>squeezePressed [LeftHand HoloLensHand]<br>select [LeftHand KHRSimpleController]<br>pinchTouched [LeftHand XRHandDevice]<br>graspFirm [LeftHand XRHandDevice] |
-| Select Value | - | Grip [LeftHand XR Controller]<br>pinchStrengthIndex [LeftHand MetaAimHand]<br>graspValue [LeftHand HandInteraction]<br>pinchValue [LeftHand HandInteraction]<br>squeeze [LeftHand HoloLensHand]<br>pinchValue [LeftHand XRHandDevice]<br>graspValue [LeftHand XRHandDevice] |
-| Activate | - | TriggerButton [LeftHand XR Controller] |
-| Activate Value | - | Trigger [LeftHand XR Controller] |
+| Select | - | TriggerButton [LeftHand XR Controller]<br>indexPressed [LeftHand MetaAimHand]<br>graspFirm [LeftHand HandInteraction]<br>pinchTouched [LeftHand HandInteraction]<br>squeezePressed [LeftHand HoloLensHand]<br>select [LeftHand KHRSimpleController]<br>pinchTouched [LeftHand XRHandDevice]<br>graspFirm [LeftHand XRHandDevice] |
+| Select Value | - | Trigger [LeftHand XR Controller]<br>pinchStrengthIndex [LeftHand MetaAimHand]<br>graspValue [LeftHand HandInteraction]<br>pinchValue [LeftHand HandInteraction]<br>squeeze [LeftHand HoloLensHand]<br>pinchValue [LeftHand XRHandDevice]<br>graspValue [LeftHand XRHandDevice] |
+| Activate | - | GripButton [LeftHand XR Controller] |
+| Activate Value | - | Grip [LeftHand XR Controller] |
 | UI Press | - | TriggerButton [LeftHand XR Controller]<br>indexPressed [LeftHand MetaAimHand]<br>pointerActivated [LeftHand HandInteraction]<br>selectPressed [LeftHand HoloLensHand]<br>select [LeftHand KHRSimpleController]<br>pinchTouched [LeftHand XRHandDevice] |
 | UI Press Value | - | Trigger [LeftHand XR Controller]<br>pinchStrengthIndex [LeftHand MetaAimHand]<br>pointerActivateValue [LeftHand HandInteraction]<br>select [LeftHand HoloLensHand]<br>pinchValue [LeftHand XRHandDevice] |
 | UI Scroll | - | Primary2DAxis [LeftHand XR Controller] |
@@ -152,10 +152,10 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 
 | Action | Keyboard and mouse | XR |
 |---|---|---|
-| Select | - | GripButton [RightHand XR Controller]<br>indexPressed [RightHand MetaAimHand]<br>graspFirm [RightHand HandInteraction]<br>pinchTouched [RightHand HandInteraction]<br>squeezePressed [RightHand HoloLensHand]<br>select [RightHand KHRSimpleController]<br>click [AndroidMouseInteraction]<br>pinchTouched [RightHand XRHandDevice]<br>graspFirm [RightHand XRHandDevice] |
-| Select Value | - | Grip [RightHand XR Controller]<br>pinchStrengthIndex [RightHand MetaAimHand]<br>graspValue [RightHand HandInteraction]<br>pinchValue [RightHand HandInteraction]<br>squeeze [RightHand HoloLensHand]<br>pinchValue [RightHand XRHandDevice]<br>graspValue [RightHand XRHandDevice] |
-| Activate | - | TriggerButton [RightHand XR Controller] |
-| Activate Value | - | Trigger [RightHand XR Controller] |
+| Select | - | TriggerButton [RightHand XR Controller]<br>indexPressed [RightHand MetaAimHand]<br>graspFirm [RightHand HandInteraction]<br>pinchTouched [RightHand HandInteraction]<br>squeezePressed [RightHand HoloLensHand]<br>select [RightHand KHRSimpleController]<br>click [AndroidMouseInteraction]<br>pinchTouched [RightHand XRHandDevice]<br>graspFirm [RightHand XRHandDevice] |
+| Select Value | - | Trigger [RightHand XR Controller]<br>pinchStrengthIndex [RightHand MetaAimHand]<br>graspValue [RightHand HandInteraction]<br>pinchValue [RightHand HandInteraction]<br>squeeze [RightHand HoloLensHand]<br>pinchValue [RightHand XRHandDevice]<br>graspValue [RightHand XRHandDevice] |
+| Activate | - | GripButton [RightHand XR Controller] |
+| Activate Value | - | Grip [RightHand XR Controller] |
 | UI Press | - | TriggerButton [RightHand XR Controller]<br>indexPressed [RightHand MetaAimHand]<br>pointerActivated [RightHand HandInteraction]<br>selectPressed [RightHand HoloLensHand]<br>select [RightHand KHRSimpleController]<br>pinchTouched [RightHand XRHandDevice]<br>click [AndroidMouseInteraction] |
 | UI Press Value | - | Trigger [RightHand XR Controller]<br>pinchStrengthIndex [RightHand MetaAimHand]<br>pointerActivateValue [RightHand HandInteraction]<br>select [RightHand HoloLensHand]<br>pinchValue [RightHand XRHandDevice] |
 | UI Scroll | - | Primary2DAxis [RightHand XR Controller] |
