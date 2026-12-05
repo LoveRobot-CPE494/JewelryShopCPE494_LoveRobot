@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine.InputSystem;
 
@@ -23,6 +24,26 @@ namespace JewelryShop.ShortcutConfig
             return null;
         }
 
+        /// <summary>The English names of every binding in <paramref name="controlScheme"/>, in
+        /// order; a composite shows as its name, such as "WASD".</summary>
+        public static string[] EnglishKeyNames(this InputAction action, string controlScheme)
+        {
+            var names = new List<string>();
+            var bindings = action.bindings;
+            for (var i = 0; i < bindings.Count; i++)
+            {
+                var binding = bindings[i];
+                if (binding.isPartOfComposite) continue;
+                // A composite has no group of its own; its first part's decides.
+                var groups = binding.isComposite && i + 1 < bindings.Count
+                    ? bindings[i + 1].groups : binding.groups;
+                if (groups == null || !groups.Split(';').Contains(controlScheme)) continue;
+                names.Add(binding.isComposite
+                    ? binding.name : EnglishKeyName(binding.effectivePath));
+            }
+            return names.ToArray();
+        }
+
         // The Quest face buttons are named by their printed letter, not by the XR usage.
         private static string EnglishKeyName(string path) => path switch
         {
@@ -30,6 +51,9 @@ namespace JewelryShop.ShortcutConfig
             "<XRController>{RightHand}/secondaryButton" => "B",
             "<XRController>{LeftHand}/primaryButton" => "X",
             "<XRController>{LeftHand}/secondaryButton" => "Y",
+            // "Right Button" alone does not say it is the mouse.
+            _ when path.StartsWith("<Mouse>/") => "MOUSE " + InputControlPath.ToHumanReadableString(
+                path, InputControlPath.HumanReadableStringOptions.OmitDevice).ToUpperInvariant(),
             _ => InputControlPath.ToHumanReadableString(path,
                 InputControlPath.HumanReadableStringOptions.OmitDevice).ToUpperInvariant()
         };

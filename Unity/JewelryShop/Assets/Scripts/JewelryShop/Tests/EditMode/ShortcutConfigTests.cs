@@ -97,6 +97,7 @@ namespace JewelryShop.Tests
         [TestCase("HeaderToggle", "<Keyboard>/x")]
         [TestCase("OperatorPanelToggle", "<Keyboard>/c")]
         [TestCase("ConsolePanelsToggle", "<Keyboard>/tab")]
+        [TestCase("KeyHelpToggle", "<Keyboard>/h")]
         public void StaffAction_Bindings_AreUnchanged(string action, string expected)
         {
             var paths = _shortcuts.Staff.Get().FindAction(action, true).bindings
@@ -190,10 +191,27 @@ namespace JewelryShop.Tests
                 Is.EqualTo(expected));
         }
 
+        [TestCase("Move", "WASD")]
+        [TestCase("Run", "LEFT SHIFT,RIGHT SHIFT")]
+        [TestCase("LookHold", "MOUSE RIGHT BUTTON")]
+        [TestCase("KeyHelpToggle", "H")]
+        public void EnglishKeyNames_KeyboardMouse_ListsEveryBinding(string action, string expected)
+        {
+            Assert.That(_shortcuts.Staff.Get().FindAction(action, true)
+                .EnglishKeyNames("Keyboard&Mouse"), Is.EqualTo(expected.Split(',')));
+        }
+
+        [Test]
+        public void EnglishKeyNames_SchemeWithNoBinding_IsEmpty()
+        {
+            Assert.That(_shortcuts.Staff.Get().FindAction("Jump", true).EnglishKeyNames("XR"),
+                Is.Empty);
+        }
+
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(24));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(25));
         }
 
         [Test]

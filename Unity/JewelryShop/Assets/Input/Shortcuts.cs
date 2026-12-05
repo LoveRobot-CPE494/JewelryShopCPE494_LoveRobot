@@ -333,6 +333,16 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": false,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""KeyHelpToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""51a8c6a5-22c5-49e5-846b-4c023222c6e4"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -652,6 +662,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""ConsolePanelsToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""1a4014cb-33e8-4372-9a8b-6c8cc618d937"",
+                    ""path"": ""<Keyboard>/h"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""KeyHelpToggle"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6519,6 +6540,7 @@ namespace JewelryShop.ShortcutConfig
             m_Staff_HeaderToggle = m_Staff.FindAction("HeaderToggle", throwIfNotFound: true);
             m_Staff_OperatorPanelToggle = m_Staff.FindAction("OperatorPanelToggle", throwIfNotFound: true);
             m_Staff_ConsolePanelsToggle = m_Staff.FindAction("ConsolePanelsToggle", throwIfNotFound: true);
+            m_Staff_KeyHelpToggle = m_Staff.FindAction("KeyHelpToggle", throwIfNotFound: true);
             // Storefront
             m_Storefront = asset.FindActionMap("Storefront", throwIfNotFound: true);
             m_Storefront_GemDetails = m_Storefront.FindAction("GemDetails", throwIfNotFound: true);
@@ -6840,6 +6862,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Staff_HeaderToggle;
         private readonly InputAction m_Staff_OperatorPanelToggle;
         private readonly InputAction m_Staff_ConsolePanelsToggle;
+        private readonly InputAction m_Staff_KeyHelpToggle;
         /// <summary>
         /// Provides access to input actions defined in input action map "Staff".
         /// </summary>
@@ -6948,6 +6971,10 @@ namespace JewelryShop.ShortcutConfig
             /// </summary>
             public InputAction @ConsolePanelsToggle => m_Wrapper.m_Staff_ConsolePanelsToggle;
             /// <summary>
+            /// Provides access to the underlying input action "Staff/KeyHelpToggle".
+            /// </summary>
+            public InputAction @KeyHelpToggle => m_Wrapper.m_Staff_KeyHelpToggle;
+            /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
             public InputActionMap Get() { return m_Wrapper.m_Staff; }
@@ -7045,6 +7072,9 @@ namespace JewelryShop.ShortcutConfig
                 @ConsolePanelsToggle.started += instance.OnConsolePanelsToggle;
                 @ConsolePanelsToggle.performed += instance.OnConsolePanelsToggle;
                 @ConsolePanelsToggle.canceled += instance.OnConsolePanelsToggle;
+                @KeyHelpToggle.started += instance.OnKeyHelpToggle;
+                @KeyHelpToggle.performed += instance.OnKeyHelpToggle;
+                @KeyHelpToggle.canceled += instance.OnKeyHelpToggle;
             }
 
             /// <summary>
@@ -7128,6 +7158,9 @@ namespace JewelryShop.ShortcutConfig
                 @ConsolePanelsToggle.started -= instance.OnConsolePanelsToggle;
                 @ConsolePanelsToggle.performed -= instance.OnConsolePanelsToggle;
                 @ConsolePanelsToggle.canceled -= instance.OnConsolePanelsToggle;
+                @KeyHelpToggle.started -= instance.OnKeyHelpToggle;
+                @KeyHelpToggle.performed -= instance.OnKeyHelpToggle;
+                @KeyHelpToggle.canceled -= instance.OnKeyHelpToggle;
             }
 
             /// <summary>
@@ -10633,6 +10666,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnConsolePanelsToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "KeyHelpToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnKeyHelpToggle(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Storefront" which allows adding and removing callbacks.

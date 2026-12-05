@@ -30,6 +30,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | HeaderToggle | X [Keyboard] | - |
 | OperatorPanelToggle | C [Keyboard] | - |
 | ConsolePanelsToggle | Tab [Keyboard] | - |
+| KeyHelpToggle | H [Keyboard] | - |
 
 ## Storefront
 
