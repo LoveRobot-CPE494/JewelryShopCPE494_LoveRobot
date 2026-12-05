@@ -1,7 +1,10 @@
+using System.Collections.Generic;
+using System.Linq;
 using JewelryShop.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Attachment;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
@@ -38,6 +41,8 @@ namespace JewelryShop.Storefront
         [SerializeField] private Transform _visuals;
 
         private readonly GemSelectFilter _selectFilter = new GemSelectFilter();
+        private readonly List<(Collider Own, Collider Other)> _ignoredPairs =
+            new List<(Collider Own, Collider Other)>();
         private XRGrabInteractable _grab;
         private TextMeshPro _soldOutTag;
         private Rigidbody _body;
@@ -48,6 +53,8 @@ namespace JewelryShop.Storefront
         private bool _isGravityOn;
         private bool _isFlying;
         private bool _isBodyRestorePending;
+        private bool _isAtHome = true;
+        private bool _isHomeSettled;
 
         /// <summary>The catalog entry wired in the Inspector; null until wired.</summary>
         public GemCatalogEntry Entry => _entry;
@@ -106,6 +113,8 @@ namespace JewelryShop.Storefront
             _grab.maxAngularVelocityDelta = _maxAngularVelocityChangeRadiansPerSecond;
             _grab.smoothPosition = false;
             _grab.smoothRotation = false;
+            // A ray grab pulls it to the Controller: held out on the ray, a shake drifts it (#376).
+            _grab.farAttachMode = InteractableFarAttachMode.Near;
             if (_body != null) _body.interpolation = RigidbodyInterpolation.Interpolate;
             if (_visuals == null) _visuals = transform.Find(VisualChildName);
             if (_visuals == null) _visuals = transform.Find(BaseVisualChildName);
@@ -113,6 +122,10 @@ namespace JewelryShop.Storefront
                 Debug.LogWarning("GemModel: no Visual child; held motion may stutter.", this);
             else
                 _grab.predictedVisualsTransform = _visuals;
+            if (TryGetComponent(out HeldObjectLeashBehaviour _)) return;
+            Debug.LogWarning("GemModel: no HeldObjectLeashBehaviour; added one with default "
+                + "settings. Add it to the prefab to tune them.", this);
+            gameObject.AddComponent<HeldObjectLeashBehaviour>();
         }
 
         private void OnEnable()
@@ -134,7 +147,8 @@ namespace JewelryShop.Storefront
                 _grab.selectFilters.Remove(_selectFilter);
             }
             _timer.Grab();
-            if (_isFlying) EndFlight();
+            if (_isFlying) Fly(1f, true); // land it home, not locked in mid-air
+            RestoreNeighborCollisions(); // disabled while held: no select exit may reach us
         }
 
         // #355: picked up by the index Trigger. Installed on first hover; a press on that very
@@ -150,12 +164,55 @@ namespace JewelryShop.Storefront
         {
             _timer.Grab();
             _isFlying = false;
+            _isAtHome = false;
+            IgnoreHandheldNeighbors();
         }
 
         private void OnReleased(SelectExitEventArgs _)
         {
             _timer.Release();
+            // XRI restored the at-home lock; free the body before XRI's detach throws it.
+            if (!_isFlying) ApplyRestingBodyState();
             _isBodyRestorePending = true; // XRI may restore our saved mid-flight state
+        }
+
+        // #378: held and on its way home, it passes through the other Gem Models, the Loupe
+        // and the Payment Card instead of shoving them; walls and furniture still stop it.
+        // Undone once home (or disabled). No layer settings change.
+        // shortcut: only active objects at grab time; one enabled later still collides.
+        private void IgnoreHandheldNeighbors()
+        {
+            var own = GetComponentsInChildren<Collider>();
+            foreach (var other in HandheldColliders())
+            {
+                if (other.transform.IsChildOf(transform)) continue;
+                foreach (var mine in own)
+                {
+                    if (Physics.GetIgnoreCollision(mine, other)) continue; // not ours to undo
+                    Physics.IgnoreCollision(mine, other);
+                    _ignoredPairs.Add((mine, other));
+                }
+            }
+        }
+
+        private static IEnumerable<Collider> HandheldColliders() =>
+            FindObjectsByType<GemModel>(FindObjectsSortMode.None).Cast<Component>()
+                .Concat(FindObjectsByType<PocketItem>(FindObjectsSortMode.None))
+                .Concat(FindObjectsByType<PaymentCard>(FindObjectsSortMode.None))
+                .SelectMany(c => c.GetComponentsInChildren<Collider>());
+
+        private void RestoreNeighborCollisions()
+        {
+            foreach (var (own, other) in _ignoredPairs)
+            {
+                if (own == null || other == null) continue;
+                var holder = other.GetComponentInParent<GemModel>();
+                if (holder != null && holder._grab != null && holder._grab.isSelected)
+                    holder._ignoredPairs.Add((other, own)); // still held: its release undoes it
+                else
+                    Physics.IgnoreCollision(own, other, false);
+            }
+            _ignoredPairs.Clear();
         }
 
         // The tag stays at the Display Case position (a sibling, not a child) while the Gem is held.
@@ -198,6 +255,7 @@ namespace JewelryShop.Storefront
                 _isBodyRestorePending = false;
                 if (!_isFlying) ApplyRestingBodyState(); // keeps the throw velocity
             }
+            SettleHomeOnce();
             if (_timer.Phase == GemReturnTimer.PhaseKind.Idle) return;
             bool hasArrived = _timer.Tick(Time.deltaTime);
             if (_timer.Phase == GemReturnTimer.PhaseKind.Flying || hasArrived)
@@ -229,12 +287,34 @@ namespace JewelryShop.Storefront
         {
             _isFlying = false;
             ApplyRestingBodyState();
+            RestoreNeighborCollisions();
             if (_body != null) _body.interpolation = RigidbodyInterpolation.Interpolate;
             if (_body != null && !_isBodyKinematic)
             {
                 _body.linearVelocity = Vector3.zero;
                 _body.angularVelocity = Vector3.zero;
             }
+            _isAtHome = true;
+            _isHomeSettled = true; // grabbed before it came to rest: the placed pose stays home
+            LockAtHome();
+        }
+
+        // Placed a little above the Display Case, it drops onto it at the start. Where it comes
+        // to rest is home: from then on the flight ends there, with no drop to tip it.
+        private void SettleHomeOnce()
+        {
+            if (_isHomeSettled || !_isAtHome || _isFlying || _body == null) return;
+            if (!_body.isKinematic && !_body.IsSleeping()) return;
+            _home = new Pose(transform.position, transform.rotation);
+            _isHomeSettled = true;
+            LockAtHome();
+        }
+
+        // At home nothing may knock it off its spot (a neighbor, the Loupe, a thrown Gem
+        // Model). XRI frees the body on grab; a release drops it with its resting state.
+        private void LockAtHome()
+        {
+            if (_body != null) _body.isKinematic = true;
         }
 
         private void ApplyRestingBodyState()
