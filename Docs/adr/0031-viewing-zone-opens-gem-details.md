@@ -8,9 +8,9 @@ Decided (grill, 2026-12-03). [ADR-0013](0013-gem-details-extra-feature.md) opene
 
 Decided:
 
-- **The zone moves with the head**, about 20–45 cm in front of the eyes. Only the held Gem Model counts: leaning over the Display Case opens nothing.
-- **Two zones, no timer.** The inner zone opens the panel; a larger outer zone (about 1.5×, tunable) closes it when the Gem Model leaves. Letting go closes it at once.
-- **The panel takes the empty side.** The inner zone has a left and a right half; the panel sits on the side opposite the Gem Model and keeps its side until the Gem Model is a few cm into the other half, then slides over.
+- **The zone moves with the head.** A held Gem Model opens the panel at about eye level, 20–45 cm away in front or to either side. Only the held Gem Model counts.
+- **The panel stays open through a head turn.** Once open, it stays up while the Gem Model is still near eye level and within the larger outer zone, in any direction. Moving the Gem Model away, lowering it or letting it go closes the panel.
+- **The panel stays beside the Gem Model.** It picks a side when it opens. While the Hand Menu is closed, a left or right flick of the right stick selects a side, and the stick must return to centre between flicks. The panel fades out, changes sides, and fades in. Its offset accounts for the panel width and leaves room for the Gem.
 - **A is free again.** F stays as a stand-in in the Simulator only ([ADR-0028](0028-single-shortcut-config.md)).
 - **The Loupe View no longer opens with the panel**; it belongs to the hand-held Loupe ([ADR-0032](0032-hand-held-loupe-in-the-loupe-pocket.md)).
 

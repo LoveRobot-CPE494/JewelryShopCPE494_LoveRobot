@@ -85,6 +85,50 @@ namespace JewelryShop.Tests
             }
         }
 
+        // Scene check on purpose: #376 asks that no glass or lid stops a ray-grabbed Gem Model
+        // on its way up to the Controller.
+        [Test]
+        public void DisplayCase_SpaceAboveTheGemModels_HoldsNoSolidCollider()
+        {
+            var top = WorldBounds(Find("Storefront/DisplayCase/Greybox").GetComponent<Collider>());
+            var above = new Bounds(top.center + Vector3.up * (top.extents.y + 0.32f),
+                new Vector3(top.size.x, 0.6f, top.size.z)); // 2 cm up to 62 cm above the top
+            var blockers = All<Collider>()
+                .Where(c => c.enabled && c.gameObject.activeInHierarchy && !c.isTrigger)
+                .Where(c => c.GetComponentInParent<GemModel>() == null)
+                .Where(c => WorldBounds(c).Intersects(above))
+                .Select(c => c.name);
+
+            Assert.That(blockers, Is.Empty);
+        }
+
+        // Collider.bounds is empty in an Editor-opened scene; work it out from the shape.
+        private static Bounds WorldBounds(Collider c)
+        {
+            Bounds local;
+            switch (c)
+            {
+                case BoxCollider b: local = new Bounds(b.center, b.size); break;
+                case SphereCollider s:
+                    local = new Bounds(s.center, Vector3.one * 2f * s.radius);
+                    break;
+                case CapsuleCollider k:
+                    var size = Vector3.one * 2f * k.radius;
+                    size[k.direction] = Mathf.Max(k.height, 2f * k.radius);
+                    local = new Bounds(k.center, size);
+                    break;
+                case MeshCollider m when m.sharedMesh != null: local = m.sharedMesh.bounds; break;
+                default: return new Bounds(c.transform.position, Vector3.zero);
+            }
+            var world = new Bounds(c.transform.TransformPoint(local.min), Vector3.zero);
+            for (var i = 0; i < 8; i++)
+                world.Encapsulate(c.transform.TransformPoint(new Vector3(
+                    (i & 1) == 0 ? local.min.x : local.max.x,
+                    (i & 2) == 0 ? local.min.y : local.max.y,
+                    (i & 4) == 0 ? local.min.z : local.max.z)));
+            return world;
+        }
+
         // Scene-wiring check on purpose: #76 asks the smoke test to catch an unwired position.
         [Test]
         public void GemModels_Wired_PointAtDistinctEntriesOfTheirOwnCut()

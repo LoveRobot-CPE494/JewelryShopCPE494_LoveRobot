@@ -9,7 +9,7 @@ namespace JewelryShop.Tests
         private static readonly ViewingZoneSettings S = ViewingZoneSettings.Defaults;
         private static readonly ViewingZoneState Closed = default;
 
-        // Defaults: inner 0.20..0.45 m forward, 0.25 m wide and tall; outer x1.5 about the centre.
+        // Defaults: inner radius band 0.20..0.45 m and height 0.25 m.
         private static ViewingZoneState Step(
             float right, float up, float forward, ViewingZoneState prev) =>
             ViewingZone.Next(right, up, forward, prev, S);
@@ -20,10 +20,11 @@ namespace JewelryShop.Tests
 
         [TestCase(0f, 0f, 0.15f, TestName = "tooNear")]
         [TestCase(0f, 0f, 0.5f, TestName = "tooFar")]
-        [TestCase(0.15f, 0f, 0.3f, TestName = "tooFarRight")]
         [TestCase(0f, 0.15f, 0.3f, TestName = "tooHigh")]
-        public void Next_BetweenOuterAndInner_WhileClosed_StaysClosed(float r, float u, float f) =>
-            Assert.That(Step(r, u, f, Closed).IsInZone, Is.False);
+        [TestCase(0f, 0f, -0.3f)]
+        public void Next_OutsideInnerZoneWhileClosed_StaysClosed(
+            float rightM, float upM, float forwardM) =>
+            Assert.That(Step(rightM, upM, forwardM, Closed).IsInZone, Is.False);
 
         [Test]
         public void Next_BetweenInnerAndOuter_WhileOpen_StaysOpen()
@@ -31,7 +32,26 @@ namespace JewelryShop.Tests
             var open = Step(0f, 0f, 0.3f, Closed);
             // 0.5 is inside the outer zone (to 0.5125).
             Assert.That(Step(0f, 0f, 0.5f, open).IsInZone, Is.True);
-            Assert.That(Step(0.17f, 0f, 0.3f, open).IsInZone, Is.True); // outer half-width 0.1875
+            Assert.That(Step(0.17f, 0f, 0.3f, open).IsInZone, Is.True);
+            Assert.That(Step(0f, 0f, 0.1f, open).IsInZone, Is.True);
+        }
+
+        [TestCase(-0.35f, true)]
+        [TestCase(0.35f, false)]
+        public void Next_GemBesideHead_OpensOnOppositeSide(float rightM, bool isPanelOnRight)
+        {
+            var open = Step(rightM, 0f, 0f, Closed);
+            Assert.That(open.IsInZone, Is.True);
+            Assert.That(open.IsPanelOnRight, Is.EqualTo(isPanelOnRight));
+        }
+
+        [Test]
+        public void Next_HeadTurnsAwayWhileGemIsNear_StaysOpenOnCurrentSide()
+        {
+            var open = Step(-0.05f, 0f, 0.3f, Closed);
+            var turned = Step(0.22f, 0f, -0.22f, open);
+            Assert.That(turned.IsInZone, Is.True);
+            Assert.That(turned.IsPanelOnRight, Is.True);
         }
 
         [Test]
@@ -39,9 +59,8 @@ namespace JewelryShop.Tests
         {
             var open = Step(0f, 0f, 0.3f, Closed);
             Assert.That(Step(0f, 0f, 0.6f, open).IsInZone, Is.False);
-            Assert.That(Step(0.2f, 0f, 0.3f, open).IsInZone, Is.False);
+            Assert.That(Step(0.5f, 0f, 0.3f, open).IsInZone, Is.False);
             Assert.That(Step(0f, 0.2f, 0.3f, open).IsInZone, Is.False);
-            Assert.That(Step(0f, 0f, 0.1f, open).IsInZone, Is.False);
         }
 
         [Test]
