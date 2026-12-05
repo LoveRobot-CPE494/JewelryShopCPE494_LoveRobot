@@ -2,17 +2,17 @@ using System;
 
 namespace JewelryShop.Core
 {
-    /// <summary>Tunables of the Viewing Zone (ADR-0031): a box in front of the eyes.</summary>
+    /// <summary>Distances and sizes for the Viewing Zone (ADR-0031).</summary>
     [Serializable]
     public struct ViewingZoneSettings
     {
-        /// <summary>Inner zone starts this far in front of the eyes (m).</summary>
+        /// <summary>Minimum horizontal distance to open the panel (m).</summary>
         public float NearM;
-        /// <summary>Inner zone ends this far in front of the eyes (m).</summary>
+        /// <summary>Maximum horizontal distance to open the panel (m).</summary>
         public float FarM;
-        /// <summary>Inner zone width and height (m).</summary>
+        /// <summary>Vertical size of the inner zone (m).</summary>
         public float SizeM;
-        /// <summary>The outer zone is the inner box scaled by this about its centre.</summary>
+        /// <summary>Scales the vertical size and depth band for keeping the panel open.</summary>
         public float OuterScale;
         /// <summary>The panel keeps its side until the Gem Model is this far past the middle (m).
         /// </summary>
@@ -37,8 +37,7 @@ namespace JewelryShop.Core
             IsPanelOnRight = isPanelOnRight;
         }
 
-        /// <summary>The Gem Model is in the zone: opened by the inner box, kept by the outer.
-        /// </summary>
+        /// <summary>The Gem Model is inside the opening or retention zone.</summary>
         public bool IsInZone { get; }
 
         /// <summary>True when the panel is on the right, which is when the Gem Model is in the
@@ -46,34 +45,31 @@ namespace JewelryShop.Core
         public bool IsPanelOnRight { get; }
     }
 
-    /// <summary>The rule for the Viewing Zone and the side the Gem Details Panel takes
-    /// (ADR-0031).</summary>
+    /// <summary>The Viewing Zone determines when and where the Gem Details Panel appears.</summary>
     public static class ViewingZone
     {
-        /// <summary>
-        /// Head-space position (right, up, forward in metres) of the held Gem Model, and last
-        /// frame's state, in; this frame's state out. Feed the result back in next frame.
-        /// </summary>
-        public static ViewingZoneState Next(float right, float up, float forward,
-            ViewingZoneState previous, ViewingZoneSettings s)
+        /// <summary>Updates the zone using level head axes and the previous zone state.</summary>
+        public static ViewingZoneState Next(float rightM, float upM, float forwardM,
+            ViewingZoneState previous, ViewingZoneSettings settings)
         {
-            var inZone = Inside(right, up, forward, previous.IsInZone ? s.OuterScale : 1f, s);
-            var onRight = previous.IsPanelOnRight;
-            if (inZone && !previous.IsInZone) onRight = right < 0f; // on opening, from the half
-            else if (inZone && onRight && right > s.SwitchDistanceM) onRight = false;
-            else if (inZone && !onRight && right < -s.SwitchDistanceM) onRight = true;
-            return new ViewingZoneState(inZone, onRight);
-        }
-
-        private static bool Inside(float right, float up, float forward, float scale,
-            ViewingZoneSettings s)
-        {
-            var halfDepth = (s.FarM - s.NearM) * 0.5f * scale;
-            var centre = (s.FarM + s.NearM) * 0.5f;
-            var halfSize = s.SizeM * 0.5f * scale;
-            return Math.Abs(forward - centre) <= halfDepth
-                && Math.Abs(right) <= halfSize
-                && Math.Abs(up) <= halfSize;
+            var radiusSquaredM2 = rightM * rightM + forwardM * forwardM;
+            // Allow rounding at the left and right edges (90 degrees from the front).
+            var isAtFrontOrSide = forwardM >= -0.001f;
+            var outerScale = Math.Max(1f, settings.OuterScale);
+            var halfHeightM = settings.SizeM * 0.5f;
+            var outerFarM = settings.FarM
+                + (settings.FarM - settings.NearM) * 0.5f * (outerScale - 1f);
+            var isInZone = previous.IsInZone
+                ? radiusSquaredM2 <= outerFarM * outerFarM
+                    && Math.Abs(upM) <= halfHeightM * outerScale
+                : isAtFrontOrSide && radiusSquaredM2 >= settings.NearM * settings.NearM
+                    && radiusSquaredM2 <= settings.FarM * settings.FarM
+                    && Math.Abs(upM) <= halfHeightM;
+            var isPanelOnRight = previous.IsPanelOnRight;
+            if (isInZone && isAtFrontOrSide
+                && (!previous.IsInZone || Math.Abs(rightM) > settings.SwitchDistanceM))
+                isPanelOnRight = rightM < 0f;
+            return new ViewingZoneState(isInZone, isPanelOnRight);
         }
     }
 }

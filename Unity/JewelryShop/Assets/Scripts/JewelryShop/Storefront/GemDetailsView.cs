@@ -79,6 +79,9 @@ namespace JewelryShop.Storefront
         [Tooltip("Headline and Price height in millimetres (about 15).")]
         [SerializeField] private float _headlineMm = 15f;
 
+        /// <summary>Configured panel width in metres.</summary>
+        public float WidthM => _panelSizeM.x;
+
         private readonly HashSet<string> _warned = new HashSet<string>();
 
         private void OnEnable() => ApplySizes();
@@ -107,10 +110,10 @@ namespace JewelryShop.Storefront
                 Debug.LogWarning("GemDetailsView: " + piece + " is unwired; skipped.", this);
         }
 
-        // Millimetres to font and rectangle units, through the panel's world scale.
+        // The parent animates from zero on open. Use the canvas's authored scale.
         private void ApplySizes()
         {
-            float scale = _panelRect != null ? _panelRect.lossyScale.x : 0f;
+            float scale = _panelRect != null ? _panelRect.localScale.x : 0f;
             if (scale <= 0f) return;
             _panelRect.sizeDelta = _panelSizeM / scale;
             float body = _bodyTextMm / 1000f / scale;
