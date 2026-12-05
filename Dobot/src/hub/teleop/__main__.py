@@ -297,6 +297,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     last_sender: list[str] = []  # the receive thread writes it, the status thread reads it
     threading.Thread(target=_receive_forever, args=(sock, core, last_sender), daemon=True).start()
     threading.Thread(target=_send_status_forever, args=(core, last_sender), daemon=True).start()
+    recorder: MapRecorder | None = None
     if args.record_map:  # Q stops the Bridge like Ctrl+C
         recorder = MapRecorder(arm, args.record_map)
         if not args.no_plot:
@@ -320,6 +321,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             except OSError as error:
                 logger.warning("could not switch the pump off and disable on exit: %s", error)
             mg400.close()
+        # After the disable, so a stuck pose read cannot hold it up; Ctrl+C keeps the drag log.
+        if recorder:
+            summary = recorder.finish_log()
+            if summary:
+                print(summary)  # noqa: T201 - the console is the interface
 
 
 if __name__ == "__main__":
