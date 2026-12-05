@@ -150,7 +150,7 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Zone_GemBesideHead_StaysVisibleAfterTurnAndClosesOnRelease()
+        public IEnumerator Zone_HeadTurns_PanelStaysBesideGemUntilRelease()
         {
             var head = NewChild("head");
             var (details, gem, interactor, manager) = Build();
@@ -161,12 +161,16 @@ namespace JewelryShop.Tests
             gem.transform.position = new Vector3(-0.35f, 0f, 0f);
             yield return null;
             Assert.That(details.Flow.IsOpen, Is.True);
-            Assert.That(panel.position.x, Is.GreaterThan(0f));
+            Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x));
+            var position = panel.position;
+            var rotation = panel.rotation;
 
-            head.rotation = Quaternion.Euler(0f, 90f, 0f);
+            head.rotation = Quaternion.Euler(15f, 90f, 10f);
             yield return null;
             Assert.That(details.Flow.IsOpen, Is.True);
-            Assert.That(head.InverseTransformPoint(panel.position).z, Is.GreaterThan(0.3f));
+            Assert.That(panel.gameObject.activeSelf, Is.True);
+            Assert.That(Vector3.Distance(panel.position, position), Is.LessThan(0.001f));
+            Assert.That(Quaternion.Angle(panel.rotation, rotation), Is.LessThan(0.1f));
 
             manager.SelectExit((IXRSelectInteractor)interactor,
                 (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());

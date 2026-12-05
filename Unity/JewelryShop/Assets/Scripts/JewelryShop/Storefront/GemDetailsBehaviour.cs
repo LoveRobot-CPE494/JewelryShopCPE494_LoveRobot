@@ -12,9 +12,6 @@ namespace JewelryShop.Storefront
     /// <summary>Shows and positions Gem Details for the held Gem Model (ADR-0031).</summary>
     public class GemDetailsBehaviour : MonoBehaviour
     {
-        private const float MinimumPanelDepthM = 0.42f;
-        private const float MaximumPanelVerticalOffsetM = 0.08f;
-
         [SerializeField] private XRBaseInteractor _interactor;
         [Tooltip("World-space panel root, not this GameObject; toggled active. "
             + "Its TMP font asset must contain the baht sign (NotoSansThai SDF).")]
@@ -25,7 +22,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private TMP_Text _text;
         [Tooltip("Customer head; empty = Camera.main.")]
         [SerializeField] private Transform _head;
-        [Tooltip("Metres to the side of the centre of the Customer's view.")]
+        [Tooltip("Metres to the side of the held Gem.")]
         [SerializeField] private float _sideOffsetM = 0.15f;
         [Tooltip("The Viewing Zone near eye level: distances, height, outer scale, "
             + "side switch distance.")]
@@ -41,8 +38,8 @@ namespace JewelryShop.Storefront
         private GemModel _gem;
         private bool _isPanelShown;
         private ViewingZoneState _zoneState;
-        private Vector3 _panelOffset;
-        private Transform _placementHead;
+        private Vector3 _panelRight;
+        private bool _isPanelOnRight;
 
         /// <summary>The rules; subscribe to its Opened event (004-02, 004-03).</summary>
         public GemDetailsFlow Flow => _flow;
@@ -134,38 +131,40 @@ namespace JewelryShop.Storefront
             if (isOpen && !isAlreadyShown)
             {
                 ShowContent(GemDetailsContent.Build(_flow.Shown));
+                _panelRight = head != null ? Vector3.Cross(Vector3.up, LevelForward(head))
+                    : Vector3.right;
+                _isPanelOnRight = _zoneState.IsPanelOnRight;
                 _panel.SetActive(true);
             }
             else if (!isOpen && isAlreadyShown) _panel.SetActive(false);
             _isPanelShown = isOpen;
             if (!isOpen) return;
 
-            float sideM = _zoneState.IsPanelOnRight ? _sideOffsetM : -_sideOffsetM;
-            var targetM = head != null
-                ? TargetOffsetM(head, sideM)
-                : _gem.transform.position + Vector3.right * sideM;
-            float blend = 1f - Mathf.Exp(-_smoothing * Time.deltaTime);
-            // Smooth the side switch in view space so a turn never leaves the panel behind.
-            _panelOffset = isAlreadyShown && head == _placementHead
-                ? Vector3.Lerp(_panelOffset, targetM, blend) : targetM;
-            _placementHead = head;
-            if (head == null)
+            var anchor = _gem.transform.position;
+            if (head != null)
             {
-                _panel.transform.position = _panelOffset;
-                return;
+                var toGem = anchor - head.position;
+                float rightM = Vector3.Dot(toGem, _panelRight);
+                if (Mathf.Abs(rightM) > _zone.SwitchDistanceM)
+                    _isPanelOnRight = rightM < 0f;
+                // Bring a ray-held Gem's panel nearer than the Staff Link HUD (#302).
+                anchor = head.position + Vector3.ClampMagnitude(toGem, _maxHeadDistanceM);
             }
-            var toPanel = head.rotation * _panelOffset;
-            _panel.transform.SetPositionAndRotation(
-                head.position + toPanel, Quaternion.LookRotation(toPanel, head.up));
+            float sideM = _isPanelOnRight ? _sideOffsetM : -_sideOffsetM;
+            var target = anchor + _panelRight * sideM;
+            float blend = 1f - Mathf.Exp(-_smoothing * Time.deltaTime);
+            var panel = _panel.transform;
+            panel.position = isAlreadyShown ? Vector3.Lerp(panel.position, target, blend) : target;
+            if (head == null) return;
+            var toPanel = panel.position - head.position;
+            if (toPanel != Vector3.zero) panel.rotation = Quaternion.LookRotation(toPanel);
         }
 
         // The flow acts on zone edges only, so an F-opened panel stays until the next change.
         private void FeedZone(Transform head)
         {
             if (_gem == null || head == null) return;
-            var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
-            if (forward == Vector3.zero)
-                forward = Vector3.Cross(head.right, Vector3.up).normalized;
+            var forward = LevelForward(head);
             var right = Vector3.Cross(Vector3.up, forward);
             var toGem = _gem.transform.position - head.position;
             var next = ViewingZone.Next(Vector3.Dot(toGem, right), toGem.y,
@@ -181,17 +180,11 @@ namespace JewelryShop.Storefront
         private Transform Head() =>
             _head != null ? _head : (Camera.main != null ? Camera.main.transform : null);
 
-        private Vector3 TargetOffsetM(Transform head, float sideM)
+        private static Vector3 LevelForward(Transform head)
         {
-            var localGemM = Quaternion.Inverse(head.rotation)
-                * (_gem.transform.position - head.position);
-            // Keep the panel in front of the head and in front of the Staff Link HUD (#302).
-            float depthM = Mathf.Max(MinimumPanelDepthM,
-                new Vector2(localGemM.x, localGemM.z).magnitude);
-            depthM = Mathf.Min(depthM, _maxHeadDistanceM);
-            float upM = Mathf.Clamp(localGemM.y, -MaximumPanelVerticalOffsetM,
-                MaximumPanelVerticalOffsetM);
-            return Vector3.ClampMagnitude(new Vector3(sideM, upM, depthM), _maxHeadDistanceM);
+            var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+            return forward != Vector3.zero ? forward
+                : Vector3.Cross(head.right, Vector3.up).normalized;
         }
     }
 }

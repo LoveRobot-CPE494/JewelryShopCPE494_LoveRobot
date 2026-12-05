@@ -55,11 +55,11 @@ The catalog facts of one Cut + Color, such as its name, carat and clarity, shown
 _Avoid_: gem info, spec sheet, stats
 
 **Gem Details Panel**:
-The floating panel that follows the Customer's view and shows the held Gem Model's Gem Details
+The floating panel beside the held Gem Model that shows its Gem Details
 _Avoid_: info card, card (that is the Payment Card), popup, tooltip
 
 **Viewing Zone**:
-The space in front of and beside the Customer's head where raising a held Gem Model opens the Gem Details Panel. Once open, the panel stays visible as the Customer turns their head while the Gem Model is still nearby
+The space in front of and beside the Customer's head where raising a held Gem Model opens the Gem Details Panel. Once open, the panel stays open as the Customer turns their head while the Gem Model is still nearby
 _Avoid_: hitbox, trigger, look zone
 
 **Clarity**:
