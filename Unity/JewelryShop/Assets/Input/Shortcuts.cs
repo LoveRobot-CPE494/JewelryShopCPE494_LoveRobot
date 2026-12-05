@@ -333,6 +333,16 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": false,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""ReturnCard"",
+                    ""type"": ""Button"",
+                    ""id"": ""f26385a1-7e5c-4c36-bcfa-aee9d033b45e"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -654,6 +664,17 @@ namespace JewelryShop.ShortcutConfig
                     ""action"": ""ConsolePanelsToggle"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""aadffccf-8359-435b-8ed5-42121502d31f"",
+                    ""path"": ""<Keyboard>/g"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""ReturnCard"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
                 }
             ]
         },
@@ -725,6 +746,16 @@ namespace JewelryShop.ShortcutConfig
                     ""name"": ""Warp"",
                     ""type"": ""Button"",
                     ""id"": ""6d1f7a52-3c0e-4b8a-9e41-5a7c2b9d0e13"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""DevReturnCard"",
+                    ""type"": ""Button"",
+                    ""id"": ""89d215f5-fe94-4f55-8916-fb64b907792a"",
                     ""expectedControlType"": ""Button"",
                     ""processors"": """",
                     ""interactions"": """",
@@ -873,6 +904,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""Warp"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""3de78c2c-7baf-4fa2-acba-9f26f6f2d370"",
+                    ""path"": ""<Keyboard>/u"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""DevReturnCard"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -2301,7 +2343,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""71a4d23f-3e9a-4513-923b-ba388c5e84bf"",
-                    ""path"": ""<XRController>{LeftHand}/{GripButton}"",
+                    ""path"": ""<XRController>{LeftHand}/{TriggerButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -2389,7 +2431,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""49a23327-a116-48c0-8af9-0d2c50c15a88"",
-                    ""path"": ""<XRController>{LeftHand}/{Grip}"",
+                    ""path"": ""<XRController>{LeftHand}/{Trigger}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -2466,7 +2508,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""487f4f2e-9e9b-49aa-b0f2-4037a24624f5"",
-                    ""path"": ""<XRController>{LeftHand}/{TriggerButton}"",
+                    ""path"": ""<XRController>{LeftHand}/{GripButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -2477,7 +2519,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""3b8b1b59-2fdc-4998-8259-50341075d9a2"",
-                    ""path"": ""<XRController>{LeftHand}/{Trigger}"",
+                    ""path"": ""<XRController>{LeftHand}/{Grip}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -3514,7 +3556,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""1ce80054-410d-4112-a332-50faa7fb4f23"",
-                    ""path"": ""<XRController>{RightHand}/{GripButton}"",
+                    ""path"": ""<XRController>{RightHand}/{TriggerButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -3613,7 +3655,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""dd433817-216c-46b9-8dd3-f3a4ea1767b9"",
-                    ""path"": ""<XRController>{RightHand}/{Grip}"",
+                    ""path"": ""<XRController>{RightHand}/{Trigger}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -3690,7 +3732,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""fa59aed1-ae0b-4074-a58c-294b85f46228"",
-                    ""path"": ""<XRController>{RightHand}/{TriggerButton}"",
+                    ""path"": ""<XRController>{RightHand}/{GripButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -3701,7 +3743,7 @@ namespace JewelryShop.ShortcutConfig
                 {
                     ""name"": """",
                     ""id"": ""150f414f-61bf-47b1-b4f8-f772a2a40565"",
-                    ""path"": ""<XRController>{RightHand}/{Trigger}"",
+                    ""path"": ""<XRController>{RightHand}/{Grip}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
@@ -6519,6 +6561,7 @@ namespace JewelryShop.ShortcutConfig
             m_Staff_HeaderToggle = m_Staff.FindAction("HeaderToggle", throwIfNotFound: true);
             m_Staff_OperatorPanelToggle = m_Staff.FindAction("OperatorPanelToggle", throwIfNotFound: true);
             m_Staff_ConsolePanelsToggle = m_Staff.FindAction("ConsolePanelsToggle", throwIfNotFound: true);
+            m_Staff_ReturnCard = m_Staff.FindAction("ReturnCard", throwIfNotFound: true);
             // Storefront
             m_Storefront = asset.FindActionMap("Storefront", throwIfNotFound: true);
             m_Storefront_GemDetails = m_Storefront.FindAction("GemDetails", throwIfNotFound: true);
@@ -6528,6 +6571,7 @@ namespace JewelryShop.ShortcutConfig
             m_Storefront_HandMenuToggle = m_Storefront.FindAction("HandMenuToggle", throwIfNotFound: true);
             m_Storefront_HandMenuStick = m_Storefront.FindAction("HandMenuStick", throwIfNotFound: true);
             m_Storefront_Warp = m_Storefront.FindAction("Warp", throwIfNotFound: true);
+            m_Storefront_DevReturnCard = m_Storefront.FindAction("DevReturnCard", throwIfNotFound: true);
             // Teleop
             m_Teleop = asset.FindActionMap("Teleop", throwIfNotFound: true);
             m_Teleop_Grip = m_Teleop.FindAction("Grip", throwIfNotFound: true);
@@ -6840,6 +6884,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Staff_HeaderToggle;
         private readonly InputAction m_Staff_OperatorPanelToggle;
         private readonly InputAction m_Staff_ConsolePanelsToggle;
+        private readonly InputAction m_Staff_ReturnCard;
         /// <summary>
         /// Provides access to input actions defined in input action map "Staff".
         /// </summary>
@@ -6948,6 +6993,10 @@ namespace JewelryShop.ShortcutConfig
             /// </summary>
             public InputAction @ConsolePanelsToggle => m_Wrapper.m_Staff_ConsolePanelsToggle;
             /// <summary>
+            /// Provides access to the underlying input action "Staff/ReturnCard".
+            /// </summary>
+            public InputAction @ReturnCard => m_Wrapper.m_Staff_ReturnCard;
+            /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
             public InputActionMap Get() { return m_Wrapper.m_Staff; }
@@ -7045,6 +7094,9 @@ namespace JewelryShop.ShortcutConfig
                 @ConsolePanelsToggle.started += instance.OnConsolePanelsToggle;
                 @ConsolePanelsToggle.performed += instance.OnConsolePanelsToggle;
                 @ConsolePanelsToggle.canceled += instance.OnConsolePanelsToggle;
+                @ReturnCard.started += instance.OnReturnCard;
+                @ReturnCard.performed += instance.OnReturnCard;
+                @ReturnCard.canceled += instance.OnReturnCard;
             }
 
             /// <summary>
@@ -7128,6 +7180,9 @@ namespace JewelryShop.ShortcutConfig
                 @ConsolePanelsToggle.started -= instance.OnConsolePanelsToggle;
                 @ConsolePanelsToggle.performed -= instance.OnConsolePanelsToggle;
                 @ConsolePanelsToggle.canceled -= instance.OnConsolePanelsToggle;
+                @ReturnCard.started -= instance.OnReturnCard;
+                @ReturnCard.performed -= instance.OnReturnCard;
+                @ReturnCard.canceled -= instance.OnReturnCard;
             }
 
             /// <summary>
@@ -7172,6 +7227,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Storefront_HandMenuToggle;
         private readonly InputAction m_Storefront_HandMenuStick;
         private readonly InputAction m_Storefront_Warp;
+        private readonly InputAction m_Storefront_DevReturnCard;
         /// <summary>
         /// Provides access to input actions defined in input action map "Storefront".
         /// </summary>
@@ -7211,6 +7267,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Storefront/Warp".
             /// </summary>
             public InputAction @Warp => m_Wrapper.m_Storefront_Warp;
+            /// <summary>
+            /// Provides access to the underlying input action "Storefront/DevReturnCard".
+            /// </summary>
+            public InputAction @DevReturnCard => m_Wrapper.m_Storefront_DevReturnCard;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -7258,6 +7318,9 @@ namespace JewelryShop.ShortcutConfig
                 @Warp.started += instance.OnWarp;
                 @Warp.performed += instance.OnWarp;
                 @Warp.canceled += instance.OnWarp;
+                @DevReturnCard.started += instance.OnDevReturnCard;
+                @DevReturnCard.performed += instance.OnDevReturnCard;
+                @DevReturnCard.canceled += instance.OnDevReturnCard;
             }
 
             /// <summary>
@@ -7290,6 +7353,9 @@ namespace JewelryShop.ShortcutConfig
                 @Warp.started -= instance.OnWarp;
                 @Warp.performed -= instance.OnWarp;
                 @Warp.canceled -= instance.OnWarp;
+                @DevReturnCard.started -= instance.OnDevReturnCard;
+                @DevReturnCard.performed -= instance.OnDevReturnCard;
+                @DevReturnCard.canceled -= instance.OnDevReturnCard;
             }
 
             /// <summary>
@@ -10633,6 +10699,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnConsolePanelsToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "ReturnCard" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnReturnCard(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Storefront" which allows adding and removing callbacks.
@@ -10690,6 +10763,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnWarp(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "DevReturnCard" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnDevReturnCard(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Teleop" which allows adding and removing callbacks.

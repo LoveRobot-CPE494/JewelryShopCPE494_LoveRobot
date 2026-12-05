@@ -39,7 +39,7 @@ The layout has two halves: the stone scene on the left and a floating informatio
 | 5 | Culet | None (pointed) |
 
 - **Tool dock:** six circular 56 px buttons: Rotate stone, 10× loupe, Lighting, Cross-section, Compare size on hand, Save to showcase.
-- **Controller hint:** Trigger = select · Grip = hold stone · Thumbstick = rotate.
+- **Controller hint:** Trigger = select and hold stone · Thumbstick = rotate.
 
 ### 2.2 Right half: the information panel
 

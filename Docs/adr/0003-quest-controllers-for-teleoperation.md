@@ -16,6 +16,8 @@ In remote maintenance mode (item 4b) the operator uses the controllers that ship
 
 **Amended (2026-11-18):** the Position and A / B rows changed to match the working Teleop ([ADR-0017](0017-teleop-udp-bridge-relative-mapping.md)): the arm moves by the same distance as the Controller since Grip was pressed, with no calibration, and B is a software stop.
 
+**Amended (2026-12-04, [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md)):** until the v2 controls land, the v1 table above runs with Trigger and Grip swapped: hold the Trigger to move the arm, hold the Grip for suction.
+
 ## Consequences
 
 - **Decided:** item 4a.i (storefront) says "the view changes with the movement of the buyer's **hand**". The team reads "hand" as the Quest 3 controller, so the Storefront also uses controllers.

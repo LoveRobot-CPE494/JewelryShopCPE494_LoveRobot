@@ -97,6 +97,7 @@ namespace JewelryShop.Tests
         [TestCase("HeaderToggle", "<Keyboard>/x")]
         [TestCase("OperatorPanelToggle", "<Keyboard>/c")]
         [TestCase("ConsolePanelsToggle", "<Keyboard>/tab")]
+        [TestCase("ReturnCard", "<Keyboard>/g")]
         public void StaffAction_Bindings_AreUnchanged(string action, string expected)
         {
             var paths = _shortcuts.Staff.Get().FindAction(action, true).bindings
@@ -109,6 +110,7 @@ namespace JewelryShop.Tests
         [TestCase("Storefront", "Roll", "<Mouse>/delta|Keyboard&Mouse")]
         [TestCase("Storefront", "RollScroll", "<Mouse>/scroll|Keyboard&Mouse")]
         [TestCase("Storefront", "Warp", "<XRController>{LeftHand}/{Primary2DAxisClick}|XR")]
+        [TestCase("Storefront", "DevReturnCard", "<Keyboard>/u|Keyboard&Mouse")]
         [TestCase("Teleop", "Grip",
             "<Keyboard>/g|Keyboard&Mouse,<XRController>{RightHand}/{GripButton}|XR")]
         [TestCase("Teleop", "Trigger",
@@ -147,12 +149,33 @@ namespace JewelryShop.Tests
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
         }
 
-        [TestCase("Storefront", 7)]
+        [TestCase("Storefront", 8)]
         [TestCase("Teleop", 8)]
         [TestCase("Controller Model", 6)]
         public void SceneMap_HasNoOtherActions(string map, int count)
         {
             Assert.That(_shortcuts.asset.FindActionMap(map, true).actions.Count, Is.EqualTo(count));
+        }
+
+        // ADR-0028 (amended 2026-12-05): the Quest Controller grabs with the Trigger and activates
+        // with the Grip; UI Press stays on the Trigger. Other devices keep the sample's bindings.
+        [TestCase("Select", "TriggerButton")]
+        [TestCase("Select Value", "Trigger")]
+        [TestCase("Activate", "GripButton")]
+        [TestCase("Activate Value", "Grip")]
+        [TestCase("UI Press", "TriggerButton")]
+        [TestCase("UI Press Value", "Trigger")]
+        public void XriInteraction_QuestControllerButton_IsSwapped(string action, string control)
+        {
+            foreach (var side in new[] { "Left", "Right" })
+            {
+                var paths = _shortcuts.asset.FindActionMap($"XRI {side} Interaction", true)
+                    .FindAction(action, true).bindings
+                    .Select(binding => binding.path)
+                    .Where(path => path.StartsWith("<XRController>"));
+                var expected = $"<XRController>{{{side}Hand}}/{{{control}}}";
+                Assert.That(paths, Is.EqualTo(new[] { expected }), $"{side} {action}");
+            }
         }
 
         [TestCase("Starter Assets/XRI Default Input Actions")]
@@ -169,8 +192,30 @@ namespace JewelryShop.Tests
                 var copy = _shortcuts.asset.FindActionMap(map.name, true);
                 Assert.That(copy.actions.Select(Describe), Is.EqualTo(map.actions.Select(Describe)));
                 Assert.That(copy.bindings.Select(Describe),
-                    Is.EqualTo(map.bindings.Select(Describe)));
+                    Is.EqualTo(map.bindings.Select(b => Describe(SwapGrabButton(b)))));
             }
+        }
+
+        // The one deliberate change to the copied maps (ADR-0028, amended 2026-12-05): Select and
+        // Activate trade the Quest Controller's Grip and Trigger, so the Trigger grabs.
+        private static readonly Dictionary<string, string> s_grabSwap =
+            new Dictionary<string, string>
+        {
+            ["Select|{GripButton}"] = "{TriggerButton}",
+            ["Select Value|{Grip}"] = "{Trigger}",
+            ["Activate|{TriggerButton}"] = "{GripButton}",
+            ["Activate Value|{Trigger}"] = "{Grip}",
+        };
+
+        private static InputBinding SwapGrabButton(InputBinding binding)
+        {
+            var path = binding.path;
+            var slash = path?.LastIndexOf('/') ?? -1;
+            if (slash < 0 || !path.StartsWith("<XRController>")) return binding;
+            var key = $"{binding.action}|{path.Substring(slash + 1)}";
+            if (s_grabSwap.TryGetValue(key, out var control))
+                binding.path = path.Substring(0, slash + 1) + control;
+            return binding;
         }
 
         private static string Describe(InputAction a) =>
@@ -193,7 +238,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(24));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(25));
         }
 
         [Test]

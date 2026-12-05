@@ -15,6 +15,13 @@ namespace JewelryShop.Core
         public float HandRotX, HandRotY, HandRotZ, HandRotW;
         /// <summary>The Gem Model in the right hand, as <see cref="GemKeyCode"/>; None when empty.</summary>
         public byte GemCode;
+        /// <summary>True while the Payment Card is out of the Card Pocket (ADR-0033).</summary>
+        public bool IsCardOut;
+        /// <summary>Payment Card position in meters; zero while it is in the Card Pocket.</summary>
+        public float CardX, CardY, CardZ;
+        /// <summary>Payment Card rotation as a unit quaternion; zero while it is in the Card
+        /// Pocket.</summary>
+        public float CardRotX, CardRotY, CardRotZ, CardRotW;
 
         /// <summary>Position changes smaller than this (meters) are headset jitter, not sent.</summary>
         public const float PositionEpsilonMeters = 0.005f;
@@ -23,11 +30,19 @@ namespace JewelryShop.Core
         /// <summary>Quaternion component changes smaller than this are not sent.</summary>
         public const float RotationEpsilon = 0.002f;
 
-        /// <summary>True when something moved beyond the jitter epsilons (or the held Gem changed);
-        /// gates network writes.</summary>
+        /// <summary>True when something moved beyond the jitter epsilons (or the held Gem or the
+        /// Payment Card's out-of-pocket flag changed); gates network writes.</summary>
         public bool HasChanged(in CustomerPose other)
         {
             return GemCode != other.GemCode
+                || IsCardOut != other.IsCardOut
+                || Far(CardX, other.CardX, PositionEpsilonMeters)
+                || Far(CardY, other.CardY, PositionEpsilonMeters)
+                || Far(CardZ, other.CardZ, PositionEpsilonMeters)
+                || Far(CardRotX, other.CardRotX, RotationEpsilon)
+                || Far(CardRotY, other.CardRotY, RotationEpsilon)
+                || Far(CardRotZ, other.CardRotZ, RotationEpsilon)
+                || Far(CardRotW, other.CardRotW, RotationEpsilon)
                 || Far(HeadX, other.HeadX, PositionEpsilonMeters)
                 || Far(HeadY, other.HeadY, PositionEpsilonMeters)
                 || Far(HeadZ, other.HeadZ, PositionEpsilonMeters)

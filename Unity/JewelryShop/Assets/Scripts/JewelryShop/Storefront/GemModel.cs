@@ -151,12 +151,12 @@ namespace JewelryShop.Storefront
             RestoreNeighborCollisions(); // disabled while held: no select exit may reach us
         }
 
-        // #355: picked up by the index Trigger. Installed on first hover; a press on that very
-        // frame is missed.
+        // #355: the Trigger that picks it up must not also click UI behind it. Installed on first
+        // hover; a press on that very frame is not gated.
         private static void OnHovered(HoverEnterEventArgs args)
         {
             if (args.interactorObject is XRBaseInputInteractor interactor)
-                GemPickupInput.Install(interactor);
+                GemUiPressGate.Install(interactor);
         }
 
         // Leave the body to XRI: it has already set up the held Rigidbody.

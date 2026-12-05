@@ -416,5 +416,81 @@ namespace JewelryShop.Tests
 
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
         }
+
+        private sealed class FakeHelpTarget : IStaffHelpTarget
+        {
+            public int CardReturns;
+            public void ReturnCardToPocket() => CardReturns++;
+        }
+
+        [Test]
+        public void ReturnCard_StaffServing_IsSent()
+        {
+            var staff = ServingStaff();
+            var sentBefore = staff.Link.Sent.Count;
+
+            Assert.That(staff.Session.ReturnCard(), Is.True);
+
+            Assert.That(staff.Link.Sent.Count, Is.EqualTo(sentBefore + 1));
+            Assert.That(staff.Link.Sent[sentBefore], Is.EqualTo(StaffCallMessage.ReturnCard));
+        }
+
+        [Test]
+        public void ReturnCard_StaffNotServing_IsRefusedAndNotSent()
+        {
+            var idle = Staff();
+            var incoming = Staff();
+            incoming.Link.Receive(StaffCallMessage.Call);
+            var customer = Customer();
+
+            Assert.That(idle.Session.ReturnCard(), Is.False);
+            Assert.That(incoming.Session.ReturnCard(), Is.False);
+            Assert.That(customer.Session.ReturnCard(), Is.False);
+            Assert.That(idle.Link.Sent, Is.Empty);
+            Assert.That(incoming.Link.Sent, Has.No.Member(StaffCallMessage.ReturnCard));
+            Assert.That(customer.Link.Sent, Is.Empty);
+        }
+
+        [Test]
+        public void ReturnCard_CustomerInCall_StaffHelpRuleReturnsTheCard()
+        {
+            var customer = Customer();
+            var target = new FakeHelpTarget();
+            customer.Session.HelpRequested += m => StaffHelpRule.Apply(m, target);
+            customer.Session.Call();
+            customer.Link.Receive(StaffCallMessage.Answer);
+            customer.Link.Receive(StaffCallMessage.Arrived);
+
+            customer.Link.Receive(StaffCallMessage.ReturnCard);
+
+            Assert.That(target.CardReturns, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ReturnCard_CustomerNotInCall_IsIgnored()
+        {
+            var customer = Customer();
+            var target = new FakeHelpTarget();
+            customer.Session.HelpRequested += m => StaffHelpRule.Apply(m, target);
+
+            customer.Link.Receive(StaffCallMessage.ReturnCard); // Idle
+            customer.Session.Call();
+            customer.Link.Receive(StaffCallMessage.ReturnCard); // Calling
+            customer.Link.Receive(StaffCallMessage.Answer);
+            customer.Link.Receive(StaffCallMessage.ReturnCard); // Staff coming
+
+            Assert.That(target.CardReturns, Is.Zero);
+        }
+
+        [Test]
+        public void Apply_DevPathWithoutACall_ReturnsTheCard()
+        {
+            var target = new FakeHelpTarget();
+
+            StaffHelpRule.Apply(StaffCallMessage.ReturnCard, target);
+            StaffHelpRule.Apply(StaffCallMessage.HangUp, target); // not Staff help
+
+            Assert.That(target.CardReturns, Is.EqualTo(1));
+        }
     }
 }

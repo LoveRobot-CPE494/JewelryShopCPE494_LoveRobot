@@ -74,6 +74,16 @@ namespace JewelryShop.Networking
         public void HangUp() => _session?.HangUp();
 
         /// <summary>
+        /// Staff: send the Payment Card back to the Card Pocket; outside Serving the status line
+        /// says why nothing happened.
+        /// </summary>
+        public void ReturnCard()
+        {
+            if (_session != null && !_session.ReturnCard())
+                SetText("Return Card works only while Serving a Customer");
+        }
+
+        /// <summary>
         /// Staff: the microphone line shown after "Serving a Customer"; empty hides it.
         /// </summary>
         public void ShowMicrophone(string text)

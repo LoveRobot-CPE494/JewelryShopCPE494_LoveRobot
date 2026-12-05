@@ -58,6 +58,12 @@ namespace JewelryShop.Core
         /// </summary>
         public event Action Unavailable;
 
+        /// <summary>
+        /// Customer side: the Staff asked for help (ReturnCard) while In call. Hand it to
+        /// <see cref="StaffHelpRule"/>.
+        /// </summary>
+        public event Action<StaffCallMessage> HelpRequested;
+
         // Answered and not yet hung up: Cheryll is serving (or on her way) while this holds.
         private bool IsCallActive => State == StaffCallState.StaffComing
             || State == StaffCallState.InCall || State == StaffCallState.Serving;
@@ -106,6 +112,17 @@ namespace JewelryShop.Core
             _link.Send(StaffCallMessage.Arrived);
         }
 
+        /// <summary>
+        /// Staff: send the Payment Card back to the Customer's Card Pocket (ADR-0033). False, and
+        /// nothing sent, unless Serving.
+        /// </summary>
+        public bool ReturnCard()
+        {
+            if (_role != StaffCallRole.Staff || State != StaffCallState.Serving) return false;
+            _link.Send(StaffCallMessage.ReturnCard);
+            return true;
+        }
+
         /// <summary>Either side: end the call and Cheryll jumps back to the Staff Room.</summary>
         public void HangUp()
         {
@@ -145,6 +162,10 @@ namespace JewelryShop.Core
                 case StaffCallMessage.Resume
                     when _role == StaffCallRole.Customer && State == StaffCallState.Idle:
                     SetState(StaffCallState.InCall);
+                    break;
+                case StaffCallMessage.ReturnCard
+                    when _role == StaffCallRole.Customer && State == StaffCallState.InCall:
+                    HelpRequested?.Invoke(message);
                     break;
                 case StaffCallMessage.HangUp when IsCallActive:
                     End();
