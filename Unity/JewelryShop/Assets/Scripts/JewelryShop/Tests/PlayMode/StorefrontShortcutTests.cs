@@ -197,9 +197,11 @@ namespace JewelryShop.Tests
 
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Numpad6));
             yield return null;
+            yield return null; // LateUpdate consumes the stick after the input frame.
             Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x));
 
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Numpad4));
+            yield return null;
             yield return null;
             Assert.That(panel.position.x, Is.GreaterThan(gem.transform.position.x));
 
