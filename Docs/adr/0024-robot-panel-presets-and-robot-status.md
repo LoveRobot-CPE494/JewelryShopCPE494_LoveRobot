@@ -4,6 +4,8 @@ status: accepted
 
 # Robot Panel: button commands and Preset Actions over the Teleop link, with Robot Status sent back
 
+Amended by [ADR-0038](0038-move-path-runs-a-checked-row-without-stopping.md): the Bridge also takes `move_path`, a checked list of points run without stopping, sent by the grid sweep on the PC.
+
 Amended (2026-11-27): reach narrowed to the measured 225–365 mm (`probe_reach`, #49).
 
 Amended (2026-11-25, [ADR-0027](0027-three-pcs-quest-staff-robot.md)): the Robot PC also runs the Hub, and the Staff Console runs on its own Staff PC, apart from the Quest PC that runs the Storefront.

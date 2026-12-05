@@ -312,7 +312,7 @@ The mode in which the Maintenance Operator's Controller position is mapped to th
 _Avoid_: remote control, manual mode
 
 **Teleop Bridge**:
-The Robot PC program that receives Teleop and Robot Panel messages from the Quest over UDP, clamps them to the safe workspace, drives the MG400 and sends Robot Status back (`Dobot/src/hub/teleop/`; [ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
+The Robot PC program that receives Teleop and Robot Panel messages from the Quest, and `move_path` from the grid sweep on the PC, over UDP, clamps them to the safe workspace, drives the MG400 and sends Robot Status back (`Dobot/src/hub/teleop/`; [ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
 _Avoid_: relay, teleop server
 
 **Robot PC**:
@@ -336,7 +336,7 @@ A named, numbered list of arm steps (move, pump, wait, home) kept in a file on t
 _Avoid_: macro, script, routine
 
 **Robot Status**:
-The packet the Teleop Bridge sends back to the Quest a few times a second: robot mode, error, pose, pump state, Stop latch, last command result, the Preset list and the running Preset's progress ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
+The packet the Teleop Bridge sends back to whoever sent last (the Quest, or the grid sweep on the PC) a few times a second: robot mode, error, pose, pump state, Stop latch, last command result, the Preset list and the running Preset's progress ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md))
 _Avoid_: feedback (that is the MG400's port 30004), telemetry, ack
 
 **Workspace Map**:
@@ -344,12 +344,16 @@ The space the Suction Cup tip may move in, measured by touching the tip to point
 _Avoid_: reach map, envelope, safe zone
 
 **Floor Surface**:
-The lowest height the tip may go at each point on the table, joined from the touched points on the table and on top of each obstacle, with each obstacle widened sideways by a margin ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md))
+The lowest height the tip may go at each point on the table, joined from the touched points on the table and on top of each obstacle, with each obstacle widened sideways by a margin. Inside the Reach Edge, spots with no touched point near are filled from the points around them ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0039](Docs/adr/0039-fill-unmeasured-floor-from-neighbours.md))
 _Avoid_: heightmap, terrain, ground
 
 **Reach Edge**:
-The closed loop traced with the tip around the outer edge of where the arm can go. With a Workspace Map it is the reach limit, capped on each move by the arm's own solver ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0036](Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md))
+The closed loop traced with the tip around the outer edge of where the arm can go. With a Workspace Map it is the reach limit, kept 10 mm inside because it is traced at the arm's hard limit, and capped on each move by the arm's own solver ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0036](Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md), [ADR-0037](Docs/adr/0037-margins-inside-the-reach-edge-and-reach-ceiling.md))
 _Avoid_: boundary, reach band (that is the estimated 225–365 mm fallback), fence
+
+**Reach Ceiling**:
+The highest z the tip reaches at each distance from the base, measured in 2 mm steps from drag logs and kept in the Workspace Map, with a margin below it the tip may not cross ([ADR-0037](Docs/adr/0037-margins-inside-the-reach-edge-and-reach-ceiling.md))
+_Avoid_: reach band, height limit, `Z_MAX_MM` (that is the fixed top for every distance)
 
 **Room Map**:
 The objects around the arm, each a named box measured with the left Controller, kept for planning the layout and never for safety ([ADR-0035](Docs/adr/0035-controller-room-map-for-layout-planning.md))
