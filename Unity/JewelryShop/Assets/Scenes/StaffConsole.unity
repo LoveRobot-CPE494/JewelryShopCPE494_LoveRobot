@@ -1735,6 +1735,7 @@ GameObject:
   - component: {fileID: 350033156}
   - component: {fileID: 350033157}
   - component: {fileID: 350033158}
+  - component: {fileID: 350033159}
   m_Layer: 0
   m_Name: Staff Link
   m_TagString: Untagged
@@ -1843,6 +1844,20 @@ MonoBehaviour:
   _markerConfig: {fileID: 0}
   _cardMaterial: {fileID: 2100000, guid: 2f14726fed3ee664cb6df087c3d8e845, type: 2}
   _staffCamera: {fileID: 1370927873}
+--- !u!114 &350033159
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 350033153}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09082680b995d694fbdd265398158947, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.StaffConsole::JewelryShop.StaffConsole.StaffCertificateHelp
+  _call: {fileID: 350033156}
+  _movement: {fileID: 2080917679}
 --- !u!1 &351932147
 GameObject:
   m_ObjectHideFlags: 0

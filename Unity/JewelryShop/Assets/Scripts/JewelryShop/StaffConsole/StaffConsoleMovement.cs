@@ -84,6 +84,8 @@ namespace JewelryShop.StaffConsole
         private float _blendSeconds;
         private Shortcuts _shortcuts;
         private (InputAction Action, int State, string Name)[] _gestures;
+        private string _presentStateName;
+        private bool _hasWarnedNoPresent;
         private CameraView _view; // the Staff's V choice; the forced fallback never changes it
         private bool _isAutoFirstPerson; // a squeeze with no room above: first person for now
         private bool _isFovBoosted; // only then does SetFov write, so other writers are left alone
@@ -92,6 +94,26 @@ namespace JewelryShop.StaffConsole
 
         /// <summary>A gesture key started the Animator state with this name.</summary>
         public event System.Action<string> GestureStarted;
+
+        /// <summary>
+        /// Play the "present" gesture of the Certificate key. A missing clip (the Animator has no
+        /// such state yet) warns once and does nothing.
+        /// </summary>
+        public void PlayPresent()
+        {
+            if (_animator == null || _animator.runtimeAnimatorController == null) return;
+            var state = Animator.StringToHash(_presentStateName);
+            if (!_animator.HasState(0, state))
+            {
+                if (!_hasWarnedNoPresent)
+                    Debug.LogWarning($"No Animator state '{_presentStateName}'; the present " +
+                        "gesture is skipped.", this);
+                _hasWarnedNoPresent = true;
+                return;
+            }
+            _animator.CrossFadeInFixedTime(state, _blendSeconds, 0);
+            GestureStarted?.Invoke(_presentStateName);
+        }
 
         /// <summary>Whether the avatar is in or blending with the jump animation.</summary>
         public bool IsJumping => _animator != null && IsPlayingTag(JumpTag);
@@ -145,6 +167,7 @@ namespace JewelryShop.StaffConsole
             var gestureMap = _gestureMapConfig != null ? _gestureMapConfig.Settings :
                 GestureMapSettings.Defaults;
             _blendSeconds = gestureMap.BlendSeconds;
+            _presentStateName = gestureMap.PresentStateName;
             var slots = new[]
             {
                 _shortcuts.Staff.Gesture1, _shortcuts.Staff.Gesture2, _shortcuts.Staff.Gesture3,

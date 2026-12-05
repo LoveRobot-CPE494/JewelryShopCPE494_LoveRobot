@@ -51,6 +51,7 @@ namespace JewelryShop.Networking
                 _link.Facade, () => Time.realtimeSinceStartupAsDouble, _link.CheryllSpawner);
             _session.StateChanged += Show;
             _session.Unavailable += ShowUnavailable;
+            _session.CertificateNoGem += ShowNoGem;
             Show(StaffCallState.Idle);
         }
 
@@ -61,6 +62,7 @@ namespace JewelryShop.Networking
             if (_session == null) return;
             _session.StateChanged -= Show;
             _session.Unavailable -= ShowUnavailable;
+            _session.CertificateNoGem -= ShowNoGem;
             _session.Dispose();
         }
 
@@ -81,6 +83,17 @@ namespace JewelryShop.Networking
         {
             if (_session != null && !_session.ReturnCard())
                 SetText("Return Card works only while Serving a Customer");
+        }
+
+        /// <summary>
+        /// Staff: ask the Customer to show the held Gem's Certificate; false when nothing was
+        /// sent (not Serving), and the status line says why.
+        /// </summary>
+        public bool ShowCertificate()
+        {
+            if (_session != null && _session.ShowCertificate()) return true;
+            if (_session != null) SetText("Certificate works only while Serving a Customer");
+            return false;
         }
 
         /// <summary>
@@ -126,6 +139,8 @@ namespace JewelryShop.Networking
 
         // Runs after Show(Idle), so the message stays on screen until the next state change.
         private void ShowUnavailable() => SetText("Staff is not available right now");
+
+        private void ShowNoGem() => SetText("Customer holds no Gem Model, so no Certificate");
 
         private void SetText(string text)
         {

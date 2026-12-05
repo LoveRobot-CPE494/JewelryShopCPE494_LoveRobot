@@ -59,6 +59,9 @@ namespace JewelryShop.Storefront
         /// <summary>The catalog entry wired in the Inspector; null until wired.</summary>
         public GemCatalogEntry Entry => _entry;
 
+        /// <summary>Whether a hand (or ray) holds this Gem Model right now.</summary>
+        public bool IsHeld => _grab != null && _grab.isSelected;
+
         /// <summary>Cut + Color via the catalog entry; false (and a warning) while the
         /// entry is unwired.</summary>
         public bool TryGetKey(out GemKey key)
