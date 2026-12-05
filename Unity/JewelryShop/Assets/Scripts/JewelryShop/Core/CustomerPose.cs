@@ -19,6 +19,9 @@ namespace JewelryShop.Core
         public bool IsCardOut;
         /// <summary>Payment Card position in meters; zero while it is in the Card Pocket.</summary>
         public float CardX, CardY, CardZ;
+        /// <summary>Payment Card rotation as a unit quaternion; zero while it is in the Card
+        /// Pocket.</summary>
+        public float CardRotX, CardRotY, CardRotZ, CardRotW;
 
         /// <summary>Position changes smaller than this (meters) are headset jitter, not sent.</summary>
         public const float PositionEpsilonMeters = 0.005f;
@@ -36,6 +39,10 @@ namespace JewelryShop.Core
                 || Far(CardX, other.CardX, PositionEpsilonMeters)
                 || Far(CardY, other.CardY, PositionEpsilonMeters)
                 || Far(CardZ, other.CardZ, PositionEpsilonMeters)
+                || Far(CardRotX, other.CardRotX, RotationEpsilon)
+                || Far(CardRotY, other.CardRotY, RotationEpsilon)
+                || Far(CardRotZ, other.CardRotZ, RotationEpsilon)
+                || Far(CardRotW, other.CardRotW, RotationEpsilon)
                 || Far(HeadX, other.HeadX, PositionEpsilonMeters)
                 || Far(HeadY, other.HeadY, PositionEpsilonMeters)
                 || Far(HeadZ, other.HeadZ, PositionEpsilonMeters)

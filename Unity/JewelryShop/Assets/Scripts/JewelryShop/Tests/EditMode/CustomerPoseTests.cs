@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using JewelryShop.Core;
 using NUnit.Framework;
 
@@ -131,6 +132,36 @@ namespace JewelryShop.Tests
             var pocketed = a;
             pocketed.IsCardOut = false;
             Assert.That(pocketed.HasChanged(a), Is.True);
+        }
+
+        [Test]
+        public void HasChanged_PaymentCardRotation_JitterIsQuiet_TurnIsNot()
+        {
+            var a = new CustomerPose { IsCardOut = true, CardRotW = 1f };
+            var jitter = a;
+            jitter.CardRotY = 0.001f;   // about 0.1 deg
+            Assert.That(jitter.HasChanged(a), Is.False);
+            var turned = a;
+            turned.CardRotY = 0.05f;    // about 6 deg
+            Assert.That(turned.HasChanged(a), Is.True);
+        }
+
+        [Test]
+        public void CustomerPose_CopiedAsRawBytes_KeepsThePaymentCardRotation()
+        {
+            // The link copies the struct byte for byte (INetworkSerializeByMemcpy).
+            var pose = new CustomerPose
+            {
+                IsCardOut = true, CardX = 1f, CardRotX = 0.1f, CardRotY = 0.2f, CardRotZ = 0.3f,
+                CardRotW = 0.927f,
+            };
+            var bytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref pose, 1)).ToArray();
+            var back = MemoryMarshal.Read<CustomerPose>(bytes);
+            Assert.That(back.CardRotX, Is.EqualTo(0.1f));
+            Assert.That(back.CardRotY, Is.EqualTo(0.2f));
+            Assert.That(back.CardRotZ, Is.EqualTo(0.3f));
+            Assert.That(back.CardRotW, Is.EqualTo(0.927f));
+            Assert.That(back.HasChanged(pose), Is.False);
         }
 
         [Test]

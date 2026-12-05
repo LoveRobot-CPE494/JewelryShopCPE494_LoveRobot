@@ -73,11 +73,15 @@ namespace JewelryShop.Storefront
             // In the pocket it follows the Customer, so its position is left at zero: no resends.
             if (_paymentCard != null && !_paymentCard.IsHome)
             {
-                var card = _paymentCard.transform.position;
+                _paymentCard.transform.GetPositionAndRotation(out var card, out var cardRotation);
                 pose.IsCardOut = true;
                 pose.CardX = card.x;
                 pose.CardY = card.y;
                 pose.CardZ = card.z;
+                pose.CardRotX = cardRotation.x;
+                pose.CardRotY = cardRotation.y;
+                pose.CardRotZ = cardRotation.z;
+                pose.CardRotW = cardRotation.w;
             }
             return true;
         }

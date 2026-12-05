@@ -1830,6 +1830,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: JewelryShop.StaffConsole::JewelryShop.StaffConsole.StaffCardHelp
   _call: {fileID: 350033156}
   _markerConfig: {fileID: 0}
+  _cardMaterial: {fileID: 2100000, guid: 2f14726fed3ee664cb6df087c3d8e845, type: 2}
+  _staffCamera: {fileID: 1370927873}
 --- !u!1 &351932147
 GameObject:
   m_ObjectHideFlags: 0

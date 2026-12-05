@@ -7,6 +7,7 @@
         "JewelryShop.Shortcuts",
         "Unity.InputSystem",
         "UnityEngine.UI",
+        "Unity.TextMeshPro",
         "VRM10",
         "UniGLTF",
         "UniHumanoid",
