@@ -85,6 +85,59 @@ namespace JewelryShop.Tests
             Assert.That(HomeDistance(home), Is.LessThan(0.01f));
         }
 
+        // A Gem Model at home stays put when something knocks it (a neighbor, the Loupe).
+        [UnityTest]
+        public IEnumerator Rest_AtHomeHitByAnotherBody_StaysAtHome()
+        {
+            Build();
+            Vector3 home = _gem.transform.position;
+            var body = _gem.GetComponent<Rigidbody>();
+            yield return WaitUntilOrTimeout(() => body.isKinematic); // settled and locked
+            var knocker = new GameObject("knocker");
+            knocker.transform.SetParent(_root.transform);
+            knocker.transform.position = new Vector3(-0.3f, 0f, 0f);
+            knocker.AddComponent<SphereCollider>().radius = 0.05f;
+            var knockerBody = knocker.AddComponent<Rigidbody>();
+            knockerBody.useGravity = false;
+            knockerBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            knockerBody.linearVelocity = new Vector3(3f, 0f, 0f);
+
+            yield return new WaitForSeconds(0.5f);
+
+            Assert.That(HomeDistance(home), Is.LessThan(0.001f));
+            Assert.That(knocker.transform.position.x, Is.LessThan(0f), "it bounced off");
+        }
+
+        // Placed above the Display Case, it drops onto it; a flight home ends on that resting
+        // spot and stays, instead of dropping (and tipping) again.
+        [UnityTest]
+        public IEnumerator Release_PlacedAboveACase_FliesBackToWhereItCameToRest()
+        {
+            Build();
+            var displayCase = new GameObject("displayCase");
+            displayCase.transform.SetParent(_root.transform);
+            displayCase.transform.position = new Vector3(0f, -0.1f, 0f);
+            displayCase.AddComponent<BoxCollider>().size = new Vector3(0.5f, 0.1f, 0.5f);
+            var body = _gem.GetComponent<Rigidbody>();
+            body.useGravity = true;
+            Set(_gem, "_isGravityOn", true);
+            yield return WaitUntilOrTimeout(() => body.isKinematic); // dropped, settled, locked
+            Vector3 rest = _gem.transform.position;
+            Quaternion restRotation = _gem.transform.rotation;
+            Assert.That(rest.y, Is.LessThan(-0.02f), "dropped onto the case");
+
+            Hold();
+            _controller.transform.position = new Vector3(0f, 0.5f, -0.6f);
+            yield return WaitUntilOrTimeout(() => HomeDistance(rest) > 0.5f);
+            _manager.SelectExit((IXRSelectInteractor)_controller, (IXRSelectInteractable)_grab);
+            yield return WaitUntilOrTimeout(() => body.isKinematic && HomeDistance(rest) < 0.001f);
+            yield return new WaitForSeconds(0.3f);
+
+            Assert.That(HomeDistance(rest), Is.LessThan(0.001f));
+            Assert.That(Quaternion.Angle(_gem.transform.rotation, restRotation), Is.LessThan(0.5f));
+            Assert.That(body.isKinematic, Is.True, "locked at home");
+        }
+
         // #377: the Controller jumps behind the wall (a teleport); the stuck Gem Model snaps back.
         [UnityTest]
         public IEnumerator Grab_StuckBehindWallForOneSecond_SnapsBackToControllerStillHeld()

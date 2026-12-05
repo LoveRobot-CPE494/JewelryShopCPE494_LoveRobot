@@ -323,12 +323,14 @@ namespace JewelryShop.Tests
         public IEnumerator RayGrab_GemModelBroughtUpToTheEyes_OpensGemDetails()
         {
             var (hand, ray) = NewRay("Right");
+            // Behind the eyes: the #341 ring keeps the panel open even at the eyes.
+            ray.transform.position = new Vector3(0f, 0f, -1f);
             var gem = NewGem(new Vector3(0f, 0f, 1.5f));
             var details = NewDetails(ray, gem);
             yield return Aim(ray, gem);
             Press(hand, "triggerButton", 1f);
             yield return new WaitForSeconds(1f);
-            Assert.That(details.Flow.IsOpen, Is.False, "precondition: at the eyes, not in zone");
+            Assert.That(details.Flow.IsOpen, Is.False, "precondition: not in zone");
 
             var zone = ViewingZoneSettings.Defaults;
             ray.transform.position = new Vector3(0f, 0f, (zone.NearM + zone.FarM) * 0.5f);
