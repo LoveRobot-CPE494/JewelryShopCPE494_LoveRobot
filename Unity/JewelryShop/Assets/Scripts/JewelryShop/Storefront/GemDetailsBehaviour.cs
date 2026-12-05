@@ -12,6 +12,8 @@ namespace JewelryShop.Storefront
     /// <summary>Shows and positions Gem Details for the held Gem Model (ADR-0031).</summary>
     public class GemDetailsBehaviour : MonoBehaviour
     {
+        private const float GemClearanceM = 0.07f;
+
         [SerializeField] private XRBaseInteractor _interactor;
         [Tooltip("World-space panel root, not this GameObject; toggled active. "
             + "Its TMP font asset must contain the baht sign (NotoSansThai SDF).")]
@@ -22,7 +24,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private TMP_Text _text;
         [Tooltip("Customer head; empty = Camera.main.")]
         [SerializeField] private Transform _head;
-        [Tooltip("Metres to the side of the held Gem.")]
+        [Tooltip("Minimum offset from the centre of the held Gem, in metres.")]
         [SerializeField] private float _sideOffsetM = 0.15f;
         [Tooltip("The Viewing Zone near eye level: distances, height, outer scale, "
             + "side switch distance.")]
@@ -30,8 +32,6 @@ namespace JewelryShop.Storefront
         [Tooltip("Farthest the panel sits from the head (m): a Gem held by the ray can be far "
             + "away, behind the Staff Link HUD or the Order Panel. Keep under the HUD's 1.15 m.")]
         [SerializeField, Min(0.01f)] private float _maxHeadDistanceM = 0.6f;
-        [Tooltip("Follow speed; higher is snappier.")]
-        [SerializeField] private float _smoothing = 12f;
 
         private readonly GemDetailsFlow _flow = new GemDetailsFlow();
         private Shortcuts _shortcuts;
@@ -144,17 +144,15 @@ namespace JewelryShop.Storefront
             if (head != null)
             {
                 var toGem = anchor - head.position;
-                float rightM = Vector3.Dot(toGem, _panelRight);
-                if (Mathf.Abs(rightM) > _zone.SwitchDistanceM)
-                    _isPanelOnRight = rightM < 0f;
                 // Bring a ray-held Gem's panel nearer than the Staff Link HUD (#302).
                 anchor = head.position + Vector3.ClampMagnitude(toGem, _maxHeadDistanceM);
             }
-            float sideM = _isPanelOnRight ? _sideOffsetM : -_sideOffsetM;
-            var target = anchor + _panelRight * sideM;
-            float blend = 1f - Mathf.Exp(-_smoothing * Time.deltaTime);
+            float offsetM = _view != null
+                ? Mathf.Max(_sideOffsetM, _view.WidthM * 0.5f + GemClearanceM)
+                : _sideOffsetM;
+            float sideM = _isPanelOnRight ? offsetM : -offsetM;
             var panel = _panel.transform;
-            panel.position = isAlreadyShown ? Vector3.Lerp(panel.position, target, blend) : target;
+            panel.position = anchor + _panelRight * sideM;
             if (head == null) return;
             var toPanel = panel.position - head.position;
             if (toPanel != Vector3.zero) panel.rotation = Quaternion.LookRotation(toPanel);

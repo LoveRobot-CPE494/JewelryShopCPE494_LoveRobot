@@ -10,7 +10,7 @@ Decided:
 
 - **The zone moves with the head.** A held Gem Model opens the panel at about eye level, 20–45 cm away in front or to either side. Only the held Gem Model counts.
 - **The panel stays open through a head turn.** Once open, it stays up while the Gem Model is still near eye level and within the larger outer zone, in any direction. Moving the Gem Model away, lowering it or letting it go closes the panel.
-- **The panel stays beside the Gem Model.** It uses the view at opening to choose its left and right axes, so the Customer can turn to read it in place. It faces the Customer's position and slides across when the Gem Model clearly crosses the middle of that view.
+- **The panel stays beside the Gem Model.** It picks a side when it opens and keeps that side until it closes, so it stays clear of the Gem as it moves. The offset accounts for the panel width and leaves room for the Gem.
 - **A is free again.** F stays as a stand-in in the Simulator only ([ADR-0028](0028-single-shortcut-config.md)).
 - **The Loupe View no longer opens with the panel**; it belongs to the hand-held Loupe ([ADR-0032](0032-hand-held-loupe-in-the-loupe-pocket.md)).
 

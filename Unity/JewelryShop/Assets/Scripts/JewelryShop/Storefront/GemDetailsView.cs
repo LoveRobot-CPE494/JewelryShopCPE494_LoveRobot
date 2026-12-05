@@ -79,6 +79,9 @@ namespace JewelryShop.Storefront
         [Tooltip("Headline and Price height in millimetres (about 15).")]
         [SerializeField] private float _headlineMm = 15f;
 
+        /// <summary>Configured panel width in metres.</summary>
+        public float WidthM => _panelSizeM.x;
+
         private readonly HashSet<string> _warned = new HashSet<string>();
 
         private void OnEnable() => ApplySizes();

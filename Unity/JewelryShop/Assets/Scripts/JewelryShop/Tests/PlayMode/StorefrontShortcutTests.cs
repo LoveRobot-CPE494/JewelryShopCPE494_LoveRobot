@@ -172,6 +172,11 @@ namespace JewelryShop.Tests
             Assert.That(Vector3.Distance(panel.position, position), Is.LessThan(0.001f));
             Assert.That(Quaternion.Angle(panel.rotation, rotation), Is.LessThan(0.1f));
 
+            gem.transform.position = new Vector3(0.15f, 0f, 0.3f);
+            yield return null;
+            Assert.That(panel.position.x - gem.transform.position.x,
+                Is.EqualTo(position.x + 0.35f).Within(0.01f), "same side after crossing");
+
             manager.SelectExit((IXRSelectInteractor)interactor,
                 (IXRSelectInteractable)gem.GetComponent<XRGrabInteractable>());
             yield return null;
