@@ -85,6 +85,7 @@ namespace JewelryShop.Tests
         [TestCase("IdleLock", "<Keyboard>/7")]
         [TestCase("LookAt", "<Keyboard>/8")]
         [TestCase("Focus", "<Keyboard>/f")]
+        [TestCase("ObjectLook", "<Keyboard>/e")]
         [TestCase("ResetLook", "<Keyboard>/r")]
         [TestCase("ClickWalkToggle", "<Keyboard>/m")]
         [TestCase("CameraCut", "<Keyboard>/v")]
@@ -238,7 +239,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(25));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(26));
         }
 
         [Test]

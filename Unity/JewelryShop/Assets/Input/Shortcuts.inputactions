@@ -114,6 +114,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "ObjectLook",
+                    "type": "Button",
+                    "id": "a155a8de-f225-4f7d-a9bb-6ad494f8bcc8",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "ResetLook",
                     "type": "Button",
                     "id": "60031cdb-27d2-4c0f-a593-c58ace1cfbf2",
@@ -416,6 +425,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "Focus",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "947a0cf9-50dd-4d71-b0cb-96e8e1a19f2c",
+                    "path": "<Keyboard>/e",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "ObjectLook",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

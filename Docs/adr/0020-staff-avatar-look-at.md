@@ -13,6 +13,11 @@ status: accepted
 - The range is **3.0 m** to enter and **3.5 m** to leave (was 3.5 m / 4.0 m).
 - The status is two rows laid out like Idle Lock: a gold key hint (`Look-At Hint` 8,
   `Focus Hint` F) and its own text (`Look-At Status`, `Focus Status`).
+- **Object Look** (key **E**, a toggle, OFF at every start, never remembered) decides whether
+  Focus may aim at objects. OFF: Focus aims only at the Customer and F picks nothing. ON: F
+  picks the surface under the camera center as before (the Inspector Interest Target counts
+  too). Switching it ON while Focus is ON picks at once; switching it OFF drops the object at
+  once. Its row reads `E   Objects: ON|OFF` under Focus.
 
 ## Staff Console controls amendment (#174)
 

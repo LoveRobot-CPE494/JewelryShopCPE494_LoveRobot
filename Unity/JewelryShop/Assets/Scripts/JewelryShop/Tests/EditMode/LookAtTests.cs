@@ -175,6 +175,34 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void ObjectLook_OffAtStart_FocusAimsOnlyAtTheCustomer()
+        {
+            var focus = new LookAtFocus();
+            focus.Tick(true, false, 0f, s_defaults);
+            Assert.That(focus.IsObjectLookOn, Is.False);
+            Assert.That(focus.AimsAtObjects, Is.False);
+        }
+
+        [Test]
+        public void ObjectLook_NeedsFocusOnToAimAtObjects()
+        {
+            var focus = new LookAtFocus();
+            focus.ToggleObjectLook();
+            Assert.That(focus.AimsAtObjects, Is.False, "Focus OFF");
+            focus.Tick(true, false, 0f, s_defaults);
+            Assert.That(focus.AimsAtObjects, Is.True);
+            focus.ToggleObjectLook();
+            Assert.That(focus.AimsAtObjects, Is.False, "Object Look OFF");
+        }
+
+        [Test]
+        public void ObjectLookStatusText_ShowsOnOrOff()
+        {
+            Assert.That(LookAt.ObjectLookStatusText(true), Is.EqualTo("Objects: ON"));
+            Assert.That(LookAt.ObjectLookStatusText(false), Is.EqualTo("Objects: OFF"));
+        }
+
+        [Test]
         public void FocusStatusText_NamesTheTargetOrWhyThereIsNone()
         {
             var focus = new LookAtFocus();

@@ -187,6 +187,10 @@ namespace JewelryShop.Core
         /// <summary>The Look-At row; its key sits in a separate hint text.</summary>
         public static string LookAtStatusText(bool isOn) => $"Look-At: {(isOn ? "ON" : "OFF")}";
 
+        /// <summary>The Object Look row; its key sits in a separate hint text.</summary>
+        public static string ObjectLookStatusText(bool isOn) =>
+            $"Objects: {(isOn ? "ON" : "OFF")}";
+
         /// <summary>
         /// The Focus row; <paramref name="interestName"/> names the Interest Target. Its key sits
         /// in a separate hint text.
@@ -216,6 +220,15 @@ namespace JewelryShop.Core
         /// The Customer is latched: entered at the enter distance, held to the exit distance.
         /// </summary>
         public bool InRange { get; private set; }
+
+        /// <summary>Object Look (E): Focus may aim at objects too. OFF at every start.</summary>
+        public bool IsObjectLookOn { get; private set; }
+
+        /// <summary>Focus may aim at an Interest Target: Focus and Object Look both ON.</summary>
+        public bool AimsAtObjects => IsOn && IsObjectLookOn;
+
+        /// <summary>E: switches Object Look ON or OFF.</summary>
+        public void ToggleObjectLook() => IsObjectLookOn = !IsObjectLookOn;
 
         /// <summary>
         /// One frame. Switching on starts out of range until the Customer reaches the enter limit.

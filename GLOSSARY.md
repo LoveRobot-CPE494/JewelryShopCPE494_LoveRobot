@@ -158,6 +158,10 @@ _Avoid_: gaze, head tracking
 A Staff Console toggle (key F, OFF at every start) that aims at a nearby Customer Avatar or an Interest Target. It operates independently of key 8. See [ADR-0020](Docs/adr/0020-staff-avatar-look-at.md)
 _Avoid_: lock-on, glance
 
+**Object Look**:
+A Staff Console toggle (key E, OFF at every start) that lets Focus aim at an Interest Target as well as the Customer Avatar. When OFF, Focus aims only at the Customer Avatar. See [ADR-0020](Docs/adr/0020-staff-avatar-look-at.md)
+_Avoid_: object focus, look at objects
+
 **Reset Look**:
 A Staff Console one-shot command (key R) that steps the Staff Avatar back toward the Staff Console camera heading. The same turn plays after a gesture. See [ADR-0020](Docs/adr/0020-staff-avatar-look-at.md)
 _Avoid_: recenter, reset pose

@@ -8,7 +8,8 @@ using UniVRM10;
 namespace JewelryShop.StaffConsole
 {
     /// <summary>
-    /// Key 8 toggles Camera Look-At, F toggles Focus, and R resets heading (ADR-0020).
+    /// Key 8 toggles Camera Look-At, F toggles Focus, E toggles Object Look, and R resets heading
+    /// (ADR-0020).
     /// </summary>
     // Run after StaffConsoleMovement.LateUpdate moves the camera, so we read this frame's
     // camera direction, not last frame's (a one-frame lag shakes the head while walking).
@@ -31,6 +32,7 @@ namespace JewelryShop.StaffConsole
             Animator.StringToHash("Base Layer.Turn In Place");
         private const string StatusName = "Look-At Status";
         private const string FocusStatusName = "Focus Status";
+        private const string ObjectLookStatusName = "Object Look Status";
         private const string PrefsKey = "LookAt.On";
 
         [SerializeField] private StaffLookAtConfig _config;
@@ -65,6 +67,7 @@ namespace JewelryShop.StaffConsole
         private Transform _headBone;
         private Text _status;
         private Text _focusStatus;
+        private Text _objectLookStatus;
         private bool _isOn;
         private bool _hasTurnAnimation;
         private Transform _selectedTarget;
@@ -108,6 +111,7 @@ namespace JewelryShop.StaffConsole
 
             _status = FindText(StatusName);
             _focusStatus = FindText(FocusStatusName);
+            _objectLookStatus = FindText(ObjectLookStatusName);
             _hasTurnAnimation = _animator.HasState(0, s_turnInPlace);
             _isOn = LookAt.IsOn(_store, _settings);
             ShowStatus();
@@ -130,6 +134,7 @@ namespace JewelryShop.StaffConsole
             var staff = _shortcuts.Staff;
             var isLookTogglePressed = staff.LookAt.WasPressedThisFrame();
             var isFocusTogglePressed = staff.Focus.WasPressedThisFrame();
+            var isObjectLookPressed = staff.ObjectLook.WasPressedThisFrame();
             if (isLookTogglePressed)
                 _isOn = LookAt.Toggle(_store, _settings);
 
@@ -142,10 +147,11 @@ namespace JewelryShop.StaffConsole
             }
             var previousTarget = CurrentTarget();
             _focus.Tick(isFocusTogglePressed, hasCustomer, distance, _settings);
-            if (isFocusTogglePressed)
+            if (isObjectLookPressed) _focus.ToggleObjectLook();
+            if (isFocusTogglePressed || isObjectLookPressed)
             {
                 _selectedTarget = null;
-                if (_focus.IsOn && _interestTarget == null)
+                if (_focus.AimsAtObjects && _interestTarget == null)
                     SelectInterestPoint();
             }
             if (isLookTogglePressed || isFocusTogglePressed || previousTarget != CurrentTarget() ||
@@ -267,7 +273,7 @@ namespace JewelryShop.StaffConsole
 
         // A Customer in range wins over the picked object; out of range it is back (ADR-0020).
         private LookAtTarget CurrentTarget() =>
-            LookAt.PickTarget(_focus.InRange, _focus.IsOn && InterestTarget != null);
+            LookAt.PickTarget(_focus.InRange, _focus.AimsAtObjects && InterestTarget != null);
 
         private Text FindText(string objectName)
         {
@@ -284,6 +290,8 @@ namespace JewelryShop.StaffConsole
             if (_focusStatus != null)
                 _focusStatus.text = LookAt.FocusStatusText(_focus, HasCustomer, CurrentTarget(),
                     InterestTarget != null ? InterestTarget.name : "");
+            if (_objectLookStatus != null)
+                _objectLookStatus.text = LookAt.ObjectLookStatusText(_focus.IsObjectLookOn);
         }
     }
 }

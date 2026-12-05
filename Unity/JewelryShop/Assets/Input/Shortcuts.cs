@@ -215,6 +215,16 @@ namespace JewelryShop.ShortcutConfig
                     ""priority"": 0
                 },
                 {
+                    ""name"": ""ObjectLook"",
+                    ""type"": ""Button"",
+                    ""id"": ""a155a8de-f225-4f7d-a9bb-6ad494f8bcc8"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
                     ""name"": ""ResetLook"",
                     ""type"": ""Button"",
                     ""id"": ""60031cdb-27d2-4c0f-a593-c58ace1cfbf2"",
@@ -530,6 +540,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""Focus"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""947a0cf9-50dd-4d71-b0cb-96e8e1a19f2c"",
+                    ""path"": ""<Keyboard>/e"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""ObjectLook"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 },
@@ -6549,6 +6570,7 @@ namespace JewelryShop.ShortcutConfig
             m_Staff_IdleLock = m_Staff.FindAction("IdleLock", throwIfNotFound: true);
             m_Staff_LookAt = m_Staff.FindAction("LookAt", throwIfNotFound: true);
             m_Staff_Focus = m_Staff.FindAction("Focus", throwIfNotFound: true);
+            m_Staff_ObjectLook = m_Staff.FindAction("ObjectLook", throwIfNotFound: true);
             m_Staff_ResetLook = m_Staff.FindAction("ResetLook", throwIfNotFound: true);
             m_Staff_ClickWalkToggle = m_Staff.FindAction("ClickWalkToggle", throwIfNotFound: true);
             m_Staff_CameraCut = m_Staff.FindAction("CameraCut", throwIfNotFound: true);
@@ -6872,6 +6894,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Staff_IdleLock;
         private readonly InputAction m_Staff_LookAt;
         private readonly InputAction m_Staff_Focus;
+        private readonly InputAction m_Staff_ObjectLook;
         private readonly InputAction m_Staff_ResetLook;
         private readonly InputAction m_Staff_ClickWalkToggle;
         private readonly InputAction m_Staff_CameraCut;
@@ -6944,6 +6967,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Staff/Focus".
             /// </summary>
             public InputAction @Focus => m_Wrapper.m_Staff_Focus;
+            /// <summary>
+            /// Provides access to the underlying input action "Staff/ObjectLook".
+            /// </summary>
+            public InputAction @ObjectLook => m_Wrapper.m_Staff_ObjectLook;
             /// <summary>
             /// Provides access to the underlying input action "Staff/ResetLook".
             /// </summary>
@@ -7058,6 +7085,9 @@ namespace JewelryShop.ShortcutConfig
                 @Focus.started += instance.OnFocus;
                 @Focus.performed += instance.OnFocus;
                 @Focus.canceled += instance.OnFocus;
+                @ObjectLook.started += instance.OnObjectLook;
+                @ObjectLook.performed += instance.OnObjectLook;
+                @ObjectLook.canceled += instance.OnObjectLook;
                 @ResetLook.started += instance.OnResetLook;
                 @ResetLook.performed += instance.OnResetLook;
                 @ResetLook.canceled += instance.OnResetLook;
@@ -7144,6 +7174,9 @@ namespace JewelryShop.ShortcutConfig
                 @Focus.started -= instance.OnFocus;
                 @Focus.performed -= instance.OnFocus;
                 @Focus.canceled -= instance.OnFocus;
+                @ObjectLook.started -= instance.OnObjectLook;
+                @ObjectLook.performed -= instance.OnObjectLook;
+                @ObjectLook.canceled -= instance.OnObjectLook;
                 @ResetLook.started -= instance.OnResetLook;
                 @ResetLook.performed -= instance.OnResetLook;
                 @ResetLook.canceled -= instance.OnResetLook;
@@ -10615,6 +10648,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnFocus(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "ObjectLook" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnObjectLook(InputAction.CallbackContext context);
             /// <summary>
             /// Method invoked when associated input action "ResetLook" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
             /// </summary>
