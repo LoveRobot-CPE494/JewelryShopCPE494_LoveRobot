@@ -9,6 +9,9 @@ Three shapes the recorder, the Teleop Bridge and the coverage plot all build aga
        "floor": [[x, y, z], ...],   # mm, arm coordinates
        "edge": [[x, y], ...]}       # Reach Edge loop, in trace order
 
+  Version 2 adds the Reach Ceiling (ADR-0037), written by `python -m hub.teleop.drag_log
+  --into-map`: ``"ceiling": [[band_start_mm, z_mm], ...]``, band starts multiples of
+  `CEILING_BAND_MM` in rising order, at least one. A version 1 file has no ceiling.
   `load_map_file` validates it and raises `WorkspaceMapError` for every bad case;
   `save_map_file` writes a temp file beside the target, then replaces it, so a reader never
   sees half a file. An empty `floor` and `edge` are valid: the recorder starts from empty.
@@ -36,12 +39,19 @@ How the real map is built (ADR-0034):
   `inside_reach_edge` itself is the raw loop: the map planner measures floor up to the edge.
 * `check` looks at the (up to four) samples around the pose and takes the safe side: all must be
   near, and the pose must be at or above the highest of them. It answers in a fixed order:
-  outside Reach Edge, unmeasured, below Floor Surface, above Z_MAX.
+  outside Reach Edge, unmeasured, below Floor Surface, above Reach Ceiling, above Z_MAX.
+* The Reach Ceiling (ADR-0037), when the map has one: a pose's distance from the base picks a
+  `CEILING_BAND_MM` band (the angle around the base is ignored), and z may be at most that
+  band's ceiling minus `CEILING_MARGIN_MM`. A band with no value takes the lower of its nearest
+  measured neighbours; a distance before the first or past the last band has no known ceiling
+  and is refused as above Reach Ceiling too. With no ceiling (a version 1 file) only Z_MAX caps z.
 * The map has no reach band (ADR-0036): the Reach Edge is the reach limit, and the arm's own
   `InverseSolution()` refuses what it cannot reach. The Bridge adds the estimated band itself,
   as `REASON_OUTSIDE_BAND`, only while that solver check is off.
 """
 
+import bisect
+import itertools
 import json
 import math
 import os
@@ -53,19 +63,24 @@ from typing import Any, Protocol
 
 import numpy as np
 
-MAP_VERSION = 1
+MAP_VERSION = 1  # no Reach Ceiling: what the recorder starts a new file at
+MAP_VERSION_CEILING = 2  # carries a Reach Ceiling
 _FLOOR_TOLERANCE_MM = 1e-6  # float noise only: a pose at the Floor Surface height is allowed
 _MIN_POINTS = 3
 _MAX_SAMPLES = 1_000_000  # a 1 m x 1 m table at 1 mm; finer is a typo, not a map
 # ADR-0037: the Reach Edge was recorded at the arm's hard limit; a pose must stay this far
 # inside it. A code constant, not a map field: existing map files keep working.
 EDGE_INSET_MM = 10.0
+# ADR-0037: the Reach Ceiling's bands of distance from the base, and how far below it z stays.
+CEILING_BAND_MM = 2.0
+CEILING_MARGIN_MM = 5.0
 
 # The refusal reasons, mostly `check`'s. Fixed: the Bridge reports them as they are.
 REASON_OUTSIDE_EDGE = "outside Reach Edge"
 REASON_OUTSIDE_BAND = "outside reach band"  # the Bridge's, not `check`'s: solver check off
 REASON_UNMEASURED = "unmeasured"
 REASON_BELOW_FLOOR = "below Floor Surface"
+REASON_ABOVE_CEILING = "above Reach Ceiling"
 REASON_ABOVE_Z_MAX = "above Z_MAX"
 REASON_DRAG_MODE = "drag mode"  # used by the Bridge while the arm is in drag mode (029-01)
 
@@ -79,7 +94,7 @@ class WorkspaceMapError(Exception):
 
 @dataclass(frozen=True)
 class MapFile:
-    """The loaded content of a version-1 map file (raw points, no grid)."""
+    """The loaded content of a map file (raw points, no grid); `ceiling` is version 2's."""
 
     version: int
     recorded: str
@@ -89,6 +104,12 @@ class MapFile:
     unmeasured_mm: float
     floor: tuple[tuple[float, float, float], ...]
     edge: tuple[tuple[float, float], ...]
+    ceiling: tuple[tuple[float, float], ...] = ()
+
+
+def ceiling_band_start(distance_mm: float) -> float:
+    """Return the start (mm) of the Reach Ceiling band a distance from the base falls in."""
+    return math.floor(distance_mm / CEILING_BAND_MM) * CEILING_BAND_MM
 
 
 @dataclass(frozen=True)
@@ -163,10 +184,13 @@ def load_map_file(path: Path) -> MapFile:
     missing = [name for name in _FIELDS if name not in data]
     if missing:
         raise WorkspaceMapError(f"{path}: missing field(s): {', '.join(missing)}")
-    if data["version"] != MAP_VERSION or type(data["version"]) is not int:
+    version = data["version"]
+    if type(version) is not int or version not in (MAP_VERSION, MAP_VERSION_CEILING):
         raise WorkspaceMapError(
-            f"{path}: unknown version {data['version']!r}; this code reads version {MAP_VERSION}"
+            f"{path}: unknown version {version!r}; this code reads versions {MAP_VERSION} and"
+            f" {MAP_VERSION_CEILING}"
         )
+    ceiling = _ceiling(path, data) if version == MAP_VERSION_CEILING else ()
     if not isinstance(data["recorded"], str):
         raise WorkspaceMapError(f"{path}: field 'recorded' must be a string")
     for name in ("r_deg", "cell_mm", "margin_mm", "unmeasured_mm"):
@@ -176,7 +200,7 @@ def load_map_file(path: Path) -> MapFile:
         if data[name] <= 0:
             raise WorkspaceMapError(f"{path}: field '{name}' must be positive, not {data[name]}")
     return MapFile(
-        version=MAP_VERSION,
+        version=version,
         recorded=data["recorded"],
         r_deg=float(data["r_deg"]),
         cell_mm=float(data["cell_mm"]),
@@ -184,12 +208,42 @@ def load_map_file(path: Path) -> MapFile:
         unmeasured_mm=float(data["unmeasured_mm"]),
         floor=_points(path, "floor", data["floor"], 3),
         edge=_points(path, "edge", data["edge"], 2),
+        ceiling=ceiling,
     )
 
 
+def _ceiling(path: Path, data: dict[str, Any]) -> tuple[tuple[float, float], ...]:
+    # Rising band starts, each once, let `_ceiling_at` bisect them.
+    if "ceiling" not in data:
+        raise WorkspaceMapError(f"{path}: a version {MAP_VERSION_CEILING} map needs a 'ceiling'")
+    bands = _points(path, "ceiling", data["ceiling"], 2)
+    if not bands:
+        raise WorkspaceMapError(f"{path}: field 'ceiling' must hold at least one band")
+    starts_mm = [start_mm for start_mm, _ in bands]
+    for start_mm in starts_mm:
+        if start_mm < 0 or start_mm != ceiling_band_start(start_mm):
+            raise WorkspaceMapError(
+                f"{path}: 'ceiling' band start {start_mm:g} is not a {CEILING_BAND_MM:g} mm"
+                " band start"
+            )
+    if any(later <= earlier for earlier, later in itertools.pairwise(starts_mm)):
+        raise WorkspaceMapError(f"{path}: 'ceiling' band starts must rise, each once")
+    return bands  # type: ignore[return-value] - _points checked each is a pair
+
+
 def save_map_file(path: Path, content: MapFile) -> None:
-    """Write the map atomically: a temp file in the same folder, then `os.replace`."""
-    data = {
+    """Write the map atomically: a temp file in the same folder, then `os.replace`.
+
+    Raises:
+        ValueError: a number is not finite, or the ceiling does not match the version (only a
+            version 2 map has one, and it must), so the file would not load back.
+    """
+    if (content.version == MAP_VERSION_CEILING) != bool(content.ceiling):
+        raise ValueError(
+            f"a version {content.version} map with {len(content.ceiling)} ceiling bands: only"
+            f" version {MAP_VERSION_CEILING} has a ceiling, and it needs one"
+        )
+    data: dict[str, Any] = {
         "version": content.version,
         "recorded": content.recorded,
         "r_deg": content.r_deg,
@@ -199,6 +253,8 @@ def save_map_file(path: Path, content: MapFile) -> None:
         "floor": [list(p) for p in content.floor],
         "edge": [list(p) for p in content.edge],
     }
+    if content.ceiling:
+        data["ceiling"] = [list(band) for band in content.ceiling]
     descriptor, temp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as temp:
@@ -236,6 +292,8 @@ class MeasuredWorkspaceMap:
         self._z_max_mm = z_max_mm
         self._cell_mm = content.cell_mm
         self._edge = content.edge
+        self._ceiling_starts_mm = [start_mm for start_mm, _ in content.ceiling]
+        self._ceiling_tops_mm = [z_mm for _, z_mm in content.ceiling]
         floor = _highest_per_xy(content.floor)
         if len(floor) == 0:
             self._x_axis = self._y_axis = np.empty(0)
@@ -267,9 +325,29 @@ class MeasuredWorkspaceMap:
             return REASON_UNMEASURED
         if not z_mm >= floor_mm - _FLOOR_TOLERANCE_MM:
             return REASON_BELOW_FLOOR
+        if self.has_ceiling:
+            ceiling_mm = self._ceiling_at(math.hypot(x_mm, y_mm))
+            if ceiling_mm is None or not z_mm <= ceiling_mm - CEILING_MARGIN_MM:
+                return REASON_ABOVE_CEILING
         if not z_mm <= self._z_max_mm:
             return REASON_ABOVE_Z_MAX
         return None
+
+    @property
+    def has_ceiling(self) -> bool:
+        """Whether the map carries a Reach Ceiling (a version 2 file)."""
+        return bool(self._ceiling_starts_mm)
+
+    def _ceiling_at(self, distance_mm: float) -> float | None:
+        # An empty band takes the lower measured neighbour (the safe side); None outside them.
+        starts_mm, tops_mm = self._ceiling_starts_mm, self._ceiling_tops_mm
+        start_mm = ceiling_band_start(distance_mm)
+        if not starts_mm[0] <= start_mm <= starts_mm[-1]:
+            return None
+        index = bisect.bisect_left(starts_mm, start_mm)
+        if starts_mm[index] == start_mm:
+            return tops_mm[index]
+        return min(tops_mm[index - 1], tops_mm[index])
 
     def floor_height(self, x_mm: float, y_mm: float) -> float | None:
         """Return the Floor Surface height (mm) at the spot, or None when it is unmeasured."""

@@ -76,6 +76,14 @@ def test_points_outside_the_edge_are_skipped_not_sent() -> None:
         assert 160.0 <= step.x_mm <= 250.0 and abs(step.y_mm) <= 50.0
 
 
+def test_a_transit_height_above_the_reach_ceiling_is_skipped_in_the_plan() -> None:
+    # The ceiling allows the transit height up to 200 mm from the base, not beyond.
+    ceiling = [(float(band), 200.0 if band < 200 else 80.0) for band in range(140, 280, 2)]
+    plan = sweep.plan_sweep(maps.map_file(FLOOR, edge=EDGE, ceiling=ceiling), TRANSIT_Z_MM)
+    assert points(plan) and all(step.reach_mm < 200.0 for step in points(plan))
+    assert "above Reach Ceiling" in {step.reason for step in plan if step.reach_mm >= 200.0}
+
+
 def test_unmeasured_floor_is_skipped_with_its_reason() -> None:
     far = [(1000.0, 0.0, 0.0), (1010.0, 0.0, 0.0), (1000.0, 10.0, 0.0)]
     plan = sweep.plan_sweep(maps.map_file(far, edge=EDGE), TRANSIT_Z_MM)

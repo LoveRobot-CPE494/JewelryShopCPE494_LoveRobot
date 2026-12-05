@@ -9,7 +9,9 @@ import pytest
 
 from hub.teleop.core import MAX_REACH_MM, Z_MAX_MM
 from hub.teleop.workspace_map import (
+    CEILING_MARGIN_MM,
     EDGE_INSET_MM,
+    REASON_ABOVE_CEILING,
     REASON_ABOVE_Z_MAX,
     REASON_BELOW_FLOOR,
     REASON_DRAG_MODE,
@@ -18,6 +20,7 @@ from hub.teleop.workspace_map import (
     REASON_UNMEASURED,
     Coverage,
     MapFile,
+    MeasuredWorkspaceMap,
     PlaceholderWorkspaceMap,
     WorkspaceMapError,
     _delaunay,
@@ -177,10 +180,110 @@ def test_save_refuses_a_non_finite_number(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.parametrize("version", [2, 0, "1", True])
+@pytest.mark.parametrize("version", [3, 0, "1", True])
 def test_unknown_version(tmp_path: Path, version: object) -> None:
     with pytest.raises(WorkspaceMapError, match="version"):
         load_map_file(write(tmp_path, {**GOOD, "version": version}))
+
+
+GOOD_V2 = {**GOOD, "version": 2, "ceiling": [[188, 41.5], [190, 60], [196, 188]]}
+
+
+def test_a_version_1_file_has_no_ceiling(tmp_path: Path) -> None:
+    assert load_map_file(write(tmp_path, GOOD)).ceiling == ()
+
+
+def test_a_version_2_file_round_trips_with_its_ceiling(tmp_path: Path) -> None:
+    loaded = load_map_file(write(tmp_path, GOOD_V2))
+    assert loaded.version == 2
+    assert loaded.ceiling == ((188.0, 41.5), (190.0, 60.0), (196.0, 188.0))
+    path = tmp_path / "again.json"
+    save_map_file(path, loaded)
+    assert load_map_file(path) == loaded
+    assert json.loads(path.read_text("utf-8"))["ceiling"] == GOOD_V2["ceiling"]
+
+
+@pytest.mark.parametrize(
+    "ceiling",
+    [
+        None,  # missing
+        [],
+        "x",
+        [[188, 41.5, 3]],
+        [[188, True]],
+        [[189, 41.5]],  # not a band start
+        [[-2, 41.5]],
+        [[190, 41.5], [188, 60]],  # out of order
+        [[188, 41.5], [188, 60]],  # twice
+    ],
+)
+def test_a_bad_ceiling_is_refused(tmp_path: Path, ceiling: object) -> None:
+    data = {**GOOD_V2, "ceiling": ceiling}
+    if ceiling is None:
+        del data["ceiling"]
+    with pytest.raises(WorkspaceMapError, match="ceiling"):
+        load_map_file(write(tmp_path, data))
+
+
+def test_save_refuses_a_ceiling_its_version_cannot_hold(tmp_path: Path) -> None:
+    version_1_with_ceiling = MapFile(1, "T", 0.0, 5, 20, 30, (), (), ((188.0, 41.5),))
+    version_2_without = MapFile(2, "T", 0.0, 5, 20, 30, (), ())
+    for bad in (version_1_with_ceiling, version_2_without):
+        with pytest.raises(ValueError, match="ceiling"):
+            save_map_file(tmp_path / "map.json", bad)
+    assert list(tmp_path.iterdir()) == []
+
+
+# Rising near the base, falling far out, an empty band between 242 and 300, none past 360.
+CEILING = ((240.0, 0.0), (242.0, 30.0), (300.0, 40.0), (304.0, 20.0), (360.0, 0.0))
+
+
+def ceiling_map() -> MeasuredWorkspaceMap:
+    return maps.build(maps.table(), ceiling=CEILING)
+
+
+@pytest.mark.parametrize(
+    ("x", "highest_z"),
+    [
+        (240.5, 0.0 - CEILING_MARGIN_MM),  # near-base side
+        (243.0, 30.0 - CEILING_MARGIN_MM),
+        (301.9, 40.0 - CEILING_MARGIN_MM),
+        (361.0, 0.0 - CEILING_MARGIN_MM),  # far side
+    ],
+)
+def test_the_ceiling_minus_its_margin_is_the_highest_z(x: float, highest_z: float) -> None:
+    assert ceiling_map().check(x, 0.0, highest_z, 0.0) is None
+    assert ceiling_map().check(x, 0.0, highest_z + 0.1, 0.0) == REASON_ABOVE_CEILING
+
+
+@pytest.mark.parametrize(("x", "lower_mm"), [(270.0, 30.0), (303.0, 20.0)])
+def test_an_empty_band_takes_the_lower_neighbour(x: float, lower_mm: float) -> None:
+    assert ceiling_map().check(x, 0.0, lower_mm - CEILING_MARGIN_MM, 0.0) is None
+    assert ceiling_map().check(x, 0.0, lower_mm - CEILING_MARGIN_MM + 0.1, 0.0) == (
+        REASON_ABOVE_CEILING
+    )
+
+
+@pytest.mark.parametrize("x", [239.9, 362.0, 375.0])
+def test_a_distance_outside_the_measured_bands_is_refused(x: float) -> None:
+    assert ceiling_map().check(x, 0.0, maps.TABLE_Z, 0.0) == REASON_ABOVE_CEILING
+
+
+def test_the_angle_around_the_base_is_ignored() -> None:
+    x, y = 290.0, math.sqrt(301.0**2 - 290.0**2)  # 301 mm from the base, like (301, 0)
+    assert ceiling_map().check(x, y, 35.0, 0.0) is None
+    assert ceiling_map().check(x, y, 35.1, 0.0) == REASON_ABOVE_CEILING
+
+
+def test_the_ceiling_comes_after_the_floor_in_the_refusal_order() -> None:
+    assert ceiling_map().check(375.0, 0.0, maps.TABLE_Z - 1, 0.0) == REASON_BELOW_FLOOR
+    assert ceiling_map().check(300.0, 0.0, Z_MAX_MM + 1, 0.0) == REASON_ABOVE_CEILING
+
+
+def test_with_no_ceiling_only_z_max_caps_the_height() -> None:
+    flat = maps.build(maps.table())
+    assert not flat.has_ceiling and ceiling_map().has_ceiling
+    assert flat.check(375.0, 0.0, Z_MAX_MM, 0.0) is None
 
 
 def test_placeholder_allows_everything_and_covers_nothing() -> None:

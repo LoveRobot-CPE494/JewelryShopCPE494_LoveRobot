@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from hub.teleop.record_map import MapRecorder, handle_key
-from hub.teleop.workspace_map import WorkspaceMapError, load_map_file
+from hub.teleop.workspace_map import WorkspaceMapError, load_map_file, save_map_file
+from tests import maps
 from tests.test_teleop_core import FakeArm
 
 STEADY = (300.0, 50.0, 12.0, 0.0)
@@ -37,6 +38,24 @@ def test_steady_floor_mark_is_kept_and_saved(tmp_path: Path) -> None:
     assert (saved.cell_mm, saved.margin_mm, saved.unmeasured_mm) == (5, 20, 30)
     assert saved.recorded == "T"
     assert "1 floor, 0 edge" in message
+
+
+def test_marks_and_undo_keep_a_version_2_file_and_its_ceiling(tmp_path: Path) -> None:
+    ceiling = ((188.0, 41.0), (190.0, 60.0))
+    save_map_file(tmp_path / "map.json", maps.map_file([], edge=(), ceiling=ceiling))
+    rec = recorder(FakeArm(STEADY), tmp_path)
+    rec.mark_floor()
+    rec.mark_edge()
+    rec.undo()
+    saved = load_map_file(tmp_path / "map.json")
+    assert (saved.version, saved.ceiling) == (2, ceiling)
+    assert (len(saved.floor), len(saved.edge)) == (1, 0)
+
+
+def test_a_new_file_is_version_1_with_no_ceiling(tmp_path: Path) -> None:
+    recorder(FakeArm(STEADY), tmp_path).mark_floor()
+    saved = load_map_file(tmp_path / "map.json")
+    assert (saved.version, saved.ceiling) == (1, ())
 
 
 def test_kept_point_is_the_mean(tmp_path: Path) -> None:
