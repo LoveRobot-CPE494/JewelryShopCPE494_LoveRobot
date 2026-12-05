@@ -18,6 +18,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | IdleLock | 7 [Keyboard] | - |
 | LookAt | 8 [Keyboard] | - |
 | Focus | F [Keyboard] | - |
+| ObjectLook | E [Keyboard] | - |
 | ResetLook | R [Keyboard] | - |
 | ClickWalkToggle | M [Keyboard] | - |
 | CameraCut | V [Keyboard] | - |

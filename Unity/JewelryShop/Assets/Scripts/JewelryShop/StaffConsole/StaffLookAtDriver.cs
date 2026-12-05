@@ -8,7 +8,8 @@ using UniVRM10;
 namespace JewelryShop.StaffConsole
 {
     /// <summary>
-    /// Key 8 toggles Camera Look-At, F toggles Focus, and R resets heading (ADR-0020).
+    /// Key 8 toggles Camera Look-At, F toggles Focus, E toggles Object Look, and R resets heading
+    /// (ADR-0020).
     /// </summary>
     // Run after StaffConsoleMovement.LateUpdate moves the camera, so we read this frame's
     // camera direction, not last frame's (a one-frame lag shakes the head while walking).
@@ -30,12 +31,14 @@ namespace JewelryShop.StaffConsole
         private static readonly int s_turnInPlace =
             Animator.StringToHash("Base Layer.Turn In Place");
         private const string StatusName = "Look-At Status";
+        private const string FocusStatusName = "Focus Status";
+        private const string ObjectLookStatusName = "Object Look Status";
         private const string PrefsKey = "LookAt.On";
 
         [SerializeField] private StaffLookAtConfig _config;
         [SerializeField] private Transform _staffCamera;
-        [Tooltip("Optional. Focus (F) looks at it while it is in range.")]
-        [SerializeField] private Transform _customerAvatar;
+        [Tooltip("Optional. While it is shown and in range, Focus (F) looks at it first.")]
+        [SerializeField] private CustomerAvatarDriver _customerAvatar;
         [Tooltip("Optional. Focus (F) looks at this when no Customer is in range.")]
         [SerializeField] private Transform _interestTarget;
 
@@ -63,6 +66,8 @@ namespace JewelryShop.StaffConsole
         private LookAtSettings _settings;
         private Transform _headBone;
         private Text _status;
+        private Text _focusStatus;
+        private Text _objectLookStatus;
         private bool _isOn;
         private bool _hasTurnAnimation;
         private Transform _selectedTarget;
@@ -71,6 +76,7 @@ namespace JewelryShop.StaffConsole
         private Transform InterestTarget => _interestTarget != null ? _interestTarget :
             _selectedTarget;
         private bool HasFocus => _movement != null ? _movement.HasFocus : Application.isFocused;
+        private bool HasCustomer => _customerAvatar != null && _customerAvatar.IsVisible;
 
         private void Reset()
         {
@@ -103,10 +109,9 @@ namespace JewelryShop.StaffConsole
             else // we feed the eyes yaw and pitch ourselves
                 _avatar.LookAtTargetType = VRM10ObjectLookAt.LookAtTargetTypes.YawPitchValue;
 
-            var statusObject = GameObject.Find(StatusName);
-            _status = statusObject != null ? statusObject.GetComponent<Text>() : null;
-            if (_status == null)
-                Debug.LogWarning($"No Text named '{StatusName}'; Look-At still works.", this);
+            _status = FindText(StatusName);
+            _focusStatus = FindText(FocusStatusName);
+            _objectLookStatus = FindText(ObjectLookStatusName);
             _hasTurnAnimation = _animator.HasState(0, s_turnInPlace);
             _isOn = LookAt.IsOn(_store, _settings);
             ShowStatus();
@@ -129,22 +134,24 @@ namespace JewelryShop.StaffConsole
             var staff = _shortcuts.Staff;
             var isLookTogglePressed = staff.LookAt.WasPressedThisFrame();
             var isFocusTogglePressed = staff.Focus.WasPressedThisFrame();
+            var isObjectLookPressed = staff.ObjectLook.WasPressedThisFrame();
             if (isLookTogglePressed)
                 _isOn = LookAt.Toggle(_store, _settings);
 
-            var hasCustomer = _customerAvatar != null;
+            var hasCustomer = HasCustomer;
             var distance = 0f;
             if (hasCustomer)
             {
-                var offset = _customerAvatar.position - transform.position;
+                var offset = _customerAvatar.transform.position - transform.position;
                 distance = new Vector2(offset.x, offset.z).magnitude;
             }
             var previousTarget = CurrentTarget();
             _focus.Tick(isFocusTogglePressed, hasCustomer, distance, _settings);
-            if (isFocusTogglePressed)
+            if (isObjectLookPressed) _focus.ToggleObjectLook();
+            if (isFocusTogglePressed || isObjectLookPressed)
             {
                 _selectedTarget = null;
-                if (_focus.IsOn && _interestTarget == null)
+                if (_focus.AimsAtObjects && _interestTarget == null)
                     SelectInterestPoint();
             }
             if (isLookTogglePressed || isFocusTogglePressed || previousTarget != CurrentTarget() ||
@@ -212,7 +219,8 @@ namespace JewelryShop.StaffConsole
         // to the camera for this frame.
         private (float Yaw, float Pitch) Raw(LookAtTarget target)
         {
-            var aimed = target == LookAtTarget.Customer ? _customerAvatar : InterestTarget;
+            var aimed = target != LookAtTarget.Customer ? InterestTarget :
+                _customerAvatar != null ? _customerAvatar.LookPoint : null;
             if (target == LookAtTarget.Camera || aimed == null)
             {
                 var to = transform.InverseTransformDirection(
@@ -263,16 +271,27 @@ namespace JewelryShop.StaffConsole
             _animator.GetCurrentAnimatorStateInfo(0).IsTag(tag) ||
             _animator.GetNextAnimatorStateInfo(0).IsTag(tag);
 
+        // A Customer in range wins over the picked object; out of range it is back (ADR-0020).
         private LookAtTarget CurrentTarget() =>
-            _selectedTarget != null ? LookAtTarget.Interest :
-                LookAt.PickTarget(_focus.InRange, _focus.IsOn && InterestTarget != null);
+            LookAt.PickTarget(_focus.InRange, _focus.AimsAtObjects && InterestTarget != null);
+
+        private Text FindText(string objectName)
+        {
+            var found = GameObject.Find(objectName);
+            var text = found != null ? found.GetComponent<Text>() : null;
+            if (text == null)
+                Debug.LogWarning($"No Text named '{objectName}'; Look-At still works.", this);
+            return text;
+        }
 
         private void ShowStatus()
         {
-            if (_status == null) return;
-            _status.text = "      " + LookAt.StatusText(_isOn, _focus, _customerAvatar != null,
-                CurrentTarget(), InterestTarget != null ? InterestTarget.name : "",
-                _shortcuts.Staff.Focus.EnglishKeyName());
+            if (_status != null) _status.text = LookAt.LookAtStatusText(_isOn);
+            if (_focusStatus != null)
+                _focusStatus.text = LookAt.FocusStatusText(_focus, HasCustomer, CurrentTarget(),
+                    InterestTarget != null ? InterestTarget.name : "");
+            if (_objectLookStatus != null)
+                _objectLookStatus.text = LookAt.ObjectLookStatusText(_focus.IsObjectLookOn);
         }
     }
 }

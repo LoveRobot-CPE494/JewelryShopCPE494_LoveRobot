@@ -40,8 +40,8 @@ namespace JewelryShop.Core
             FrontHalfAngleDegrees = 90f,
             FrontHysteresisDegrees = 10f,
             BodyTurnSeconds = 0.25f,
-            FocusEnterMeters = 3.5f,
-            FocusExitMeters = 4.0f,
+            FocusEnterMeters = 3.0f,
+            FocusExitMeters = 3.5f,
         };
 
         /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
@@ -184,18 +184,24 @@ namespace JewelryShop.Core
             focusLatched ? LookAtTarget.Customer :
             hasInterest ? LookAtTarget.Interest : LookAtTarget.Camera;
 
+        /// <summary>The Look-At row; its key sits in a separate hint text.</summary>
+        public static string LookAtStatusText(bool isOn) => $"Look-At: {(isOn ? "ON" : "OFF")}";
+
+        /// <summary>The Object Look row; its key sits in a separate hint text.</summary>
+        public static string ObjectLookStatusText(bool isOn) =>
+            $"Objects: {(isOn ? "ON" : "OFF")}";
+
         /// <summary>
-        /// The Look-At and Focus rows; <paramref name="interestName"/> names the Interest
-        /// Target and <paramref name="focusKey"/> the Focus key shown in front of the row.
+        /// The Focus row; <paramref name="interestName"/> names the Interest Target. Its key sits
+        /// in a separate hint text.
         /// </summary>
-        public static string StatusText(bool isOn, LookAtFocus focus, bool hasCustomer,
-            LookAtTarget target, string interestName, string focusKey)
+        public static string FocusStatusText(LookAtFocus focus, bool hasCustomer,
+            LookAtTarget target, string interestName)
         {
-            var focusText = target == LookAtTarget.Customer ? "ON · Customer" :
-                target == LookAtTarget.Interest ? $"ON · {interestName}" :
-                hasCustomer ? "ON · Out of range" : "ON · No target";
-            return $"Look-At: {(isOn ? "ON" : "OFF")}\n{focusKey}   Focus: " +
-                (focus.IsOn ? focusText : "OFF");
+            if (!focus.IsOn) return "Focus: OFF";
+            return target == LookAtTarget.Customer ? "Focus: ON · Customer" :
+                target == LookAtTarget.Interest ? $"Focus: ON · {interestName}" :
+                hasCustomer ? "Focus: ON · Out of range" : "Focus: ON · No target";
         }
     }
 
@@ -214,6 +220,15 @@ namespace JewelryShop.Core
         /// The Customer is latched: entered at the enter distance, held to the exit distance.
         /// </summary>
         public bool InRange { get; private set; }
+
+        /// <summary>Object Look (E): Focus may aim at objects too. OFF at every start.</summary>
+        public bool IsObjectLookOn { get; private set; }
+
+        /// <summary>Focus may aim at an Interest Target: Focus and Object Look both ON.</summary>
+        public bool AimsAtObjects => IsOn && IsObjectLookOn;
+
+        /// <summary>E: switches Object Look ON or OFF.</summary>
+        public void ToggleObjectLook() => IsObjectLookOn = !IsObjectLookOn;
 
         /// <summary>
         /// One frame. Switching on starts out of range until the Customer reaches the enter limit.

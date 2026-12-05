@@ -20,5 +20,5 @@ MonoBehaviour:
     FrontHalfAngleDegrees: 90
     FrontHysteresisDegrees: 10
     BodyTurnSeconds: 0.25
-    FocusEnterMeters: 3.5
-    FocusExitMeters: 4
+    FocusEnterMeters: 3
+    FocusExitMeters: 3.5

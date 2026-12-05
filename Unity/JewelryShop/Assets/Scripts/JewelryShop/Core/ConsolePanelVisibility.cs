@@ -2,10 +2,11 @@ namespace JewelryShop.Core
 {
     /// <summary>
     /// Which Staff Console panels the Staff sees (spec 022). The Staff chooses with keys; the
-    /// Header also shows while a Staff Link that was up is lost, and the Call Panel while a Staff
-    /// Call is Incoming. Keys and Tab change and read only the chosen state, so a panel that shows
-    /// on its own is hidden again when its reason ends, unless the Staff chose it. Everything is
-    /// chosen to be shown at start; nothing is saved.
+    /// Header also shows when a Staff Link that was up is lost (X hides it again until the next
+    /// loss), and the Call Panel while a Staff Call is Incoming. Otherwise keys and Tab change
+    /// and read only the chosen state, so a panel that shows on its own is hidden again when its
+    /// reason ends, unless the Staff chose it. Everything is chosen to be shown at start; nothing
+    /// is saved.
     /// </summary>
     public sealed class ConsolePanelVisibility
     {
@@ -15,13 +16,16 @@ namespace JewelryShop.Core
         private bool _isCallPanelChosen = true;
         private bool _hasLinkBeenUp;
         private bool _isLinkLost;
+        private bool _isLossShowing;
         private bool _isIncoming;
 
         /// <summary>Whether the Order Panel shows.</summary>
         public bool IsOrderPanelVisible => _isOrderPanelChosen;
 
-        /// <summary>Whether the Header shows: chosen, or the Staff Link is lost.</summary>
-        public bool IsHeaderVisible => _isHeaderChosen || _isLinkLost;
+        /// <summary>
+        /// Whether the Header shows: chosen, or the Staff Link is lost and X has not hidden it.
+        /// </summary>
+        public bool IsHeaderVisible => _isHeaderChosen || _isLossShowing;
 
         /// <summary>Whether the Operator Panel shows.</summary>
         public bool IsOperatorPanelVisible => _isOperatorPanelChosen;
@@ -39,8 +43,12 @@ namespace JewelryShop.Core
         /// <summary>Z: choose the Order Panel hidden or shown.</summary>
         public void ToggleOrderPanel() => _isOrderPanelChosen = !_isOrderPanelChosen;
 
-        /// <summary>X: choose the Header hidden or shown.</summary>
-        public void ToggleHeader() => _isHeaderChosen = !_isHeaderChosen;
+        /// <summary>X: hide the Header if it shows, for any reason; else choose it shown.</summary>
+        public void ToggleHeader()
+        {
+            if (IsHeaderVisible) _isHeaderChosen = _isLossShowing = false;
+            else _isHeaderChosen = true;
+        }
 
         /// <summary>C: choose the Operator Panel hidden or shown.</summary>
         public void ToggleOperatorPanel() => _isOperatorPanelChosen = !_isOperatorPanelChosen;
@@ -56,11 +64,16 @@ namespace JewelryShop.Core
                 = _isCallPanelChosen = !isAnyChosen;
         }
 
-        /// <summary>The Staff Link state; a drop counts as lost only once it has been up.</summary>
+        /// <summary>
+        /// The Staff Link state; a drop counts as lost only once it has been up, and each new loss
+        /// shows the Header again.
+        /// </summary>
         public void SetLinkConnected(bool isConnected)
         {
             if (isConnected) _hasLinkBeenUp = true;
-            _isLinkLost = _hasLinkBeenUp && !isConnected;
+            var isLost = _hasLinkBeenUp && !isConnected;
+            if (isLost != _isLinkLost) _isLossShowing = isLost;
+            _isLinkLost = isLost;
         }
 
         /// <summary>Whether a Staff Call is Incoming now.</summary>
