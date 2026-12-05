@@ -1,28 +1,35 @@
 """Grid sweep of the Workspace Map through the running Teleop Bridge (029-09).
 
-    python -m hub.teleop.sweep --dry-plan             # print the plan, send nothing
-    python -m hub.teleop.sweep                        # the first 20 points (--limit)
-    python -m hub.teleop.sweep --limit 100000         # the whole map
+    python -m hub.teleop.sweep --transit-z 100 --dry-plan      # print the plan, send nothing
+    python -m hub.teleop.sweep --transit-z 100                 # the first 20 points (--limit)
+    python -m hub.teleop.sweep --transit-z 100 --limit 100000  # the whole map
+
+`--transit-z` is the height (mm) the arm travels at between points: measure one the arm reaches
+everywhere in the map (it reaches less far up than near the table). It must lie from the highest
+Floor Surface in the map plus the hover height up to Z_MAX, or the sweep sends nothing.
 
 Run the Bridge first, at a low speed (`python -m hub.teleop --speed 10`). The sweep sends the
 same `move_to` messages the Quest does (UDP 9000) and waits on Robot Status (UDP 9001) for each
 result before the next, so every point passes the Bridge's own checks (Reach Edge, unmeasured
-floor, Floor Surface, Z_MAX, the arm's InverseSolution()). It holds no safety rule of its own and
-never talks to the MG400. The Bridge sends Robot Status to whoever sent last: keep the Quest
-(and any other sender) off the Bridge during a sweep.
+floor, Floor Surface, Z_MAX, the arm's InverseSolution()). Its only rule of its own is the
+`--transit-z` bound; it never talks to the MG400. The Bridge sends Robot Status to whoever sent
+last: keep the Quest (and any other sender) off the Bridge during a sweep.
 
 Rows are arcs at a constant distance from the base, at most 50 mm apart, from the nearest to the
 farthest the Reach Edge reaches, swept back and forth. Points lie about 20 mm apart along a row,
 25 mm above the Floor Surface. Points outside the Reach Edge or on unmeasured floor are not sent;
-the Bridge's refusals are logged and the sweep goes on.
+the Bridge's refusals of a point are logged and the sweep goes on. A refused transit move ends the
+sweep: the arm's solver may refuse a transit height it cannot reach, and only a measured
+`--transit-z` avoids that.
 
 Low moves run only between neighbouring points of one row. Everything else (the first move, a
-new row, after a skipped or refused point) goes straight up to Z_MAX where the arm reports it
-is, across at Z_MAX, then down.
+new row, after a skipped or refused point) goes straight up or down to the transit height where
+the arm reports it is, across at that height, then down.
 
-Ctrl+C or Esc, an alarm, a latched stop, a move with no answer or any error sends `stop`, then
-`disable`, and ends the sweep. The sweep never enables the arm. The MG400's E-stop stays the
-hard stop. The CSV has one line per point or transit move.
+No Robot Status within FIRST_STATUS_TIMEOUT_S of the first command means the Bridge is not
+running. Ctrl+C or Esc, an alarm, a latched stop, a move with no answer or any error sends
+`stop`, then `disable`, and ends the sweep. The sweep never enables the arm. The MG400's
+E-stop stays the hard stop. The CSV has one line per point or transit move.
 """
 
 import argparse
@@ -59,6 +66,9 @@ HOVER_MM = 25.0  # above the Floor Surface
 ARRIVE_MM = 2.0  # the reported pose is this close to the target when a move has finished
 DEFAULT_LIMIT = 20
 DEFAULT_MOVE_TIMEOUT_S = 30.0
+# The answer to the opening `release`; later waits use the move timeout.
+FIRST_STATUS_TIMEOUT_S = 3.0
+NO_BRIDGE_MESSAGE = "no Robot Status from the Bridge — is it running?"
 _POLL_S = 0.05
 _ESC = "\x1b"
 
@@ -82,14 +92,47 @@ class Step:
     z_mm: float
     reach_mm: float  # distance from the base
     reason: str = ""  # why a skipped point was left out
-    is_via_top: bool = False  # arrive from Z_MAX: first point, new row, or something skipped before
+    is_via_transit: bool = False  # from the transit height: first, new row, after a skip
 
 
-def plan_sweep(content: MapFile) -> list[Step]:
-    """Return the points in order, skipped ones included, each marked low-move or via Z_MAX.
+def highest_floor_mm(content: MapFile) -> float:
+    """Return the highest Floor Surface height the map knows (measured cells, margin included).
+
+    Falls back to the highest raw floor point when no grid cell is measured inside the Reach Edge.
+
+    Raises:
+        WorkspaceMapError: the map has no floor points (`load_map_file` accepts an empty floor).
+    """
+    if not content.floor:
+        raise WorkspaceMapError("the map has no floor points: record the floor first")
+    coverage = MeasuredWorkspaceMap(content, z_max_mm=Z_MAX_MM).coverage()
+    heights = [
+        height
+        for heights_row, measured_row in zip(coverage.heights, coverage.measured, strict=True)
+        for height, is_measured in zip(heights_row, measured_row, strict=True)
+        if is_measured
+    ]
+    return max(heights or [z_mm for _, _, z_mm in content.floor])
+
+
+def transit_z_problem(content: MapFile, transit_z_mm: float) -> str | None:
+    """Return why `transit_z_mm` may not be used, or None when it is in bounds."""
+    lowest_mm = highest_floor_mm(content) + HOVER_MM
+    if not math.isfinite(transit_z_mm) or not lowest_mm <= transit_z_mm <= Z_MAX_MM:
+        return (
+            f"--transit-z {transit_z_mm:g} is out of bounds: it must be from {lowest_mm:g} mm "
+            f"(highest Floor Surface plus {HOVER_MM:g} mm hover) to {Z_MAX_MM:g} mm (Z_MAX)"
+        )
+    return None
+
+
+def plan_sweep(content: MapFile, transit_z_mm: float) -> list[Step]:
+    """Return the points in order, skipped ones included, each marked low-move or via transit.
 
     Z comes from the map's own Floor Surface; the Reach Edge and unmeasured floor come from its
-    own `check`, asked at Z_MAX so only those two can refuse.
+    own `check`. That check does not depend on the height within the accepted `--transit-z`
+    bounds, so the arm's own solver can still refuse a transit move, which ends the sweep: the
+    measured `--transit-z` is what avoids that.
     """
     if len(content.edge) < 3:
         return []
@@ -109,14 +152,15 @@ def plan_sweep(content: MapFile) -> list[Step]:
         row_rad = [first_rad + span_rad * index / count for index in range(count + 1)]
         for angle_rad in row_rad[:: -1 if row % 2 else 1]:
             x_mm, y_mm = reach_mm * math.cos(angle_rad), reach_mm * math.sin(angle_rad)
-            reason = workspace_map.check(x_mm, y_mm, Z_MAX_MM, content.r_deg)
+            reason = workspace_map.check(x_mm, y_mm, transit_z_mm, content.r_deg)
             if reason:
                 steps.append(Step(KIND_SKIPPED, row, x_mm, y_mm, 0.0, reach_mm, reason))
                 is_unbroken = False
                 continue
             z_mm = (workspace_map.floor_height(x_mm, y_mm) or 0.0) + HOVER_MM
-            is_via_top = row != last_row or not is_unbroken
-            steps.append(Step(KIND_POINT, row, x_mm, y_mm, z_mm, reach_mm, is_via_top=is_via_top))
+            is_via_transit = row != last_row or not is_unbroken
+            point = Step(KIND_POINT, row, x_mm, y_mm, z_mm, reach_mm, is_via_transit=is_via_transit)
+            steps.append(point)
             last_row, is_unbroken = row, True
     return steps
 
@@ -252,22 +296,25 @@ class _Sweeper:
         link: Link,
         r_deg: float,
         move_timeout_s: float,
+        transit_z_mm: float,
         clock: Callable[[], float],
         is_esc: Callable[[], bool],
     ) -> None:
         self._link, self._r_deg, self._timeout_s = link, r_deg, move_timeout_s
+        self._transit_z_mm = transit_z_mm
         self._clock, self._is_esc = clock, is_esc
         self.records: list[Record] = []
         self._is_low_ok = False  # the arm is where the last done point left it
 
     def run(self, steps: Sequence[Step]) -> None:
-        # An earlier session may have left a refusal in Robot Status: overwrite it first.
-        self._clear_refusal()
+        # An earlier session may have left a refusal in Robot Status: overwrite it first. The
+        # answer to this first command is what tells whether the Bridge is running at all.
+        self._clear_refusal(FIRST_STATUS_TIMEOUT_S, NO_BRIDGE_MESSAGE)
         for step in steps:
             if step.kind == KIND_SKIPPED:
                 self.records.append(Record(step, RESULT_SKIPPED, step.reason))
                 continue
-            if step.is_via_top or not self._is_low_ok:
+            if step.is_via_transit or not self._is_low_ok:
                 self._transit(step)
             result, reason = self._move(step.x_mm, step.y_mm, step.z_mm)
             self.records.append(Record(step, result, reason))
@@ -276,11 +323,13 @@ class _Sweeper:
                 self._clear_refusal()
 
     def _transit(self, step: Step) -> None:
-        # Up at the reported pose (never at a point the arm may not have reached), then across.
+        # Up or down at the reported pose (never at a point the arm may not have reached),
+        # then across.
         here_x_mm, here_y_mm = self._reported_xy()
         for x_mm, y_mm in ((here_x_mm, here_y_mm), (step.x_mm, step.y_mm)):
-            move = Step(KIND_TRANSIT, step.row, x_mm, y_mm, Z_MAX_MM, step.reach_mm)
-            result, reason = self._move(x_mm, y_mm, Z_MAX_MM)
+            move = Step(
+                KIND_TRANSIT, step.row, x_mm, y_mm, self._transit_z_mm, step.reach_mm)
+            result, reason = self._move(x_mm, y_mm, self._transit_z_mm)
             self.records.append(Record(move, result, reason))
             if result != RESULT_DONE:
                 raise _Abort(f"transit move refused: {reason}")
@@ -311,15 +360,29 @@ class _Sweeper:
         status = self._wait(finished, "a move_to")
         return str(status["result"]), str(status.get("reason", ""))
 
-    def _clear_refusal(self) -> None:
+    def _clear_refusal(
+        self, timeout_s: float | None = None, timeout_message: str | None = None
+    ) -> None:
         # Robot Status keeps the last result until another command runs, so a second refusal
         # would look like the first. `release` (it only ends an Engage) overwrites it.
         self._link.send({"type": "release"})
-        self._wait(lambda status: status.get("last_command") == "release", "release")
+        self._wait(
+            lambda status: status.get("last_command") == "release",
+            "release",
+            timeout_s,
+            timeout_message,
+        )
 
-    def _wait(self, is_done: Callable[[dict[str, Any]], bool], what: str) -> dict[str, Any]:
-        # The first Robot Status for which `is_done`; ends the sweep on an alarm, Esc or timeout.
-        deadline_s = self._clock() + self._timeout_s
+    def _wait(
+        self,
+        is_done: Callable[[dict[str, Any]], bool],
+        what: str,
+        timeout_s: float | None = None,
+        timeout_message: str | None = None,
+    ) -> dict[str, Any]:
+        # The first Robot Status for which `is_done`; ends the sweep on an alarm, Esc or timeout
+        limit_s = self._timeout_s if timeout_s is None else timeout_s
+        deadline_s = self._clock() + limit_s
         while True:
             if self._is_esc():
                 raise _Abort("Esc pressed")
@@ -331,7 +394,7 @@ class _Sweeper:
                 if is_done(status):
                     return status
             if self._clock() >= deadline_s:
-                raise _Abort(f"no answer to {what} in {self._timeout_s:g} s")
+                raise _Abort(timeout_message or f"no answer to {what} in {limit_s:g} s")
 
 
 def run_sweep(
@@ -339,6 +402,7 @@ def run_sweep(
     steps: Sequence[Step],
     r_deg: float,
     *,
+    transit_z_mm: float,
     move_timeout_s: float = DEFAULT_MOVE_TIMEOUT_S,
     clock: Callable[[], float] = time.monotonic,
     is_esc: Callable[[], bool] = _no_key,
@@ -346,10 +410,11 @@ def run_sweep(
     """Send each point's move_to and wait for its result; return the records and why it ended.
 
     The end reason is "" when the whole plan ran. On Ctrl+C, Esc, an alarm, a latched stop, a
-    move with no answer, a refused transit move or any error it sends `stop`, then `disable`
+    move with no answer, no Robot Status at all from the Bridge, a refused transit move or any
+    error it sends `stop`, then `disable`
     (disable even if `stop` could not be sent); never `enable`.
     """
-    sweeper = _Sweeper(link, r_deg, move_timeout_s, clock, is_esc)
+    sweeper = _Sweeper(link, r_deg, move_timeout_s, transit_z_mm, clock, is_esc)
     try:
         sweeper.run(steps)
         return sweeper.records, ""
@@ -428,6 +493,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--limit", type=_at_least_one, default=DEFAULT_LIMIT, help="points to survey (1 or more)"
     )
+    parser.add_argument(
+        "--transit-z",
+        type=float,
+        required=True,
+        help="mm to travel at between points: a measured height the arm reaches, from the highest "
+        "Floor Surface plus the hover height up to Z_MAX",
+    )
     parser.add_argument("--dry-plan", action="store_true", help="print the plan, send nothing")
     parser.add_argument("--csv", type=Path, help="CSV file (default: sweep-<time>.csv)")
     parser.add_argument("--timeout", type=float, default=DEFAULT_MOVE_TIMEOUT_S, help="s per move")
@@ -435,12 +507,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
         content = load_map_file(args.map)
+        problem = transit_z_problem(content, args.transit_z)
     except WorkspaceMapError as error:
         parser.error(str(error))
-    steps = limit_plan(plan_sweep(content), args.limit)
+    if problem:
+        parser.error(problem)  # before any message is sent
+    steps = limit_plan(plan_sweep(content, args.transit_z), args.limit)
     if args.dry_plan:
         for step in steps:
-            note = "via Z_MAX" if step.is_via_top and step.kind == KIND_POINT else step.reason
+            note = "via transit" if step.is_via_transit and step.kind == KIND_POINT else step.reason
             print(  # noqa: T201 - the console is the interface
                 f"{step.kind:8} row {step.row} x {step.x_mm:7.1f} y {step.y_mm:7.1f} "
                 f"z {step.z_mm:6.1f} reach {step.reach_mm:5.1f} {note}".rstrip()
@@ -451,7 +526,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     link = UdpLink(args.host)
     print("Sweeping through the Bridge; Esc or Ctrl+C stops and disables the arm.")  # noqa: T201
     records, ended = run_sweep(
-        link, steps, content.r_deg, move_timeout_s=args.timeout, is_esc=esc_pressed
+        link,
+        steps,
+        content.r_deg,
+        transit_z_mm=args.transit_z,
+        move_timeout_s=args.timeout,
+        is_esc=esc_pressed,
     )
     path = args.csv or Path(f"sweep-{datetime.now():%Y%m%d-%H%M%S}.csv")
     write_csv(path, records)

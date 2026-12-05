@@ -8,7 +8,7 @@ import pytest
 from hub.teleop import sweep
 from hub.teleop.core import Z_MAX_MM
 from hub.teleop.sweep import KIND_POINT, KIND_SKIPPED, KIND_TRANSIT, Step
-from hub.teleop.workspace_map import save_map_file
+from hub.teleop.workspace_map import WorkspaceMapError, save_map_file
 from tests import maps
 
 # Floor 10 mm high over x 100-270, y -70-70; the edge is a box 150-250 x -40-40, so the
@@ -18,8 +18,11 @@ EDGE = ((150.0, -40.0), (250.0, -40.0), (250.0, 40.0), (150.0, 40.0))
 FARTHEST_MM = math.hypot(250.0, 40.0)
 
 
+TRANSIT_Z_MM = 100.0  # between the floor (10) + hover and Z_MAX (150)
+
+
 def small_plan() -> list[Step]:
-    return sweep.plan_sweep(maps.map_file(FLOOR, edge=EDGE))
+    return sweep.plan_sweep(maps.map_file(FLOOR, edge=EDGE), TRANSIT_Z_MM)
 
 
 def points(steps: list[Step]) -> list[Step]:
@@ -75,7 +78,7 @@ def test_points_outside_the_edge_are_skipped_not_sent() -> None:
 
 def test_unmeasured_floor_is_skipped_with_its_reason() -> None:
     far = [(1000.0, 0.0, 0.0), (1010.0, 0.0, 0.0), (1000.0, 10.0, 0.0)]
-    plan = sweep.plan_sweep(maps.map_file(far, edge=EDGE))
+    plan = sweep.plan_sweep(maps.map_file(far, edge=EDGE), TRANSIT_Z_MM)
     assert plan and not points(plan)
     assert "unmeasured" in {step.reason for step in plan}
 
@@ -83,31 +86,31 @@ def test_unmeasured_floor_is_skipped_with_its_reason() -> None:
 def test_z_is_25_mm_above_the_floor_surface_from_the_map() -> None:
     content = maps.map_file(FLOOR, edge=EDGE)
     workspace_map = maps.build(FLOOR, edge=EDGE)
-    for step in points(sweep.plan_sweep(content)):
+    for step in points(sweep.plan_sweep(content, TRANSIT_Z_MM)):
         floor_mm = workspace_map.floor_height(step.x_mm, step.y_mm)
         assert floor_mm is not None and step.z_mm == floor_mm + sweep.HOVER_MM
     assert points(small_plan())[0].z_mm == 35.0  # floor 10 mm + 25 mm hover
 
 
-def test_the_first_point_and_every_new_row_arrive_from_z_max() -> None:
+def test_the_first_point_and_every_new_row_arrive_from_the_transit_height() -> None:
     pts = points(small_plan())
-    assert pts[0].is_via_top
+    assert pts[0].is_via_transit
     for before, after in zip(pts, pts[1:], strict=False):
         if after.row != before.row:
-            assert after.is_via_top
+            assert after.is_via_transit
 
 
 def test_a_single_skipped_point_between_two_sent_points_means_a_transit() -> None:
     hole = [(x, y, z) for x, y, z in FLOOR if not (abs(y) < 15 and 160 < x < 240)]
-    plan = sweep.plan_sweep(maps.map_file(hole, edge=EDGE, unmeasured_mm=15.0))
+    plan = sweep.plan_sweep(maps.map_file(hole, edge=EDGE, unmeasured_mm=15.0), TRANSIT_Z_MM)
     found = 0
     for index, step in enumerate(plan[1:-1], start=1):
         before, after = plan[index - 1], plan[index + 1]
         if step.reason == "unmeasured" and before.kind == after.kind == KIND_POINT:
-            assert before.row == after.row and after.is_via_top  # one skipped: up and over
+            assert before.row == after.row and after.is_via_transit  # one skipped: up and over
             found += 1
     assert found
-    low = [step for step in plan if step.kind == KIND_POINT and not step.is_via_top]
+    low = [step for step in plan if step.kind == KIND_POINT and not step.is_via_transit]
     assert low  # neighbours with nothing skipped between them stay low
 
 
@@ -149,7 +152,7 @@ class FakeBridge:
             if (
                 index in self.refuse
                 or (message["x"], message["y"]) in self.refuse_at
-                and message["z"] != Z_MAX_MM
+                and message["z"] != TRANSIT_Z_MM
             ):
                 self.result = ("move_to", "refused", self.refuse.get(index, "solver"))
             else:
@@ -182,7 +185,9 @@ class FakeBridge:
 
 
 def run(bridge: FakeBridge, steps: list[Step], **kwargs: float) -> tuple[list[sweep.Record], str]:
-    return sweep.run_sweep(bridge, steps, 0.0, clock=lambda: bridge.now, **kwargs)
+    return sweep.run_sweep(
+        bridge, steps, 0.0, transit_z_mm=TRANSIT_Z_MM, clock=lambda: bridge.now, **kwargs
+    )
 
 
 def sent_moves(bridge: FakeBridge) -> list[tuple[float, float, float]]:
@@ -200,8 +205,8 @@ def test_the_first_move_goes_up_at_the_reported_pose_then_across_then_down() -> 
     records, ended = run(bridge, steps)
     assert ended == ""
     moves = sent_moves(bridge)
-    assert moves[0] == (300.0, 40.0, Z_MAX_MM)
-    assert moves[1] == (first.x_mm, first.y_mm, Z_MAX_MM)
+    assert moves[0] == (300.0, 40.0, TRANSIT_Z_MM)
+    assert moves[1] == (first.x_mm, first.y_mm, TRANSIT_Z_MM)
     assert moves[2] == (first.x_mm, first.y_mm, first.z_mm)
     sent = [record for record in records if record.step.kind != KIND_SKIPPED]
     assert [record.step.kind for record in sent[:3]] == [KIND_TRANSIT, KIND_TRANSIT, KIND_POINT]
@@ -266,7 +271,7 @@ def test_after_a_refusal_the_next_move_is_up_at_the_reported_pose_not_a_low_move
     index = next(
         first
         for first in range(1, 4)
-        if not any(pts[first + offset].is_via_top for offset in range(3))
+        if not any(pts[first + offset].is_via_transit for offset in range(3))
     )
     bridge = FakeBridge(
         refuse_at={(pts[index].x_mm, pts[index].y_mm), (pts[index + 1].x_mm, pts[index + 1].y_mm)}
@@ -280,9 +285,9 @@ def test_after_a_refusal_the_next_move_is_up_at_the_reported_pose_not_a_low_move
     # pts[index + 1] (the transit's across move put it there).
     for refused, here in ((pts[index], pts[index - 1]), (pts[index + 1], pts[index + 1])):
         at = moves.index((refused.x_mm, refused.y_mm, refused.z_mm))
-        assert moves[at + 1] == (here.x_mm, here.y_mm, Z_MAX_MM)  # up at the reported pose
+        assert moves[at + 1] == (here.x_mm, here.y_mm, TRANSIT_Z_MM)  # up at the reported pose
     third = moves.index((pts[index + 2].x_mm, pts[index + 2].y_mm, pts[index + 2].z_mm))
-    assert moves[third - 1][2] == Z_MAX_MM  # down from Z_MAX, not a low move
+    assert moves[third - 1][2] == TRANSIT_Z_MM  # down from transit, not a low move
 
 
 def test_a_refused_transit_move_stops_the_sweep() -> None:
@@ -399,7 +404,7 @@ def test_dry_plan_sends_nothing_and_limit_applies(
         raise AssertionError("a dry plan opened a socket")
 
     monkeypatch.setattr(sweep, "UdpLink", no_socket)
-    assert sweep.main(["--map", str(path), "--dry-plan", "--limit", "4"]) == 0
+    assert sweep.main(["--map", str(path), "--dry-plan", "--limit", "4", "--transit-z", "100"]) == 0
     out = capsys.readouterr().out
     assert "4 points to survey, nothing sent" in out
     assert out.count("point ") == 4
@@ -417,7 +422,9 @@ def test_a_status_that_is_not_enabled_is_not_trusted_and_ends_the_sweep() -> Non
         _, ended = run(bridge, sweep.limit_plan(small_plan(), 5))
         assert ended, mode
         assert types(bridge)[-2:] == ["stop", "disable"]
-        assert not [move for move in sent_moves(bridge) if move[2] != Z_MAX_MM]  # nothing went low
+        assert not [
+            move for move in sent_moves(bridge) if move[2] != TRANSIT_Z_MM
+        ]  # nothing went low
 
 
 def test_the_first_status_with_a_made_up_pose_sends_no_move() -> None:
@@ -445,9 +452,110 @@ def test_a_second_ctrl_c_while_stopping_still_sends_disable() -> None:
 @pytest.mark.parametrize("value", ["0", "-3"])
 def test_limit_must_be_one_or_more(value: str, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
-        sweep.main(["--dry-plan", "--limit", value])
+        sweep.main(["--dry-plan", "--limit", value, "--transit-z", "100"])
     assert "1 or more" in capsys.readouterr().err
 
 
 def test_the_row_inset_is_more_than_the_arrival_tolerance() -> None:
     assert sweep.ROW_INSET_MM > sweep.ARRIVE_MM
+
+
+def test_no_move_is_sent_at_z_max_and_every_transit_uses_the_transit_height() -> None:
+    bridge = FakeBridge()
+    records, ended = run(bridge, sweep.limit_plan(small_plan(), 5))
+    assert ended == ""
+    assert Z_MAX_MM != TRANSIT_Z_MM
+    assert all(move[2] != Z_MAX_MM for move in sent_moves(bridge))
+    transits = [record.step for record in records if record.step.kind == KIND_TRANSIT]
+    assert transits and all(step.z_mm == TRANSIT_Z_MM for step in transits)
+
+
+def test_plan_sweep_takes_the_transit_height_without_changing_the_points() -> None:
+    content = maps.map_file(FLOOR, edge=EDGE)
+    assert sweep.plan_sweep(content, 60.0) == sweep.plan_sweep(content, Z_MAX_MM)
+
+
+def test_a_map_without_floor_points_is_a_clear_error() -> None:
+    with pytest.raises(WorkspaceMapError, match="no floor points"):
+        sweep.highest_floor_mm(maps.map_file([], edge=EDGE))
+
+
+def test_main_reports_a_map_without_floor_points_as_a_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "map.json"
+    save_map_file(path, maps.map_file([], edge=EDGE))
+    with pytest.raises(SystemExit) as exit_info:
+        sweep.main(["--map", str(path), "--dry-plan", "--transit-z", "100"])
+    assert exit_info.value.code == 2
+    assert "no floor points" in capsys.readouterr().err
+
+
+def test_an_arm_above_the_transit_height_goes_straight_down_to_it_first() -> None:
+    bridge = FakeBridge(pose=(300.0, 40.0, Z_MAX_MM, 0.0))
+    _, ended = run(bridge, sweep.limit_plan(small_plan(), 1))
+    assert ended == ""
+    assert sent_moves(bridge)[0] == (300.0, 40.0, TRANSIT_Z_MM)
+
+
+def test_the_highest_floor_comes_from_the_map() -> None:
+    raised = [*FLOOR, (200.0, 0.0, 42.0)]
+    assert sweep.highest_floor_mm(maps.map_file(FLOOR, edge=EDGE)) == 10.0
+    assert sweep.highest_floor_mm(maps.map_file(raised, edge=EDGE)) >= 42.0
+
+
+def test_transit_z_bounds_include_the_exact_boundaries() -> None:
+    content = maps.map_file(FLOOR, edge=EDGE)
+    lowest_mm = sweep.highest_floor_mm(content) + sweep.HOVER_MM
+    assert sweep.transit_z_problem(content, lowest_mm) is None
+    assert sweep.transit_z_problem(content, Z_MAX_MM) is None
+    assert sweep.transit_z_problem(content, lowest_mm - 0.1)
+    assert sweep.transit_z_problem(content, Z_MAX_MM + 0.1)
+    assert sweep.transit_z_problem(content, float("nan"))
+
+
+@pytest.mark.parametrize("flags", [[], ["--transit-z", "34.9"], ["--transit-z", "150.1"]])
+def test_main_refuses_a_missing_or_out_of_bounds_transit_z_before_any_message(
+    flags: list[str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "map.json"
+    save_map_file(path, maps.map_file(FLOOR, edge=EDGE))
+
+    def no_socket(*_: object, **__: object) -> None:
+        raise AssertionError("a link was opened")
+
+    monkeypatch.setattr(sweep, "UdpLink", no_socket)
+    with pytest.raises(SystemExit) as exit_info:
+        sweep.main(["--map", str(path), *flags])
+    assert exit_info.value.code != 0
+    assert "transit-z" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["35", "150"])
+def test_main_accepts_the_boundary_transit_z(value: str, tmp_path: Path) -> None:
+    path = tmp_path / "map.json"
+    save_map_file(path, maps.map_file(FLOOR, edge=EDGE))
+    assert sweep.main(["--map", str(path), "--dry-plan", "--limit", "2", "--transit-z", value]) == 0
+
+
+def test_no_bridge_stops_within_three_seconds_with_its_message() -> None:
+    class Silent(FakeBridge):
+        def receive(self, timeout_s: float) -> dict[str, Any] | None:
+            self.now += timeout_s
+            return None
+
+    bridge = Silent()
+    _, ended = run(bridge, sweep.limit_plan(small_plan(), 5))  # default 30 s move timeout
+    assert ended == "no Robot Status from the Bridge — is it running?"
+    assert bridge.now <= sweep.FIRST_STATUS_TIMEOUT_S + 0.2
+    assert types(bridge) == ["release", "stop", "disable"]
+
+
+def test_later_waits_keep_the_move_timeout_not_the_first_status_one() -> None:
+    bridge = FakeBridge(silent_at=0)
+    _, ended = run(bridge, sweep.limit_plan(small_plan(), 5), move_timeout_s=10.0)
+    assert "no answer to a move_to in 10 s" in ended
+    assert bridge.now > sweep.FIRST_STATUS_TIMEOUT_S
