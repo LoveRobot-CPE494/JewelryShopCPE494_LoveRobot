@@ -222,22 +222,34 @@ def test_no_window_saves_the_top_view_only(tmp_path: Path, monkeypatch: pytest.M
     assert (tmp_path / "rec.png").exists()
 
 
-def test_a_gap_beyond_the_coverage_grid_is_unmeasured_inside_the_edge_only() -> None:
-    content = maps.map_file(WEDGE_FLOOR, edge=WEDGE_EDGE)
+def test_filled_spots_come_from_coverage_and_never_overlap_measured() -> None:
     coverage = maps.build(WEDGE_FLOOR, edge=WEDGE_EDGE).coverage()
-    assert coverage.x_axis[-1] < 400.0  # the coverage grid stops short of the wedge
-    x_mm, y_mm, is_gap, _ = map_plot.unmeasured_gaps(content)
-
-    def at(x: float, y: float) -> bool:
-        return bool(is_gap[np.abs(x_mm - x).argmin(), np.abs(y_mm - y).argmin()])
-
-    assert at(400.0, -150.0)  # inside the edge, 150 mm from any floor point, off the grid
-    assert not at(240.0, 0.0)  # next to a floor point
-    assert not at(400.0, 0.0)  # outside the edge
-    assert not at(305.0, 65.0)  # outside the edge, inside the coverage grid
+    measured, filled = np.array(coverage.measured), np.array(coverage.filled)
+    assert filled.any() and measured.any() and not (measured & filled).any()
+    i, j = coverage.x_axis.index(400.0), coverage.y_axis.index(-150.0)
+    assert filled[i, j] and not measured[i, j]  # inside the edge, 150 mm from any floor point
+    i, j = coverage.x_axis.index(240.0), coverage.y_axis.index(0.0)
+    assert measured[i, j] and not filled[i, j]  # next to a floor point
+    i, j = coverage.x_axis.index(400.0), coverage.y_axis.index(0.0)
+    assert not measured[i, j] and not filled[i, j]  # outside the edge
 
 
-def test_a_flat_reach_edge_does_not_break_the_gap_grid() -> None:
+def test_render_draws_filled_spots_apart_from_measured_ones(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
+    save_map_file(path, maps.map_file(WEDGE_FLOOR, edge=WEDGE_EDGE))
+    fig = Figure()
+    assert map_plot.render(path, fig) is True
+    coverage = map_plot.load_coverage(path)
+    shown = [int((~np.ma.getmaskarray(image.get_array())).sum()) for image in _top_view(fig).images]
+    assert shown == [  # the surface (measured and filled), then the pale veil (filled only)
+        int(np.array(coverage.measured).sum() + np.array(coverage.filled).sum()),
+        int(np.array(coverage.filled).sum()),
+    ]
+    assert "filled" in _top_view(fig).get_title()
+
+
+def test_a_flat_reach_edge_still_renders(tmp_path: Path) -> None:
+    path = tmp_path / "rec.json"
     flat = ((200.0, 0.0), (300.0, 0.0), (400.0, 0.0))
-    _, y_mm, is_gap, step_mm = map_plot.unmeasured_gaps(maps.map_file(WEDGE_FLOOR, edge=flat))
-    assert len(y_mm) == 1 and step_mm > 0 and not is_gap.any()
+    save_map_file(path, maps.map_file(WEDGE_FLOOR, edge=flat))
+    assert map_plot.render(path, Figure()) is True
