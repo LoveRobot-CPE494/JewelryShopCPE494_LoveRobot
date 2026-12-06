@@ -9,11 +9,11 @@ replaces the estimated reach band while the arm's own InverseSolution() checks e
 off, the reach band applies even with a map. The log says so loudly either way.
 """
 
+import _thread
 import argparse
 import importlib.util
 import json
 import logging
-import _thread
 import socket
 import subprocess
 import sys
@@ -29,13 +29,13 @@ from hub.teleop.core import (
     MIN_REACH_MM,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
-    Pose,
-    RobotError,
     STATUS_HZ,
     STATUS_PORT,
     UDP_PORT,
     Z_MAX_MM,
     Z_MIN_MM,
+    Pose,
+    RobotError,
     TeleopCore,
     load_bridge_workspace_map,
     load_presets,

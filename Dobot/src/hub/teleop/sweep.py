@@ -327,8 +327,7 @@ class _Sweeper:
         # then across.
         here_x_mm, here_y_mm = self._reported_xy()
         for x_mm, y_mm in ((here_x_mm, here_y_mm), (step.x_mm, step.y_mm)):
-            move = Step(
-                KIND_TRANSIT, step.row, x_mm, y_mm, self._transit_z_mm, step.reach_mm)
+            move = Step(KIND_TRANSIT, step.row, x_mm, y_mm, self._transit_z_mm, step.reach_mm)
             result, reason = self._move(x_mm, y_mm, self._transit_z_mm)
             self.records.append(Record(move, result, reason))
             if result != RESULT_DONE:

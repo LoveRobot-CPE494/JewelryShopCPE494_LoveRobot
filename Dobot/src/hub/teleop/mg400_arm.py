@@ -12,11 +12,11 @@ from collections.abc import Callable, Sequence
 
 from hub.dashboard import Dashboard
 from hub.teleop.core import (
-    ArmRefusedError,
     DEFAULT_ROBOT_POSE,
     JOINT_LIMITS_DEG,
     MAX_REACH_MM,
     MIN_REACH_MM,
+    ArmRefusedError,
     Pose,
     RobotError,
 )
@@ -193,7 +193,7 @@ class MG400Arm:
         self._send_checked(f"SpeedFactor({int(max(1, min(100, percent)))})")
 
     def enable(self) -> None:
-        """Clear errors, enable the motors (RobotError on a refusal), then probe InverseSolution()."""
+        """Clear errors, enable the motors (RobotError if refused), then probe InverseSolution()."""
         self._send_dashboard("ClearError()")
         self._send_checked("EnableRobot()")
         self._sleep(_ENABLE_SETTLE_S)
