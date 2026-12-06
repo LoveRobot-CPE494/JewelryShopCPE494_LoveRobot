@@ -490,12 +490,49 @@ def test_move_path_solves_every_point_then_sends_blended_movl_and_waits(
         "InverseSolution(300.0,20.0,50.0,0.0,0,0)",
         "InverseSolution(300.0,40.0,50.0,0.0,0,0)",
         "RobotMode()",  # pre-move check
+        "GetPose()",  # is the first point already under the arm?
         f"CP({PATH_BLEND_PCT})",
         "RobotMode()",
         "RobotMode()",
         "RobotMode()",
-        "CP(0)",  # restored: later moves are not blended
+        "CP(1)",  # restored to the least blending the arm takes
     ]
+
+
+def test_a_first_point_already_under_the_arm_is_not_sent(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    fake_mg400.script("GetPose", "0,{300.2,0.1,50,0.3,0,0},GetPose();")
+    fake_mg400.script("RobotMode", IDLE, RUNNING, IDLE)
+
+    arm.move_path(PATH)
+
+    assert fake_motion.received == [
+        "MovL(300.00,20.00,50.00,0.00)",
+        "MovL(300.00,40.00,50.00,0.00)",
+    ]
+
+
+def test_a_first_point_away_from_the_arm_is_sent(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    fake_mg400.script("GetPose", "0,{300,-1,50,0,0,0},GetPose();")
+    fake_mg400.script("RobotMode", IDLE, RUNNING, IDLE)
+
+    arm.move_path(PATH)
+
+    assert fake_motion.received[0] == "MovL(300.00,0.00,50.00,0.00)"
+
+
+def test_a_one_point_path_already_under_the_arm_sends_nothing(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    fake_mg400.script("GetPose", "0,{300,0,50,0,0,0},GetPose();")
+
+    arm.move_path(PATH[:1])
+
+    assert fake_motion.received == []
+    assert not any(c.startswith("CP(") for c in fake_mg400.received)
 
 
 @pytest.mark.parametrize("index", [0, 1, 2], ids=["first", "middle", "last"])
@@ -523,7 +560,7 @@ def test_a_refused_movl_mid_path_stops_the_arm_and_raises(
 
     assert len(fake_motion.received) == 2  # nothing after the refusal
     assert "ResetRobot()" in fake_mg400.received
-    assert fake_mg400.received[-1] == "CP(0)"
+    assert fake_mg400.received[-1] == "CP(1)"
 
 
 def test_a_link_lost_mid_path_stops_the_arm_without_resending(
@@ -537,7 +574,7 @@ def test_a_link_lost_mid_path_stops_the_arm_without_resending(
 
     assert len(fake_motion.received) == 2  # the dropped one is not sent again
     assert "ResetRobot()" in fake_mg400.received
-    assert fake_mg400.received[-1] == "CP(0)"
+    assert fake_mg400.received[-1] == "CP(1)"
 
 
 def test_a_reset_while_a_path_is_being_sent_sends_no_more_points(
@@ -558,7 +595,7 @@ def test_a_reset_while_a_path_is_being_sent_sends_no_more_points(
 
     assert fake_motion.received == ["MovL(300.00,0.00,50.00,0.00)"]
     assert fake_mg400.received.count("ResetRobot()") == 2
-    assert fake_mg400.received[-1] == "CP(0)"
+    assert fake_mg400.received[-1] == "CP(1)"
 
     monkeypatch.undo()
     arm.move_path(PATH)  # the next path is not stopped by the old reset

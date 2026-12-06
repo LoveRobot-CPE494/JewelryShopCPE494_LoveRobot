@@ -47,10 +47,17 @@ _ENABLE_SETTLE_S = 1.0
 _BAND_TOLERANCE_MM = 1e-6  # float noise only: the core's clamp lands exactly on the band edge
 # move_path (ADR-0038): MovL per point, blended by the dashboard's CP(ratio) continuous-path
 # setting, 1-100 % (Dobot TCP-IP-4Axis-Python dobot_api.py: DobotApiDashboard.CP, "Set smooth
-# transition ratio", and DobotApiMove.MovL on the motion port). Unverified on our arm: how many
-# mm of corner a ratio cuts (ADR-0038 wants ~0.3 mm), and whether CP(0) is accepted to turn
-# blending back off; the robot-pen test settles both.
-PATH_BLEND_PCT = 20
+# transition ratio", and DobotApiMove.MovL on the motion port). CP(20) and MovL ran on our arm
+# on 2026-12-06; how many mm of corner a ratio cuts (ADR-0038 wants ~0.3 mm) is unmeasured.
+# 20 still stopped at every 20 mm point at speed 20; 100 ran a straight row almost without
+# stopping (robot test 2026-12-06). Sweep rows are straight, so no corner is cut there.
+PATH_BLEND_PCT = 100
+# After a path, blending goes back to the least the arm takes: it refused CP(0) (-40001).
+PATH_NO_BLEND_PCT = 1
+# A first point this close to where the arm already is is skipped: a zero-length first MovL made
+# the arm all but stop at the next point (robot test 2026-12-06).
+_SAME_POSE_MM = 0.5
+_SAME_POSE_DEG = 0.5
 PATH_S_PER_POINT = 2.0  # a path's wait grows by this per point over the one-move timeout
 
 
@@ -151,6 +158,9 @@ class MG400Arm:
                 raise ArmRefusedError(f"point {index}: {error}") from error
         if self._robot_mode() in (_MODE_ERROR, _MODE_PAUSE, _MODE_DISABLED):
             self._recover()
+        points = self._skip_start_under_arm(points)
+        if not points:
+            return  # the only point is where the arm already is
         self._send_checked(f"CP({PATH_BLEND_PCT})")
         self._is_path_reset = False
         self._is_sending_path = True
@@ -332,15 +342,32 @@ class MG400Arm:
             self._recover()
             raise RobotError(f"arm refused {command}: {reply}")
 
+    def _skip_start_under_arm(self, points: Sequence[Pose]) -> Sequence[Pose]:
+        # The skipped point was checked like the rest; leaving it out moves nothing.
+        pose = self.get_pose()
+        if not pose or len(pose) < 4:
+            return points
+        x_mm, y_mm, z_mm, r_deg = points[0]
+        is_same = (
+            math.dist(pose[:3], (x_mm, y_mm, z_mm)) <= _SAME_POSE_MM
+            and abs(pose[3] - r_deg) <= _SAME_POSE_DEG
+        )
+        return points[1:] if is_same else points
+
     def _restore_no_blending(self) -> None:
-        # Every other move waits for the arm anyway, but turn blending off (CP(0)) after a path.
+        # Every other move waits for the arm anyway, but blend as little as possible after a path.
+        command = f"CP({PATH_NO_BLEND_PCT})"
         try:
-            reply = self._send_dashboard("CP(0)")
+            reply = self._send_dashboard(command)
         except OSError as error:
-            logger.warning("  [!] CP(0) failed: %s; the arm may still blend queued moves", error)
+            logger.warning(
+                "  [!] %s failed: %s; the arm may still blend queued moves", command, error
+            )
             return
         if not is_ok_reply(reply):
-            logger.warning("  [!] CP(0) refused: %s; the arm may still blend queued moves", reply)
+            logger.warning(
+                "  [!] %s refused: %s; the arm may still blend queued moves", command, reply
+            )
 
     def _ask_inverse_solution(
         self, x_mm: float, y_mm: float, z_mm: float, r_deg: float
