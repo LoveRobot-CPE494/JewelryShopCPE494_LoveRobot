@@ -31,7 +31,6 @@ from hub.teleop.core import load_bridge_workspace_map
 from hub.teleop.map_planner import plan_points
 from hub.teleop.workspace_map import (
     Coverage,
-    MapFile,
     WorkspaceMapError,
     load_map_file,
 )

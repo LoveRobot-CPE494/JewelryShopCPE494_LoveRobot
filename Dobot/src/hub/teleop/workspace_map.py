@@ -538,10 +538,15 @@ def _extend_hull_plane(
                 continue  # an inner side: not on the hull
             (ax, ay), (bx, by) = floor[first, :2], floor[second, :2]
             dx, dy = bx - ax, by - ay
-            along_fraction = np.clip(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0.0, 1.0)
+            along_fraction = np.clip(
+                ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0.0, 1.0
+            )
             distance_mm = np.hypot(x - ax - along_fraction * dx, y - ay - along_fraction * dy)
             is_nearer = distance_mm < best_distance_mm
-            best_distance_mm[is_nearer], heights_mm[is_nearer] = distance_mm[is_nearer], plane_mm[is_nearer]
+            best_distance_mm[is_nearer], heights_mm[is_nearer] = (
+                distance_mm[is_nearer],
+                plane_mm[is_nearer],
+            )
     return heights_mm
 
 
