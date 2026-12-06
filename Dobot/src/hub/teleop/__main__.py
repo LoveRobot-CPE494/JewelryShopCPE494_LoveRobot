@@ -29,6 +29,7 @@ from hub.teleop.core import (
     MIN_REACH_MM,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
+    Pose,
     RobotError,
     STATUS_HZ,
     STATUS_PORT,
@@ -181,6 +182,12 @@ class DryRunArm:
     def move_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
         """Log MovJ."""
         _log_call("move_to", x_mm, y_mm, z_mm, r_deg)
+
+    def move_path(self, points: Sequence[Pose]) -> None:
+        """Log the blended MovL path, one line per point; it is done at once."""
+        _log_call("move_path", len(points))
+        for index, point in enumerate(points):
+            _log_call(f"  point {index}", *point)
 
     def move_joints(self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) -> None:
         """Log JointMovJ."""
