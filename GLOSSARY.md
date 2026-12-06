@@ -355,6 +355,10 @@ _Avoid_: boundary, reach band (that is the estimated 225–365 mm fallback), fen
 The highest z the tip reaches at each distance from the base, measured in 2 mm steps from drag logs and kept in the Workspace Map, with a margin below it the tip may not cross ([ADR-0037](Docs/adr/0037-margins-inside-the-reach-edge-and-reach-ceiling.md))
 _Avoid_: reach band, height limit, `Z_MAX_MM` (that is the fixed top for every distance)
 
+**Planned Path**:
+The checked path of blended straight-line moves the Teleop Bridge plans for every Cartesian move, around the base and over the Floor Surface, before the arm moves ([ADR-0040](Docs/adr/0040-planned-path-over-the-workspace-map.md))
+_Avoid_: route, trajectory, `move_path` (that is the sweep's exact list of points, never lifted)
+
 **Room Map**:
 The objects around the arm, each a named box measured with the left Controller, kept for planning the layout and never for safety ([ADR-0035](Docs/adr/0035-controller-room-map-for-layout-planning.md))
 _Avoid_: obstacle map, nested diagram
