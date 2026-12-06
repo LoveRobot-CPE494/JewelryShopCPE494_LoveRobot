@@ -26,20 +26,32 @@ How the real map is built (ADR-0034):
 
 * The floor points are joined into a Delaunay triangulation seen from above (Bowyer-Watson; no
   SciPy) and sampled every `cell_mm`. A sample outside the triangles takes the height of the
-  nearest floor point. The four samples around every floor point, and around points every half
+  nearest floor point, except inside the Reach Edge and not near (see below): ADR-0039 fills it.
+  The four samples around every floor point, and around points every half
   cell along every triangle side, are raised to at least that height, so a touch or a ridge
   between samples is never lost: the highest of a grid square's four samples is at least the
   triangulated surface anywhere in that square. Each sample is then raised to the highest sample
   within `margin_mm`, so an obstacle grows sideways by the margin; it is never added upwards.
 * A sample is near when a floor point lies within `unmeasured_mm`. The grid reaches
-  `unmeasured_mm + margin_mm` past the outermost points, so every near sample's margin disc lies
-  on it. `coverage().measured` is near and inside the Reach Edge.
+  `unmeasured_mm + margin_mm` past the outermost points and past the Reach Edge, so every near
+  or filled sample's margin disc lies on it. `coverage().measured` is near and inside the Reach
+  Edge.
+* Filled floor (ADR-0039): a sample inside the Reach Edge loop that is not near gets a height
+  anyway, before the margin raise, so it is treated like a measured one. Inside the triangles it
+  is the interpolated height (a hole between floor points). Beyond the outermost points it
+  continues the plane of the nearest hull triangle (the one on the nearest hull side), clamped
+  between the lowest and highest corner of that triangle, so a steep plane never dives below
+  or climbs above the floor points it stands on. `coverage().filled` marks these samples, inside
+  the Reach Edge inset; `measured` and `filled` never overlap. A map with no usable triangle
+  (fewer than three floor points, or all on a line) fills nothing and refuses unmeasured spots.
 * "Inside the Reach Edge", for `check` and `coverage()`, means inside the loop and at least
   `EDGE_INSET_MM` from every side of it (ADR-0037); closer counts as outside Reach Edge.
   `inside_reach_edge` itself is the raw loop: the map planner measures floor up to the edge.
-* `check` looks at the (up to four) samples around the pose and takes the safe side: all must be
-  near, and the pose must be at or above the highest of them. It answers in a fixed order:
-  outside Reach Edge, unmeasured, below Floor Surface, above Reach Ceiling, above Z_MAX.
+* `check` looks at the (up to four) samples around the pose and takes the safe side: all must
+  have a height (near or filled), and the pose must be at or above the highest of them. It
+  answers in a fixed order: outside Reach Edge, unmeasured, below Floor Surface, above Reach
+  Ceiling, above Z_MAX. Inside the Reach Edge inset every sample has a height, so `unmeasured`
+  is rare there: only a map with no usable triangle, or a cell larger than the inset.
 * The Reach Ceiling (ADR-0037), when the map has one: a pose's distance from the base picks a
   `CEILING_BAND_MM` band (the angle around the base is ignored), and z may be at most that
   band's ceiling minus `CEILING_MARGIN_MM`. A band with no value takes the lower of its nearest
@@ -117,7 +129,9 @@ class Coverage:
     """What the coverage plot draws, as plain tuples.
 
     `heights[i][j]` is the Floor Surface height (mm) and `measured[i][j]` is whether the cell is
-    measured, at (`x_axis[i]`, `y_axis[j]`). `edge` is the Reach Edge loop as (x, y) points.
+    measured, at (`x_axis[i]`, `y_axis[j]`). `filled[i][j]` is whether the height is filled in
+    from the floor points around it (ADR-0039) rather than measured; empty when a map has none.
+    `edge` is the Reach Edge loop as (x, y) points.
     """
 
     x_axis: tuple[float, ...]
@@ -125,6 +139,7 @@ class Coverage:
     heights: tuple[tuple[float, ...], ...]
     measured: tuple[tuple[bool, ...], ...]
     edge: tuple[tuple[float, float], ...]
+    filled: tuple[tuple[bool, ...], ...] = ()
 
 
 class WorkspaceMap(Protocol):
@@ -134,7 +149,7 @@ class WorkspaceMap(Protocol):
         """Return why the pose is refused (a `REASON_*` string), or None when allowed."""
 
     def coverage(self) -> Coverage:
-        """Return the grid, Floor Surface heights, measured mask and Reach Edge."""
+        """Return the grid, Floor Surface heights, measured and filled masks, Reach Edge."""
 
 
 class PlaceholderWorkspaceMap:
@@ -298,10 +313,11 @@ class MeasuredWorkspaceMap:
         if len(floor) == 0:
             self._x_axis = self._y_axis = np.empty(0)
             self._heights_mm = np.empty((0, 0))
-            self._is_near = np.empty((0, 0), bool)
+            self._is_near = self._is_filled = np.empty((0, 0), bool)
             return
         pad_mm = content.unmeasured_mm + content.margin_mm
-        low, high = floor[:, :2].min(axis=0) - pad_mm, floor[:, :2].max(axis=0) + pad_mm
+        corners = np.concatenate([floor[:, :2], np.array(content.edge, float).reshape(-1, 2)])
+        low, high = corners.min(axis=0) - pad_mm, corners.max(axis=0) + pad_mm
         counts = np.ceil((high - low) / content.cell_mm).astype(int) + 1
         if counts.prod() > _MAX_SAMPLES:
             raise WorkspaceMapError(
@@ -310,11 +326,12 @@ class MeasuredWorkspaceMap:
             )
         self._x_axis = low[0] + content.cell_mm * np.arange(counts[0])
         self._y_axis = low[1] + content.cell_mm * np.arange(counts[1])
-        surface_mm, distance_mm = _sample_surface(
-            floor, self._x_axis, self._y_axis, content.cell_mm
+        surface_mm, distance_mm, is_filled = _sample_surface(
+            floor, self._x_axis, self._y_axis, content.cell_mm, content.unmeasured_mm, self._edge
         )
         self._heights_mm = _raise_by_margin(surface_mm, content.margin_mm / content.cell_mm)
         self._is_near = within_coverage_radius(distance_mm, content.unmeasured_mm)
+        self._is_filled = is_filled & ~self._is_near
 
     def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return why the pose is refused (a `REASON_*` string), or None when allowed."""
@@ -350,22 +367,28 @@ class MeasuredWorkspaceMap:
         return min(tops_mm[index - 1], tops_mm[index])
 
     def floor_height(self, x_mm: float, y_mm: float) -> float | None:
-        """Return the Floor Surface height (mm) at the spot, or None when it is unmeasured."""
+        """Return the Floor Surface height (mm) at the spot, or None when it has none.
+
+        A spot has one when every sample around it is measured (near) or filled (ADR-0039).
+        """
         around = self._samples_around(x_mm, y_mm)
-        if around is None or not self._is_near[around].all():
+        if around is None or not (self._is_near | self._is_filled)[around].all():
             return None
         return float(self._heights_mm[around].max())
 
     def coverage(self) -> Coverage:
-        """Return the grid, Floor Surface heights, measured mask and Reach Edge."""
+        """Return the grid, Floor Surface heights, measured and filled masks, Reach Edge."""
         grid_x, grid_y = np.meshgrid(self._x_axis, self._y_axis, indexing="ij")
-        measured = self._is_near & _inset_inside_reach_edge(self._edge, grid_x, grid_y)
+        is_inside = _inset_inside_reach_edge(self._edge, grid_x, grid_y)
+        measured = self._is_near & is_inside
+        filled = self._is_filled & is_inside
         return Coverage(
             x_axis=tuple(self._x_axis.tolist()),
             y_axis=tuple(self._y_axis.tolist()),
             heights=tuple(tuple(row) for row in self._heights_mm.tolist()),
             measured=tuple(tuple(row) for row in measured.tolist()),
             edge=self._edge,
+            filled=tuple(tuple(row) for row in filled.tolist()),
         )
 
     def _samples_around(self, x_mm: float, y_mm: float) -> tuple[slice, slice] | None:
@@ -440,10 +463,14 @@ def _sample_surface(
     x_axis: np.ndarray,
     y_axis: np.ndarray,
     cell_mm: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    # Floor Surface heights (mm) at the samples, and each sample's distance (mm) to the nearest
-    # floor point. Inside the triangles the height is interpolated, outside it is the nearest
-    # point's height.
+    unmeasured_mm: float,
+    loop: tuple[tuple[float, float], ...],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    # Floor Surface heights (mm) at the samples, each sample's distance (mm) to the nearest floor
+    # point, and which samples are filled (inside the Reach Edge loop, no floor point within
+    # `unmeasured_mm`, and given a height). Inside the triangles the height is interpolated;
+    # outside, a filled sample continues the nearest hull triangle's plane and the rest take the
+    # nearest point's height.
     grid_x, grid_y = np.meshgrid(x_axis, y_axis, indexing="ij")
     surface_mm = np.full(grid_x.shape, np.nan)
     triangles = _delaunay(floor[:, :2])
@@ -470,9 +497,57 @@ def _sample_surface(
         distance_mm2 = (grid_x - x) ** 2 + (grid_y - y) ** 2
         is_closer = distance_mm2 < nearest_mm2
         nearest_mm2[is_closer], nearest_z_mm[is_closer] = distance_mm2[is_closer], z
+    distance_mm = np.sqrt(nearest_mm2)
+    # Filled: inside the loop and not near. Samples the triangles cover are already interpolated.
+    is_filled = inside_reach_edge(loop, grid_x, grid_y) & ~within_coverage_radius(
+        distance_mm, unmeasured_mm
+    )
+    is_uncovered = np.isnan(surface_mm) & is_filled
+    if is_uncovered.any():
+        extended_mm = _extend_hull_plane(
+            floor, triangles, grid_x[is_uncovered], grid_y[is_uncovered]
+        )
+        surface_mm[is_uncovered] = extended_mm
+        is_filled[is_uncovered] = ~np.isnan(extended_mm)
     surface_mm = np.where(np.isnan(surface_mm), nearest_z_mm, surface_mm)
     _raise_squares(surface_mm, x_axis, y_axis, cell_mm, _peaks(floor, triangles, cell_mm))
-    return surface_mm, np.sqrt(nearest_mm2)
+    return surface_mm, distance_mm, is_filled
+
+
+def _extend_hull_plane(
+    floor: np.ndarray, triangles: list[tuple[int, int, int]], x: np.ndarray, y: np.ndarray
+) -> np.ndarray:
+    # Heights at points beyond the triangles (ADR-0039): the plane of the triangle on the nearest
+    # hull side, clamped between that triangle's lowest and highest corner. NaN where there is
+    # no triangle with area to continue.
+    side_use_counts = Counter(
+        tuple(sorted(side)) for a, b, c in triangles for side in ((a, b), (b, c), (c, a))
+    )
+    best_distance_mm = np.full(x.shape, np.inf)
+    heights_mm = np.full(x.shape, np.nan)
+    for corners in triangles:
+        (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = floor[list(corners)]
+        determinant = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
+        if abs(determinant) < 1e-9:
+            continue  # a flat sliver has no plane
+        w1 = ((y2 - y3) * (x - x3) + (x3 - x2) * (y - y3)) / determinant
+        w2 = ((y3 - y1) * (x - x3) + (x1 - x3) * (y - y3)) / determinant
+        plane_mm = np.clip(w1 * z1 + w2 * z2 + (1 - w1 - w2) * z3, min(z1, z2, z3), max(z1, z2, z3))
+        for first, second in itertools.combinations(corners, 2):
+            if side_use_counts[(min(first, second), max(first, second))] != 1:
+                continue  # an inner side: not on the hull
+            (ax, ay), (bx, by) = floor[first, :2], floor[second, :2]
+            dx, dy = bx - ax, by - ay
+            along_fraction = np.clip(
+                ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0.0, 1.0
+            )
+            distance_mm = np.hypot(x - ax - along_fraction * dx, y - ay - along_fraction * dy)
+            is_nearer = distance_mm < best_distance_mm
+            best_distance_mm[is_nearer], heights_mm[is_nearer] = (
+                distance_mm[is_nearer],
+                plane_mm[is_nearer],
+            )
+    return heights_mm
 
 
 def _peaks(floor: np.ndarray, triangles: list[tuple[int, int, int]], cell_mm: float) -> np.ndarray:

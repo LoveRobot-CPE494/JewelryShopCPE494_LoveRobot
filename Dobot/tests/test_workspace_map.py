@@ -338,11 +338,59 @@ def test_a_touch_a_little_inside_the_box_edge_still_refuses_the_edge_and_margin(
     assert box.check(280.0, 0.0, maps.BOX_TOP - 5, 0.0) == REASON_BELOW_FLOOR
 
 
-def test_a_cell_more_than_30_mm_from_any_floor_point_is_unmeasured() -> None:
+def test_a_cell_more_than_30_mm_from_any_floor_point_is_filled_not_refused() -> None:
+    # ADR-0039: inside the Reach Edge such a cell takes the surface continued from the table.
     flat = maps.build(maps.table())  # y reaches 100
-    assert flat.check(300.0, 125.0, maps.TABLE_Z, 0.0) is None  # 25 mm away
-    assert flat.check(300.0, 140.0, maps.TABLE_Z, 0.0) == REASON_UNMEASURED  # 40 mm away
-    assert flat.check(100.0, 250.0, maps.TABLE_Z, 0.0) == REASON_UNMEASURED  # off the grid
+    for y_mm in (125.0, 140.0, 250.0):  # 25 mm away (measured), 40 mm and 150 mm away (filled)
+        assert flat.check(300.0, y_mm, maps.TABLE_Z, 0.0) is None
+        assert flat.check(300.0, y_mm, maps.TABLE_Z - 1, 0.0) == REASON_BELOW_FLOOR
+    assert flat.check(100.0, 250.0, maps.TABLE_Z, 0.0) is None  # off the old grid, in the edge
+    assert flat.check(100.0, 600.0, maps.TABLE_Z, 0.0) == REASON_OUTSIDE_EDGE  # past the edge
+
+
+def test_a_map_with_no_triangle_to_continue_still_refuses_far_cells_as_unmeasured() -> None:
+    line = maps.build([(260.0, 0.0, -20.0), (300.0, 0.0, -20.0), (340.0, 0.0, -20.0)])
+    assert line.check(300.0, 10.0, -20.0, 0.0) is None  # near a floor point
+    assert line.check(300.0, 100.0, -20.0, 0.0) == REASON_UNMEASURED
+    assert not any(cell for row in line.coverage().filled for cell in row)
+
+
+def test_a_hole_inside_the_floor_points_is_interpolated() -> None:
+    # A plane z = 0.1 x over x 220-380; no points in x 260-340, wider than 30 mm each side.
+    plane = [(x, y, 0.1 * x) for x, y, _ in maps.table() if not 260 < x < 340]
+    sloped = maps.build(plane, margin_mm=5.0)
+    cover = sloped.coverage()
+    i, j = cover.x_axis.index(300.0), cover.y_axis.index(0.0)
+    assert cover.filled[i][j] and not cover.measured[i][j]
+    assert cover.heights[i][j] == pytest.approx(30.0, abs=1.0)  # raised at most 0.5 by margin
+    assert sloped.check(300.0, 0.0, 32.0, 0.0) is None
+    assert sloped.check(300.0, 0.0, 28.0, 0.0) == REASON_BELOW_FLOOR
+
+
+WEDGE_EDGE = ((220.0, -80.0), (480.0, -80.0), (480.0, 80.0), (220.0, 80.0))  # 100 mm past x 380
+
+
+def test_a_wedge_beyond_the_outermost_points_continues_the_surface() -> None:
+    flat = maps.build(maps.table(), edge=WEDGE_EDGE)
+    cover = flat.coverage()
+    i, j = cover.x_axis.index(450.0), cover.y_axis.index(0.0)
+    assert cover.filled[i][j] and not cover.measured[i][j]  # 70 mm past the last point
+    assert flat.check(450.0, 0.0, maps.TABLE_Z, 0.0) is None
+    assert flat.check(450.0, 0.0, maps.TABLE_Z - 1, 0.0) == REASON_BELOW_FLOOR
+    assert flat.check(495.0, 0.0, maps.TABLE_Z, 0.0) == REASON_OUTSIDE_EDGE  # edge unchanged
+
+
+@pytest.mark.parametrize(
+    ("slope", "far_z"),
+    [(0.5, -10.0), (-0.5, -90.0)],  # the height at x 380, the outermost points
+)
+def test_a_steep_slope_is_clamped_to_the_triangle_it_continues(slope: float, far_z: float) -> None:
+    # The plane would reach +35 (or -135) at x 470; the fill stays at the hull triangle's corner.
+    steep = [(x, y, far_z + slope * (x - 380.0)) for x, y, _ in maps.table()]
+    sloped = maps.build(steep, edge=WEDGE_EDGE)
+    assert sloped.floor_height(470.0, 0.0) == pytest.approx(far_z, abs=1e-6)
+    assert sloped.check(470.0, 0.0, far_z, 0.0) is None
+    assert sloped.check(470.0, 0.0, far_z - 1.0, 0.0) == REASON_BELOW_FLOOR
 
 
 def test_the_map_has_no_reach_band_the_reach_edge_is_the_limit() -> None:
@@ -402,9 +450,9 @@ def test_reasons_come_in_a_fixed_order() -> None:
     below = maps.TABLE_Z - 1
     small = maps.build(maps.table(), edge=SMALL_EDGE)
     assert small.check(360.0, 0.0, below, 0.0) == REASON_OUTSIDE_EDGE
-    wide = maps.build(maps.table())
-    assert wide.check(300.0, 140.0, below, 0.0) == REASON_UNMEASURED
-    assert wide.check(300.0, 0.0, below, 0.0) == REASON_BELOW_FLOOR
+    line = maps.build([(260.0, 0.0, -20.0), (300.0, 0.0, -20.0), (340.0, 0.0, -20.0)])
+    assert line.check(300.0, 140.0, below, 0.0) == REASON_UNMEASURED  # nothing to fill it from
+    assert line.check(300.0, 0.0, below, 0.0) == REASON_BELOW_FLOOR
 
 
 def test_non_finite_pose_is_refused() -> None:

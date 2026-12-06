@@ -84,11 +84,12 @@ def test_a_transit_height_above_the_reach_ceiling_is_skipped_in_the_plan() -> No
     assert "above Reach Ceiling" in {step.reason for step in plan if step.reach_mm >= 200.0}
 
 
-def test_unmeasured_floor_is_skipped_with_its_reason() -> None:
+def test_floor_far_from_any_point_is_filled_so_it_is_swept_not_skipped() -> None:
+    # ADR-0039: inside the Reach Edge the map fills unmeasured floor from the points around it.
     far = [(1000.0, 0.0, 0.0), (1010.0, 0.0, 0.0), (1000.0, 10.0, 0.0)]
     plan = sweep.plan_sweep(maps.map_file(far, edge=EDGE), TRANSIT_Z_MM)
-    assert plan and not points(plan)
-    assert "unmeasured" in {step.reason for step in plan}
+    assert points(plan) and "unmeasured" not in {step.reason for step in plan}
+    assert all(step.z_mm == sweep.HOVER_MM for step in points(plan))
 
 
 def test_z_is_25_mm_above_the_floor_surface_from_the_map() -> None:
@@ -108,13 +109,21 @@ def test_the_first_point_and_every_new_row_arrive_from_the_transit_height() -> N
             assert after.is_via_transit
 
 
-def test_a_single_skipped_point_between_two_sent_points_means_a_transit() -> None:
-    hole = [(x, y, z) for x, y, z in FLOOR if not (abs(y) < 15 and 160 < x < 240)]
-    plan = sweep.plan_sweep(maps.map_file(hole, edge=EDGE, unmeasured_mm=15.0), TRANSIT_Z_MM)
+def test_a_single_skipped_point_between_two_sent_points_means_a_transit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class HoleMap(sweep.MeasuredWorkspaceMap):  # the map no longer leaves unmeasured holes
+        def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+            if abs(y_mm) < 15 and 160 < x_mm < 240:
+                return "above Reach Ceiling"
+            return super().check(x_mm, y_mm, z_mm, r_deg)
+
+    monkeypatch.setattr(sweep, "MeasuredWorkspaceMap", HoleMap)
+    plan = sweep.plan_sweep(maps.map_file(FLOOR, edge=EDGE), TRANSIT_Z_MM)
     found = 0
     for index, step in enumerate(plan[1:-1], start=1):
         before, after = plan[index - 1], plan[index + 1]
-        if step.reason == "unmeasured" and before.kind == after.kind == KIND_POINT:
+        if step.reason == "above Reach Ceiling" and before.kind == after.kind == KIND_POINT:
             assert before.row == after.row and after.is_via_transit  # one skipped: up and over
             found += 1
     assert found
