@@ -270,8 +270,56 @@ A real miniature gem on the Packing Station, with a real Cut and Color
 _Avoid_: real gem, block, cube
 
 **Gem Stock**:
-The storage for Gem Pieces on the Packing Station, made up of several Stock Slots
-_Avoid_: storage, inventory, tray (that is the Order Tray)
+The storage for Gem Pieces on the Packing Station. In the game it is made up of several Stock Slots; the real one is the Gem Tray ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md))
+_Avoid_: storage, inventory, tray alone (that is the Order Tray; the real one is the Gem Tray)
+
+**Gem Tray**:
+The real Gem Stock: a tray with 12 Tray Holes ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md))
+_Avoid_: tray alone (that is the Order Tray), rack
+
+**Tray Hole**:
+One of the 12 holes in the Gem Tray, holding one Gem Piece
+_Avoid_: slot (that is the Stock Slot), pocket, cell
+
+**Bow Rod**:
+A rod carrying one Bow, held on by a magnet. The Suction Cup picks it up by the rod
+_Avoid_: bow stick, bow holder
+
+**Bow**:
+The rabbit-shaped bow that decorates the Gift Bag, put on by the arm and held by a magnet on the bag. It is not the ribbon, which people attach by hand
+_Avoid_: rabbit bow, ribbon (that is attached by hand)
+
+**Bow Spot**:
+One of the 4 places where a Bow Rod waits to be picked
+_Avoid_: bow slot, bow hole
+
+**Drop Point**:
+The taught point above the mouth of the Gift Bag where the Suction Cup lets each Gem Piece go
+_Avoid_: drop zone, bag point
+
+**Bow Standby**:
+The taught point near the Gift Bag that the Bow Rod passes on its way into and out of the Bow Point
+_Avoid_: bow approach, pre-bow point
+
+**Bow Point**:
+The taught point where the magnet on the Gift Bag pulls the Bow off the Bow Rod
+_Avoid_: bow drop
+
+**Rod Bin**:
+The taught place where the arm lets an empty Bow Rod fall
+_Avoid_: trash, discard point
+
+**Transit Z**:
+The height the arm rises to before travelling between taught points, so that nothing it carries clips the bag rim. A Teleop Bridge setting
+_Avoid_: safe height, travel height
+
+**Points File**:
+The CSV file on the Robot PC that holds every taught point and whether each Tray Hole and Bow Spot is full. People edit it by hand
+_Avoid_: positions file, teach file
+
+**Pack**:
+The Teleop Bridge command that runs the arm's part of one Packing Sequence: each named Tray Hole to the Drop Point, then, unless left out, one Bow Rod to the Bow Point and the Rod Bin, then Home
+_Avoid_: pick job, routine
 
 **Stock Slot**:
 One position in the Gem Stock for a single Cut + Color. It carries a label people can read and can hold several Gem Pieces
@@ -282,7 +330,7 @@ The number of Gem Pieces of one Cut + Color that the Staff say are in its Stock 
 _Avoid_: quantity, stock level
 
 **Gift Bag**:
-The paper bag on the conveyor. One bag receives every Gem Piece of one Order. Its ribbon is attached by hand before it goes onto the conveyor ([ADR-0005](Docs/adr/0005-paper-gift-bag.md))
+The paper bag on the conveyor. One bag receives every Gem Piece of one Order. Its ribbon is attached by hand before it goes onto the conveyor ([ADR-0005](Docs/adr/0005-paper-gift-bag.md)); the arm adds the Bow ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md))
 _Avoid_: gift box, box
 
 **Suction Cup**:
@@ -294,11 +342,11 @@ The sensor on MG400 input DI2 that detects a Gift Bag in front of the arm, so th
 _Avoid_: bag-stop switch, proximity sensor
 
 **Bag Closer**:
-The mechanism that closes the mouth of the Gift Bag
+The mechanism that closes the mouth of the Gift Bag: a squeezer the conveyor carries the bag through, with no UNO ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md))
 _Avoid_: lid servo, gripper, lid-closing hand
 
 **Hub**:
-The intermediary on the Robot PC that receives Orders from the Quest, then commands the MG400 and the Arduino. Teleop goes to the Teleop Bridge instead ([ADR-0027](Docs/adr/0027-three-pcs-quest-staff-robot.md))
+The intermediary on the Robot PC that receives Orders from the Quest, then commands the MG400. Teleop goes to the Teleop Bridge instead ([ADR-0027](Docs/adr/0027-three-pcs-quest-staff-robot.md))
 _Avoid_: server, orchestrator, backend
 
 ### Remote maintenance
@@ -316,7 +364,7 @@ The Robot PC program that receives Teleop and Robot Panel messages from the Ques
 _Avoid_: relay, teleop server
 
 **Robot PC**:
-The PC wired to the MG400 and the Arduino UNO, home of the Hub and the Teleop Bridge ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md), [ADR-0027](Docs/adr/0027-three-pcs-quest-staff-robot.md))
+The PC wired to the MG400, home of the Hub and the Teleop Bridge ([ADR-0024](Docs/adr/0024-robot-panel-presets-and-robot-status.md), [ADR-0027](Docs/adr/0027-three-pcs-quest-staff-robot.md))
 _Avoid_: Dobot PC, PC3, robot server
 
 **SSH Client**:
