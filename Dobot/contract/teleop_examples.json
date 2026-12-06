@@ -24,6 +24,7 @@
     {"name": "jog_z_minus_1", "message": {"type": "jog", "axis": "z", "step": -1}},
     {"name": "jog_y_plus_50", "message": {"type": "jog", "axis": "y", "step": 50}},
     {"name": "move_to", "message": {"type": "move_to", "x": 300.0, "y": 0.0, "z": 50.0, "r": 0.0}},
+    {"name": "move_path", "message": {"type": "move_path", "points": [{"x": 300.0, "y": 0.0, "z": 50.0, "r": 0.0}, {"x": 300.0, "y": 20.0, "z": 50.0, "r": 0.0}]}},
     {"name": "preset_1", "message": {"type": "preset", "id": 1}}
   ],
   "status": [

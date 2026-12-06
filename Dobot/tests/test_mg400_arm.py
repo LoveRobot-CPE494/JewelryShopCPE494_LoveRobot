@@ -5,7 +5,7 @@ import pytest
 
 from hub.dashboard import TcpDashboard
 from hub.teleop.core import ArmRefusedError, RobotError, clamp_workspace
-from hub.teleop.mg400_arm import MODE_NAMES, MG400Arm
+from hub.teleop.mg400_arm import MODE_NAMES, PATH_BLEND_PCT, PATH_S_PER_POINT, MG400Arm
 from tests.fakes.mg400 import FakeMG400
 
 IDLE, RUNNING, DISABLED, ERROR = (f"0,{{{mode}}},RobotMode();" for mode in (5, 7, 4, 9))
@@ -466,3 +466,124 @@ def test_refused_speed_factor_raises(arm: MG400Arm, fake_mg400: FakeMG400) -> No
 
     with pytest.raises(RobotError, match="SpeedFactor"):
         arm.set_speed(10)
+
+
+# move_path (ADR-0038): every point solved first, then MovL through all of them, blended by CP.
+
+PATH = [(300.0, 0.0, 50.0, 0.0), (300.0, 20.0, 50.0, 0.0), (300.0, 40.0, 50.0, 0.0)]
+
+
+def test_move_path_solves_every_point_then_sends_blended_movl_and_waits(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    fake_mg400.script("RobotMode", IDLE, RUNNING, RUNNING, IDLE)
+
+    arm.move_path(PATH)
+
+    assert fake_motion.received == [
+        "MovL(300.00,0.00,50.00,0.00)",
+        "MovL(300.00,20.00,50.00,0.00)",
+        "MovL(300.00,40.00,50.00,0.00)",
+    ]
+    assert fake_mg400.received == [
+        "InverseSolution(300.0,0.0,50.0,0.0,0,0)",
+        "InverseSolution(300.0,20.0,50.0,0.0,0,0)",
+        "InverseSolution(300.0,40.0,50.0,0.0,0,0)",
+        "RobotMode()",  # pre-move check
+        f"CP({PATH_BLEND_PCT})",
+        "RobotMode()",
+        "RobotMode()",
+        "RobotMode()",
+        "CP(0)",  # restored: later moves are not blended
+    ]
+
+
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["first", "middle", "last"])
+def test_a_point_the_solver_refuses_sends_nothing_and_names_its_index(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400, index: int
+) -> None:
+    replies = [INVERSE_OK] * 3
+    replies[index] = "-1,{},InverseSolution();"
+    fake_mg400.script("InverseSolution", *replies)
+
+    with pytest.raises(ArmRefusedError, match=f"^point {index}: the arm's solver refuses it"):
+        arm.move_path(PATH)
+
+    assert fake_motion.received == []
+    assert not any(c.startswith("CP(") for c in fake_mg400.received)
+
+
+def test_a_refused_movl_mid_path_stops_the_arm_and_raises(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    fake_motion.script("MovL", "0,{},MovL();", "-1,{},MovL();")
+
+    with pytest.raises(RobotError, match="refused MovL"):
+        arm.move_path(PATH)
+
+    assert len(fake_motion.received) == 2  # nothing after the refusal
+    assert "ResetRobot()" in fake_mg400.received
+    assert fake_mg400.received[-1] == "CP(0)"
+
+
+def test_a_link_lost_mid_path_stops_the_arm_without_resending(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    # A reconnect would clear the points already queued and leave an unchecked line to the next.
+    fake_motion.script("MovL", "0,{},MovL();", None)
+
+    with pytest.raises(RobotError, match="link lost"):
+        arm.move_path(PATH)
+
+    assert len(fake_motion.received) == 2  # the dropped one is not sent again
+    assert "ResetRobot()" in fake_mg400.received
+    assert fake_mg400.received[-1] == "CP(0)"
+
+
+def test_a_reset_while_a_path_is_being_sent_sends_no_more_points(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exchange = MG400Arm._exchange
+
+    def stop_after_the_first(port: TcpDashboard, command: str, is_verbose: bool) -> str:
+        reply = exchange(port, command, is_verbose)
+        if command.startswith("MovL"):
+            arm.reset()  # the Bridge's UDP thread on a stop
+        return reply
+
+    monkeypatch.setattr(arm, "_exchange", stop_after_the_first)
+
+    with pytest.raises(RobotError, match="stopped by a reset"):
+        arm.move_path(PATH)
+
+    assert fake_motion.received == ["MovL(300.00,0.00,50.00,0.00)"]
+    assert fake_mg400.received.count("ResetRobot()") == 2
+    assert fake_mg400.received[-1] == "CP(0)"
+
+    monkeypatch.undo()
+    arm.move_path(PATH)  # the next path is not stopped by the old reset
+    assert len(fake_motion.received) == 4
+
+
+def test_a_refused_cp_sends_no_motion(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    fake_mg400.script("CP", "-1,{},CP();")
+
+    with pytest.raises(RobotError, match="refused CP"):
+        arm.move_path(PATH)
+
+    assert fake_motion.received == []
+
+
+def test_a_path_timeout_grows_with_its_points(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_time: FakeTime
+) -> None:
+    fake_mg400.script("RobotMode", IDLE, RUNNING)
+
+    with pytest.raises(RobotError, match="longer than"):
+        arm.move_path(PATH)
+
+    assert "ResetRobot()" in fake_mg400.received
+    limit = 30.0 + len(PATH) * PATH_S_PER_POINT
+    assert limit < fake_time.now < limit + 1

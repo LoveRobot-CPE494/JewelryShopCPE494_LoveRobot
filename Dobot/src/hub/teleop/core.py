@@ -1,9 +1,9 @@
 """Teleop Bridge core: messages and the clock in, `Arm` calls out; no sockets, no threads.
 
 The only safety point for Teleop (ADR-0017): every move is clamped and filtered here. With a
-Workspace Map (ADR-0034), an Engage, jog, move_to or Preset target is checked with it instead of
-the reach and Z clamps: a refused target is not sent, and its reason goes into Robot Status. R is
-clamped either way.
+Workspace Map (ADR-0034), an Engage, jog, move_to, move_path or Preset target is checked with it
+instead of the reach and Z clamps: a refused target is not sent, and its reason goes into Robot
+Status. R is clamped either way. A move_path is sent whole or not at all (ADR-0038).
 
 With a map, the Reach Edge is the reach limit and the arm's own `InverseSolution()`, run before
 every MovJ, caps it (ADR-0036). The estimated reach band applies only while the arm reports that
@@ -17,6 +17,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -45,6 +46,11 @@ PUMP_MODES = ("suck", "off", "blow")  # off = holding: the Gem Piece stays on by
 JOG_STEPS_MM = (1, 10, 50)
 PRESET_MAX_SPEED_PCT = 30  # a Preset never moves faster, whatever the speed setting (ADR-0024)
 PRESET_MAX_WAIT_MS = 60_000
+# move_path (ADR-0038): more points is a malformed message. Segments between neighbours are
+# checked against the Workspace Map every MOVE_PATH_SAMPLE_MM: the map's protocol does not expose
+# its cell size, so this is fixed at half the 5 mm cell of the maps recorded so far.
+MOVE_PATH_MAX_POINTS = 100
+MOVE_PATH_SAMPLE_MM = 2.5
 
 # Safe workspace. The reach band: the reach limit with no Workspace Map, or while the arm's own
 # InverseSolution() check is off (ADR-0036). It is the band probe_reach measured on the real MG400
@@ -99,6 +105,14 @@ class Arm(Protocol):
 
     def move_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
         """Move to a pose (MovJ) and return when it is done."""
+
+    def move_path(self, points: Sequence[Pose]) -> None:
+        """Move through every pose as one blended linear move; return at the last.
+
+        Raises:
+            ArmRefusedError: the arm's own check refused a pose ("point <index>: <reason>");
+                nothing was sent.
+        """
 
     def move_joints(self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) -> None:
         """Move to joint angles (JointMovJ) and return when it is done."""
@@ -192,6 +206,17 @@ def _number(value: Any) -> float:
     if type(value) not in (int, float) or not math.isfinite(value):
         raise ValueError(f"not a finite number: {value!r}")
     return float(value)
+
+
+def _path_points(points: object) -> list[Pose]:
+    if not isinstance(points, list) or not 1 <= len(points) <= MOVE_PATH_MAX_POINTS:
+        raise ValueError(f"points must be a list of 1-{MOVE_PATH_MAX_POINTS} poses")
+    if not all(isinstance(pt, dict) for pt in points):
+        raise ValueError("each point must be an object with x, y, z and r")
+    return [
+        (_number(pt.get("x")), _number(pt.get("y")), _number(pt.get("z")), _number(pt.get("r")))
+        for pt in points
+    ]
 
 
 def _pump_mode(mode: Any) -> str:
@@ -594,6 +619,40 @@ class TeleopCore:
         self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
         self._arm.move_to(*target)
 
+    def _segment_refusal(self, start: Pose, end: Pose) -> str | None:
+        # MovL runs the straight line, so it is checked too, ends excluded (the points were).
+        # With no map the points were clamped into the reach band, but a line between two of
+        # them can still cut inside its inner circle.
+        steps = math.ceil(math.dist(start[:3], end[:3]) / MOVE_PATH_SAMPLE_MM)
+        for step in range(1, steps):
+            fraction = step / steps
+            x, y, z, r = (s + (e - s) * fraction for s, e in zip(start, end, strict=True))
+            if self._workspace_map is None:
+                if not _is_in_reach_band(x, y):
+                    return REASON_OUTSIDE_BAND
+            elif reason := self._map_refusal((x, y, z, r)):
+                return reason
+        return None
+
+    def _move_path(self, points: list[Pose]) -> None:
+        # ADR-0038: every point, then the line between neighbours, passes the checks a move_to
+        # target passes before anything is sent. Points go first, so a refused point is named as
+        # itself, not as the segment leading into it. The arm then checks every point with its
+        # own solver before it moves.
+        self._check_can_move()
+        targets = [self._bounded(*p) for p in points]
+        for index, target in enumerate(targets):
+            if reason := self._map_refusal(target):
+                raise RefusedError(f"point {index}: {reason}")
+        for index, (start, end) in enumerate(pairwise(targets)):
+            if reason := self._segment_refusal(start, end):
+                raise RefusedError(f"segment {index}: {reason}")
+        self._check_not_dragging()
+        self._end_engage()
+        self._filtered = None
+        self._last_sent = targets[-1]  # as in _move_once: a jog builds on it if the pose is unknown
+        self._arm.move_path(targets)
+
     def _start_following(
         self, event: dict[str, Any], robot_origin_mm: tuple[float, float, float]
     ) -> None:
@@ -688,6 +747,8 @@ class TeleopCore:
             self._move_once(
                 float(event["x"]), float(event["y"]), float(event["z"]), float(event["r"])
             )
+        elif kind == "move_path":
+            self._move_path(_path_points(event.get("points")))
         else:
             raise ValueError(f"unknown type: {kind}")
 

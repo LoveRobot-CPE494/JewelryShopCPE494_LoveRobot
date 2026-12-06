@@ -1,7 +1,8 @@
 import json
 import logging
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,8 @@ from hub.teleop.core import (
     DEFAULT_ROBOT_POSE,
     MAX_REACH_MM,
     MIN_REACH_MM,
+    MOVE_PATH_MAX_POINTS,
+    MOVE_PATH_SAMPLE_MM,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
     R_MAX_DEG,
@@ -60,6 +63,8 @@ class FakeArm:
         self.error_id = 0
         self.is_reach_checked = True  # the arm's own solver checks every move (ADR-0036)
         self.reach_refusal: str | None = None
+        self.path_error: Exception | None = None
+        self.during_path: Callable[[], None] | None = None
 
     def reset(self) -> None:
         self.calls.append(("reset",))
@@ -78,6 +83,13 @@ class FakeArm:
         self.calls.append(("move_to", x_mm, y_mm, z_mm, r_deg))
         if self.move_error:
             raise self.move_error
+
+    def move_path(self, points: Sequence[Sequence[float]]) -> None:
+        self.calls.append(("move_path", tuple(tuple(p) for p in points)))
+        if self.during_path:
+            self.during_path()
+        if self.path_error:
+            raise self.path_error
 
     def move_joints(self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) -> None:
         self.calls.append(("move_joints", j1_deg, j2_deg, j3_deg, j4_deg))
@@ -116,6 +128,10 @@ class FakeArm:
     @property
     def moves(self) -> list[tuple[object, ...]]:
         return [call[1:] for call in self.calls if call[0] == "move_to"]
+
+    @property
+    def paths(self) -> list[object]:
+        return [call[1] for call in self.calls if call[0] == "move_path"]
 
     @property
     def outputs(self) -> list[tuple[object, ...]]:
@@ -575,11 +591,12 @@ STOP_BLOCKED = [
     {"type": "home"},
     {"type": "joint", "j1": 10, "j2": 20, "j3": 30},
     {"type": "calibrate", "x": 0.0, "y": 1.0, "z": 0.3},
+    {"type": "move_path", "points": [{"x": 300, "y": 0, "z": 50, "r": 0}]},
 ]
 
 
 def _arm_moved(arm: FakeArm) -> bool:
-    return any(call[0] in ("move_to", "move_joints") for call in arm.calls)
+    return any(call[0] in ("move_to", "move_joints", "move_path") for call in arm.calls)
 
 
 @pytest.mark.parametrize("message", STOP_BLOCKED, ids=lambda m: m["type"])
@@ -2103,3 +2120,192 @@ def test_the_bridge_stops_at_once_on_another_refusal(
 
     assert fake_mg400.received.count("EnableRobot()") == 1
     assert built == []
+
+
+# move_path (ADR-0038): a checked list of points run as one blended move, or nothing at all.
+
+ROW_Y = 80.0  # on the box map's table, clear of the box: every point and segment is allowed
+ROW = [(x, ROW_Y, maps.TABLE_Z, 0.0) for x in (260.0, 280.0, 300.0, 320.0, 340.0)]
+
+
+def send_path(core: TeleopCore, points: Sequence[Sequence[float]]) -> None:
+    send(core, type="move_path", points=[dict(zip("xyzr", p, strict=True)) for p in points])
+    core.tick()
+
+
+def test_move_path_sends_every_point_as_one_path_and_reports_done(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = map_core(arm, clock)
+    send_path(core, ROW)
+
+    assert arm.paths == [tuple(ROW)]
+    assert arm.moves == []
+    assert result_of(core) == ("move_path", "done", "")
+
+
+def test_move_path_ends_engage_and_a_jog_builds_on_its_last_point(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    send(core, type="pump", mode="suck")
+    core.tick()
+    send_path(core, [(260.0, 0.0, 50.0, 0.0), (280.0, 0.0, 50.0, 0.0)])
+    send(core, type="jog", axis="x", step=10)
+    core.tick()
+
+    assert core.status()["pump"] == "off"
+    assert arm.moves == [approx((290.0, 0.0, 50.0, 0.0))]
+
+
+@pytest.mark.parametrize("index", [0, 2, 4], ids=["first", "middle", "last"])
+def test_a_point_the_map_refuses_sends_nothing_and_names_its_index(
+    arm: FakeArm, clock: Clock, index: int
+) -> None:
+    core = map_core(arm, clock)
+    points = list(ROW)
+    points[index] = (300.0, 0.0, maps.TABLE_Z, 0.0)  # inside the box
+    send_path(core, points)
+
+    assert arm.calls == []
+    assert result_of(core) == ("move_path", "refused", f"point {index}: {REASON_BELOW_FLOOR}")
+
+
+def test_a_segment_crossing_the_box_sends_nothing_and_names_its_start(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = map_core(arm, clock)
+    start, end = (300.0, -70.0, maps.TABLE_Z, 0.0), (300.0, 70.0, maps.TABLE_Z, 0.0)
+    assert maps.box_map().check(*start) is None
+    assert maps.box_map().check(*end) is None  # both ends allowed, the line between is not
+    send_path(core, [(260.0, -70.0, maps.TABLE_Z, 0.0), start, end])
+
+    assert arm.calls == []
+    assert result_of(core) == ("move_path", "refused", f"segment 1: {REASON_BELOW_FLOOR}")
+
+
+def test_a_segment_is_checked_at_most_segment_step_apart(arm: FakeArm, clock: Clock) -> None:
+    checked: list[tuple[float, ...]] = []
+
+    class Recording(PlaceholderWorkspaceMap):
+        def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+            checked.append((x_mm, y_mm, z_mm, r_deg))
+            return None
+
+    core = TeleopCore(arm, clock, workspace_map=Recording())
+    send_path(core, [(260.0, 0.0, 50.0, 0.0), (300.0, 0.0, 10.0, 20.0)])
+
+    xs = sorted(p[0] for p in checked)
+    assert xs[0] == 260.0 and xs[-1] == 300.0
+    assert max(b - a for a, b in pairwise(xs)) <= MOVE_PATH_SAMPLE_MM
+    assert arm.paths == [((260.0, 0.0, 50.0, 0.0), (300.0, 0.0, 10.0, 20.0))]
+
+
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["first", "middle", "last"])
+def test_a_solver_refusal_is_reported_as_refused_with_its_index(
+    arm: FakeArm, clock: Clock, index: int
+) -> None:
+    reason = f"point {index}: the arm's solver refuses it: unreachable"
+    arm.path_error = ArmRefusedError(reason)
+    core = map_core(arm, clock)
+    send_path(core, ROW[:3])
+
+    assert result_of(core) == ("move_path", "refused", reason)
+
+
+def test_without_a_map_path_points_are_clamped_like_move_to(core: TeleopCore, arm: FakeArm) -> None:
+    send_path(core, [(300.0, 0.0, 50.0, 0.0), (600.0, 0.0, -500.0, 400.0)])
+
+    assert arm.paths == [((300.0, 0.0, 50.0, 0.0), (MAX_REACH_MM, 0.0, Z_MIN_MM, R_MAX_DEG))]
+
+
+def test_without_a_map_a_segment_inside_the_reach_band_is_refused(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    # Both ends are in the band, but the straight line between them passes near the base.
+    send_path(core, [(100.0, -250.0, 50.0, 0.0), (100.0, 250.0, 50.0, 0.0)])
+
+    assert arm.calls == []
+    assert result_of(core) == ("move_path", "refused", f"segment 0: {REASON_OUTSIDE_BAND}")
+
+
+def _points(count: int) -> list[dict]:
+    return [{"x": 300.0, "y": 0.0, "z": 50.0, "r": 0.0}] * count
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        [],
+        _points(MOVE_PATH_MAX_POINTS + 1),
+        "far",
+        None,
+        [{"x": 300, "y": 0, "z": 50}],
+        [{"x": 300, "y": 0, "z": 50, "r": 0}, {"x": math.nan, "y": 0, "z": 50, "r": 0}],
+        [{"x": 300, "y": math.inf, "z": 50, "r": 0}],
+        [{"x": "far", "y": 0, "z": 50, "r": 0}],
+        [{"x": True, "y": 0, "z": 50, "r": 0}],
+        [[300, 0, 50, 0]],
+    ],
+    ids=["empty", "too_many", "string", "null", "missing_r", "nan", "inf", "text", "bool", "list"],
+)
+def test_a_malformed_move_path_is_refused_and_never_moves(
+    core: TeleopCore, arm: FakeArm, points: object
+) -> None:
+    send(core, type="move_path", points=points)
+    core.tick()
+
+    assert arm.calls == []
+    command, result, reason = result_of(core)
+    assert (command, result) == ("move_path", "refused")
+    assert reason.startswith("bad message")
+
+
+def test_a_move_path_without_points_is_refused(core: TeleopCore, arm: FakeArm) -> None:
+    send(core, type="move_path")
+    core.tick()
+
+    assert arm.calls == []
+    assert result_of(core)[:2] == ("move_path", "refused")
+
+
+def test_a_path_of_the_most_points_is_accepted(core: TeleopCore, arm: FakeArm) -> None:
+    send(core, type="move_path", points=_points(MOVE_PATH_MAX_POINTS))
+    core.tick()
+
+    assert len(arm.paths[0]) == MOVE_PATH_MAX_POINTS
+
+
+def test_move_path_is_refused_in_drag_mode_and_while_a_preset_runs(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    arm.mode = "drag"
+    send_path(core, ROW[:2])
+    assert result_of(core) == ("move_path", "refused", REASON_DRAG_MODE)
+
+    arm.mode = "enabled"
+    send(core, type="preset", id=1)
+    send_path(core, ROW[:2])
+    assert arm.paths == []
+    assert result_of(core)[:2] == ("move_path", "refused")
+
+
+def test_stop_during_a_path_resets_the_arm_and_latches(core: TeleopCore, arm: FakeArm) -> None:
+    arm.during_path = lambda: send(core, type="stop")  # the UDP thread, mid-path
+    send_path(core, [(300.0, 0.0, 50.0, 0.0), (320.0, 0.0, 50.0, 0.0)])
+
+    assert ("reset",) in arm.calls
+    assert core.status()["stop_latched"] is True
+    core.tick()  # the queued stop
+    assert core.status()["last_command"] == "stop"
+
+
+def test_dry_run_logs_a_path_and_reports_done(
+    clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    core = TeleopCore(DryRunArm(), clock, workspace_map=maps.box_map())
+    with caplog.at_level(logging.INFO):
+        send_path(core, ROW)
+
+    assert result_of(core) == ("move_path", "done", "")
+    assert "move_path" in caplog.text

@@ -8,7 +8,7 @@ import math
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from hub.dashboard import Dashboard
 from hub.teleop.core import (
@@ -17,6 +17,7 @@ from hub.teleop.core import (
     JOINT_LIMITS_DEG,
     MAX_REACH_MM,
     MIN_REACH_MM,
+    Pose,
     RobotError,
 )
 
@@ -44,6 +45,13 @@ _START_GRACE_S = 0.3  # a move that never shows RUNNING counts as done after thi
 _RECOVER_SETTLE_S = 0.3
 _ENABLE_SETTLE_S = 1.0
 _BAND_TOLERANCE_MM = 1e-6  # float noise only: the core's clamp lands exactly on the band edge
+# move_path (ADR-0038): MovL per point, blended by the dashboard's CP(ratio) continuous-path
+# setting, 1-100 % (Dobot TCP-IP-4Axis-Python dobot_api.py: DobotApiDashboard.CP, "Set smooth
+# transition ratio", and DobotApiMove.MovL on the motion port). Unverified on our arm: how many
+# mm of corner a ratio cuts (ADR-0038 wants ~0.3 mm), and whether CP(0) is accepted to turn
+# blending back off; the robot-pen test settles both.
+PATH_BLEND_PCT = 20
+PATH_S_PER_POINT = 2.0  # a path's wait grows by this per point over the one-move timeout
 
 
 def is_ok_reply(reply: str) -> bool:
@@ -95,13 +103,21 @@ class MG400Arm:
         self._motion_lock = threading.RLock()
         self._is_inverse_solution_check_on = True  # switches itself off when the firmware lacks it
         self._is_inverse_solution_confirmed = False  # by the probe in enable()
+        self._is_sending_path = False  # move_path is queueing its MovL commands
+        self._is_path_reset = False  # a reset landed while it was: send no more
         dashboard.connect()
         motion.connect()
         logger.info("[OK] connected to the MG400")
 
     def reset(self) -> None:
-        """Stop all motion at once (ResetRobot)."""
+        """Stop all motion at once (ResetRobot), a path still being sent included."""
         self._send_dashboard("ResetRobot()")
+        if self._is_sending_path:
+            # move_path sends no MovL once this flag is set under the motion lock; a second
+            # ResetRobot stops the one that went out between the first and the flag.
+            with self._motion_lock:
+                self._is_path_reset = True
+            self._send_dashboard("ResetRobot()")
 
     def get_pose(self) -> list[float] | None:
         """Return X, Y, Z, R and the rest of GetPose(); empty or None when the reply has none."""
@@ -118,6 +134,34 @@ class MG400Arm:
         """Check the joints with InverseSolution(), MovJ, and by default wait until done."""
         self._check_inverse_solution(x_mm, y_mm, z_mm, r_deg)
         self._run_move(f"MovJ({x_mm:.2f},{y_mm:.2f},{z_mm:.2f},{r_deg:.2f})", is_blocking)
+
+    def move_path(self, points: Sequence[Pose]) -> None:
+        """Solve every pose first, then MovL through all of them blended by CP; wait for the last.
+
+        Raises:
+            ArmRefusedError: InverseSolution() refused a pose, "point <index>: <reason>"; nothing
+                was sent.
+            RobotError: the arm refused a command, alarmed, lost the link or was reset mid-path;
+                it was stopped.
+        """
+        for index, point in enumerate(points):
+            try:
+                self._check_inverse_solution(*point)
+            except ArmRefusedError as error:
+                raise ArmRefusedError(f"point {index}: {error}") from error
+        if self._robot_mode() in (_MODE_ERROR, _MODE_PAUSE, _MODE_DISABLED):
+            self._recover()
+        self._send_checked(f"CP({PATH_BLEND_PCT})")
+        self._is_path_reset = False
+        self._is_sending_path = True
+        try:
+            for x_mm, y_mm, z_mm, r_deg in points:
+                self._send_path_point(f"MovL({x_mm:.2f},{y_mm:.2f},{z_mm:.2f},{r_deg:.2f})")
+            self._is_sending_path = False
+            self._wait_done(self._move_timeout_s + len(points) * PATH_S_PER_POINT)
+        finally:
+            self._is_sending_path = False
+            self._restore_no_blending()
 
     def move_joints(
         self,
@@ -240,8 +284,9 @@ class MG400Arm:
             self._motion.connect()  # clears the motion port's queue and stuck state
         logger.warning("  [recover] done, RobotMode = %s", MODE_NAMES.get(self._robot_mode(), "?"))
 
-    def _wait_done(self) -> None:
+    def _wait_done(self, timeout_s: float | None = None) -> None:
         # Polls RobotMode() instead of Sync(): Sync() never answers once the arm alarms.
+        timeout_s = self._move_timeout_s if timeout_s is None else timeout_s
         start = self._clock()
         has_run = False
         while True:
@@ -256,9 +301,9 @@ class MG400Arm:
             elif mode == _MODE_DISABLED:
                 self._recover()
                 raise RobotError("motors were disabled during the move")
-            if self._clock() - start > self._move_timeout_s:
+            if self._clock() - start > timeout_s:
                 self._send_dashboard("ResetRobot()")
-                raise RobotError(f"move took longer than {self._move_timeout_s} s")
+                raise RobotError(f"move took longer than {timeout_s} s")
             self._sleep(self._poll_s)
 
     def _run_move(self, command: str, is_blocking: bool) -> None:
@@ -271,6 +316,31 @@ class MG400Arm:
             raise RobotError(f"arm refused {command}: {reply}")
         if is_blocking:
             self._wait_done()
+
+    def _send_path_point(self, command: str) -> None:
+        # No reconnect-and-retry as _send does: a reconnect clears the points already queued,
+        # and the arm would then run a straight line from where it is that was never checked.
+        with self._motion_lock:
+            if self._is_path_reset:
+                raise RobotError("the path was stopped by a reset")
+            try:
+                reply = self._exchange(self._motion, command, is_verbose=True)
+            except OSError as error:
+                reply = f"link lost: {error}"
+        if not is_ok_reply(reply):
+            self.reset()  # the points already queued must not run on their own
+            self._recover()
+            raise RobotError(f"arm refused {command}: {reply}")
+
+    def _restore_no_blending(self) -> None:
+        # Every other move waits for the arm anyway, but turn blending off (CP(0)) after a path.
+        try:
+            reply = self._send_dashboard("CP(0)")
+        except OSError as error:
+            logger.warning("  [!] CP(0) failed: %s; the arm may still blend queued moves", error)
+            return
+        if not is_ok_reply(reply):
+            logger.warning("  [!] CP(0) refused: %s; the arm may still blend queued moves", reply)
 
     def _ask_inverse_solution(
         self, x_mm: float, y_mm: float, z_mm: float, r_deg: float
