@@ -162,8 +162,14 @@ def render(path: Path, fig: Figure, is_3d_shown: bool = False) -> bool:
     plan = plan_points(content)
     for number, (x, y) in enumerate(plan, start=1):
         ax2d.plot(x, y, "x", color="white", ms=7, mew=2)
-        ax2d.annotate(str(number), (x, y), color="white", fontsize=7, xytext=(3, 3),
-                      textcoords="offset points")
+        ax2d.annotate(
+            str(number),
+            (x, y),
+            color="white",
+            fontsize=7,
+            xytext=(3, 3),
+            textcoords="offset points",
+        )
     ax2d.set_xlim(xs[0], xs[-1])
     ax2d.set_ylim(ys[0], ys[-1])
     ax2d.set_aspect("equal")

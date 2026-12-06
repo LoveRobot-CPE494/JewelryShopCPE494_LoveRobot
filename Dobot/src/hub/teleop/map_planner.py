@@ -39,9 +39,7 @@ def plan_points(content: MapFile) -> list[tuple[float, float]]:
     # a gap; points outside the edge cannot be reached, their gaps fall to the leftover step.
     grid = grid[inside_reach_edge(content.edge, grid[:, 0], grid[:, 1])]
     chosen = [
-        (float(x), float(y))
-        for x, y in grid
-        if _is_near(gaps, np.array([[x, y]]), radius_mm).any()
+        (float(x), float(y)) for x, y in grid if _is_near(gaps, np.array([[x, y]]), radius_mm).any()
     ]
     if chosen:
         gaps = gaps[~_is_near(gaps, np.array(chosen), radius_mm)]

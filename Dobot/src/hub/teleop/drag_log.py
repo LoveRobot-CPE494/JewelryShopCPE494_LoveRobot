@@ -1,4 +1,4 @@
-"""Drag-log (#424): log the arm pose while the operator drags it by hand.
+r"""Drag-log (#424): log the arm pose while the operator drags it by hand.
 
 The sweep's `--transit-z` must clear the highest z the arm reaches at the far Reach Edge, which
 spot marks miss. `DragLog` reads the pose every `INTERVAL_S` on a background thread, and
@@ -7,7 +7,7 @@ spot marks miss. `DragLog` reads the pose every `INTERVAL_S` on a background thr
 
 The logs also build the Workspace Map's Reach Ceiling (ADR-0037)::
 
-    python -m hub.teleop.drag_log --into-map config\\workspace_map.json drag-log-*.csv
+    python -m hub.teleop.drag_log --into-map config\workspace_map.json drag-log-*.csv
 
 merges every log given (a pattern is expanded here, as Windows shells do not), keeps the highest
 z per `CEILING_BAND_MM` band of distance from the base, and writes it into the map file as
