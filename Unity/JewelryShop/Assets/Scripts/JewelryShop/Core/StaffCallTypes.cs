@@ -12,11 +12,14 @@ namespace JewelryShop.Core
     /// What crosses the link. Customer sends Call and Cancel; Staff sends Answer and Arrived;
     /// either sends HangUp. Resume (Staff to Customer) picks a held call back up after the link
     /// returns. ReturnCard (Staff to Customer) sends the Payment Card to the Card Pocket
-    /// (ADR-0033). Append only: the values are on the wire.
+    /// (ADR-0033). ShowCertificate (Staff to Customer) shows the held Gem's Certificate;
+    /// CertificateNoGem (Customer to Staff) says no Gem is held. Append only: the values are on
+    /// the wire.
     /// </summary>
     public enum StaffCallMessage : byte
     {
-        Call, Cancel, Answer, HangUp, Arrived, Resume, ReturnCard,
+        Call, Cancel, Answer, HangUp, Arrived, Resume, ReturnCard, ShowCertificate,
+        CertificateNoGem,
     }
 
     /// <summary>

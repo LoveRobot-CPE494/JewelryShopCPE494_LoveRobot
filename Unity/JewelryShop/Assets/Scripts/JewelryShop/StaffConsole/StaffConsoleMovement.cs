@@ -1,6 +1,7 @@
 using System.Linq;
 using JewelryShop.Core;
 using JewelryShop.ShortcutConfig;
+using JewelryShop.Storefront;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.EventSystems;
@@ -84,6 +85,9 @@ namespace JewelryShop.StaffConsole
         private float _blendSeconds;
         private Shortcuts _shortcuts;
         private (InputAction Action, int State, string Name)[] _gestures;
+        private StaffLookAtDriver _lookAt;
+        private string _presentStateName;
+        private bool _hasWarnedNoPresent;
         private CameraView _view; // the Staff's V choice; the forced fallback never changes it
         private bool _isAutoFirstPerson; // a squeeze with no room above: first person for now
         private bool _isFovBoosted; // only then does SetFov write, so other writers are left alone
@@ -92,6 +96,36 @@ namespace JewelryShop.StaffConsole
 
         /// <summary>A gesture key started the Animator state with this name.</summary>
         public event System.Action<string> GestureStarted;
+
+        internal void PrepareCertificatePose()
+        {
+            if (_animator == null || _animator.runtimeAnimatorController == null) return;
+            if (IsPlayingTag(GestureTag))
+                _animator.CrossFadeInFixedTime(StaffConsoleIdleVariations.IdleState, _blendSeconds, 0);
+            else
+                _animator.GetBehaviour<StaffConsoleIdleVariations>()?.EndStandby(_animator);
+        }
+
+        /// <summary>
+        /// Play the "present" gesture of the Certificate key. A missing clip (the Animator has no
+        /// such state yet) warns once and does nothing.
+        /// </summary>
+        public void PlayPresent()
+        {
+            if (_animator == null || _animator.runtimeAnimatorController == null ||
+                _animator.GetBool(CertificatePresentationPose.HoldingCertificate)) return;
+            var state = Animator.StringToHash(_presentStateName);
+            if (!_animator.HasState(0, state))
+            {
+                if (!_hasWarnedNoPresent)
+                    Debug.LogWarning($"No Animator state '{_presentStateName}'; the present " +
+                        "gesture is skipped.", this);
+                _hasWarnedNoPresent = true;
+                return;
+            }
+            _animator.CrossFadeInFixedTime(state, _blendSeconds, 0);
+            GestureStarted?.Invoke(_presentStateName);
+        }
 
         /// <summary>Whether the avatar is in or blending with the jump animation.</summary>
         public bool IsJumping => _animator != null && IsPlayingTag(JumpTag);
@@ -128,6 +162,7 @@ namespace JewelryShop.StaffConsole
         private void Reset()
         {
             _animator = GetComponent<Animator>();
+            _lookAt = GetComponent<StaffLookAtDriver>();
         }
 
         private void Awake()
@@ -145,6 +180,7 @@ namespace JewelryShop.StaffConsole
             var gestureMap = _gestureMapConfig != null ? _gestureMapConfig.Settings :
                 GestureMapSettings.Defaults;
             _blendSeconds = gestureMap.BlendSeconds;
+            _presentStateName = gestureMap.PresentStateName;
             var slots = new[]
             {
                 _shortcuts.Staff.Gesture1, _shortcuts.Staff.Gesture2, _shortcuts.Staff.Gesture3,
@@ -395,17 +431,26 @@ namespace JewelryShop.StaffConsole
 
         private bool TryPlayGesture()
         {
+            if (_animator.GetBool(CertificatePresentationPose.HoldingCertificate)) return false;
             foreach (var (action, state, stateName) in _gestures)
             {
                 if (!action.WasPressedThisFrame())
                     continue;
 
-                _animator.CrossFadeInFixedTime(state, _blendSeconds, 0);
-                GestureStarted?.Invoke(stateName);
+                if (_lookAt != null)
+                    _lookAt.PlayGestureWhenAimed(() => PlayGesture(state, stateName));
+                else
+                    PlayGesture(state, stateName);
                 return true;
             }
 
             return false;
+        }
+
+        private void PlayGesture(int state, string stateName)
+        {
+            _animator.CrossFadeInFixedTime(state, _blendSeconds, 0);
+            GestureStarted?.Invoke(stateName);
         }
 
         private bool IsPlayingTag(string tag)

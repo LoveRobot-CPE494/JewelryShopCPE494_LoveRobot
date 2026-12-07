@@ -113,9 +113,7 @@ namespace JewelryShop.Storefront
             }
             _gem = gem;
             _zoneState = default;
-            _flow.Grabbed(new GemDetails(
-                entry.GemName, entry.Key, entry.Carat, entry.Clarity, entry.PriceBaht,
-                entry.ColorQuality, entry.ColorGrade, entry.CutGrade, entry.ClarityExplanation));
+            _flow.Grabbed(entry.Details);
         }
 
         private void ShowContent(GemDetailsContent content)

@@ -420,7 +420,14 @@ namespace JewelryShop.Tests
         private sealed class FakeHelpTarget : IStaffHelpTarget
         {
             public int CardReturns;
+            public int CertificatesShown;
+            public bool HoldsGem = true;
             public void ReturnCardToPocket() => CardReturns++;
+            public bool ShowCertificate()
+            {
+                if (HoldsGem) CertificatesShown++;
+                return HoldsGem;
+            }
         }
 
         [Test]
@@ -491,6 +498,102 @@ namespace JewelryShop.Tests
             StaffHelpRule.Apply(StaffCallMessage.HangUp, target); // not Staff help
 
             Assert.That(target.CardReturns, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ShowCertificate_StaffServing_IsSent()
+        {
+            var staff = ServingStaff();
+            var sentBefore = staff.Link.Sent.Count;
+
+            Assert.That(staff.Session.ShowCertificate(), Is.True);
+
+            Assert.That(staff.Link.Sent[sentBefore], Is.EqualTo(StaffCallMessage.ShowCertificate));
+        }
+
+        [Test]
+        public void ShowCertificate_NotServing_IsRefusedAndNotSent()
+        {
+            var idle = Staff();
+            var customer = Customer();
+
+            Assert.That(idle.Session.ShowCertificate(), Is.False);
+            Assert.That(customer.Session.ShowCertificate(), Is.False);
+            Assert.That(idle.Link.Sent, Is.Empty);
+            Assert.That(customer.Link.Sent, Is.Empty);
+        }
+
+        [Test]
+        public void ShowCertificate_CustomerInCall_ShowsWhenAGemIsHeld()
+        {
+            var customer = Customer();
+            var target = new FakeHelpTarget();
+            customer.Session.HelpRequested += m =>
+                StaffHelpRule.Apply(m, target, customer.Session.ReplyCertificateNoGem);
+            customer.Session.Call();
+            customer.Link.Receive(StaffCallMessage.Answer);
+            customer.Link.Receive(StaffCallMessage.Arrived);
+            var sentBefore = customer.Link.Sent.Count;
+
+            customer.Link.Receive(StaffCallMessage.ShowCertificate);
+
+            Assert.That(target.CertificatesShown, Is.EqualTo(1));
+            Assert.That(customer.Link.Sent.Count, Is.EqualTo(sentBefore));
+        }
+
+        [Test]
+        public void ShowCertificate_CustomerInCall_NoGemRepliesCertificateNoGem()
+        {
+            var customer = Customer();
+            var target = new FakeHelpTarget { HoldsGem = false };
+            customer.Session.HelpRequested += m =>
+                StaffHelpRule.Apply(m, target, customer.Session.ReplyCertificateNoGem);
+            customer.Session.Call();
+            customer.Link.Receive(StaffCallMessage.Answer);
+            customer.Link.Receive(StaffCallMessage.Arrived);
+
+            customer.Link.Receive(StaffCallMessage.ShowCertificate);
+
+            Assert.That(customer.Link.Sent[customer.Link.Sent.Count - 1],
+                Is.EqualTo(StaffCallMessage.CertificateNoGem));
+        }
+
+        [Test]
+        public void ShowCertificate_CustomerNotInCall_IsIgnored()
+        {
+            var customer = Customer();
+            var target = new FakeHelpTarget();
+            customer.Session.HelpRequested += m => StaffHelpRule.Apply(m, target);
+
+            customer.Link.Receive(StaffCallMessage.ShowCertificate); // Idle
+            customer.Session.Call();
+            customer.Link.Receive(StaffCallMessage.ShowCertificate); // Calling
+
+            Assert.That(target.CertificatesShown, Is.Zero);
+        }
+
+        [Test]
+        public void CertificateNoGem_StaffServing_RaisesEvent()
+        {
+            var staff = ServingStaff();
+            var raised = 0;
+            staff.Session.CertificateNoGem += () => raised++;
+
+            staff.Link.Receive(StaffCallMessage.CertificateNoGem);
+
+            Assert.That(raised, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Apply_ShowCertificateWithoutReply_ShowsWithAGemAndDoesNotThrow()
+        {
+            var target = new FakeHelpTarget();
+            StaffHelpRule.Apply(StaffCallMessage.ShowCertificate, target);
+            target.HoldsGem = false;
+            // No reply wired: must not throw.
+            StaffHelpRule.Apply(StaffCallMessage.ShowCertificate, target);
+
+            Assert.That(target.CertificatesShown, Is.EqualTo(1));
         }
     }
 }
