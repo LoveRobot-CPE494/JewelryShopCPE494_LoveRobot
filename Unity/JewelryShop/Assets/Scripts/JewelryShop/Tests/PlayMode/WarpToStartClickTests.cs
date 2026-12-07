@@ -4,15 +4,12 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using JewelryShop.Storefront;
 using NUnit.Framework;
-using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.Utilities;
-using UnityEngine.InputSystem.XR;
 using UnityEngine.TestTools;
-using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 
 namespace JewelryShop.Tests
@@ -26,8 +23,7 @@ namespace JewelryShop.Tests
             ""name"": ""WarpTestController"", ""extend"": ""XRController"", ""format"": ""WARP"",
             ""controls"": [
                 { ""name"": ""stickClick"", ""layout"": ""Button"",
-                  ""usage"": ""Primary2DAxisClick"" },
-                { ""name"": ""secondaryButton"", ""layout"": ""Button"" }
+                  ""usage"": ""Primary2DAxisClick"" }
             ] }";
 
         private sealed class RecordingProvider : TeleportationProvider
@@ -42,7 +38,6 @@ namespace JewelryShop.Tests
         }
 
         private readonly List<InputDevice> _devices = new List<InputDevice>();
-        private readonly List<XRHMD> _disabledHeadsets = new List<XRHMD>();
         private InputSettings.BackgroundBehavior _backgroundBehavior;
         private InputSettings.EditorInputBehaviorInPlayMode _editorInputBehavior;
         private GameObject _root;
@@ -67,11 +62,6 @@ namespace JewelryShop.Tests
             yield return null;
             foreach (var device in _devices) InputSystem.RemoveDevice(device);
             _devices.Clear();
-            foreach (var headset in _disabledHeadsets)
-            {
-                if (headset.added) InputSystem.EnableDevice(headset);
-            }
-            _disabledHeadsets.Clear();
             InputSystem.RemoveLayout(Layout);
             InputSystem.settings.backgroundBehavior = _backgroundBehavior;
             InputSystem.settings.editorInputBehaviorInPlayMode = _editorInputBehavior;
@@ -101,77 +91,6 @@ namespace JewelryShop.Tests
             yield return Hold(click);
 
             Assert.That(provider.Requests, Is.Empty);
-        }
-
-        [UnityTest]
-        public IEnumerator RightB_TrackingReturns_RecentersWithoutWarping()
-        {
-            var (_, provider) = Build(isWired: true);
-            var rigObject = new GameObject("XR Origin");
-            rigObject.SetActive(false);
-            rigObject.transform.SetParent(_root.transform);
-            var rig = rigObject.AddComponent<XROrigin>();
-            rig.Origin = rigObject;
-            rig.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Device;
-            rig.CameraYOffset = 1.6f;
-            var floor = new GameObject("Camera Floor Offset").transform;
-            floor.SetParent(rigObject.transform, false);
-            floor.localPosition = Vector3.up * 1.6f;
-            rig.CameraFloorOffsetObject = floor.gameObject;
-            rig.Camera = new GameObject("Camera").AddComponent<Camera>();
-            rig.Camera.transform.SetParent(floor, false);
-            rig.Camera.transform.localPosition = new Vector3(0.3f, 0.4f, 0.2f);
-            var mediator = rigObject.AddComponent<LocomotionMediator>();
-            rigObject.GetComponent<XRBodyTransformer>().xrOrigin = rig;
-            rigObject.SetActive(true);
-            provider.mediator = mediator;
-
-            // The open Storefront can already have a tracked simulator HMD.
-            foreach (var device in InputSystem.devices)
-            {
-                if (device is XRHMD headset && headset.enabled)
-                {
-                    InputSystem.DisableDevice(headset);
-                    _disabledHeadsets.Add(headset);
-                }
-            }
-
-            var headsetDevice = InputSystem.AddDevice<XRHMD>();
-            _devices.Add(headsetDevice);
-            var leftButton = AddController(CommonUsages.LeftHand, "secondaryButton");
-            var rightButton = AddController(CommonUsages.RightHand, "secondaryButton");
-            yield return null;
-            var initialHeight = rig.CameraInOriginSpaceHeight;
-            Assert.That(initialHeight, Is.Not.EqualTo(1.6f).Within(1e-4f));
-
-            QueueTracking(headsetDevice, isTracked: true);
-            yield return Hold(leftButton);
-            yield return new WaitForSecondsRealtime(0.4f);
-            Assert.That(rig.CameraInOriginSpaceHeight, Is.EqualTo(initialHeight).Within(1e-4f));
-
-            QueueTracking(headsetDevice, isTracked: false);
-            yield return Hold(rightButton);
-            yield return new WaitForSecondsRealtime(0.4f);
-            Assert.That(rig.CameraInOriginSpaceHeight, Is.EqualTo(initialHeight).Within(1e-4f));
-
-            QueueTracking(headsetDevice, isTracked: true);
-            var deadlineSeconds = Time.realtimeSinceStartup + 2f;
-            while (Mathf.Abs(rig.CameraInOriginSpaceHeight - 1.6f) > 1e-4f
-                && Time.realtimeSinceStartup < deadlineSeconds)
-                yield return null;
-
-            Assert.That(rig.CameraInOriginSpaceHeight, Is.EqualTo(1.6f).Within(1e-4f));
-            Assert.That(provider.Requests, Is.Empty);
-        }
-
-        private static void QueueTracking(XRHMD headset, bool isTracked)
-        {
-            using (StateEvent.From(headset, out var inputEvent))
-            {
-                headset.isTracked.WriteValueIntoEvent(isTracked ? 1f : 0f, inputEvent);
-                headset.trackingState.WriteValueIntoEvent(isTracked ? 3 : 0, inputEvent);
-                InputSystem.QueueEvent(inputEvent);
-            }
         }
 
         [UnityTest]
@@ -221,12 +140,12 @@ namespace JewelryShop.Tests
             return (warp, provider);
         }
 
-        private ButtonControl AddController(InternedString hand, string control = "stickClick")
+        private ButtonControl AddController(InternedString hand)
         {
             var device = InputSystem.AddDevice(Layout);
             _devices.Add(device);
             InputSystem.SetDeviceUsage(device, hand);
-            return device.GetChildControl<ButtonControl>(control);
+            return device.GetChildControl<ButtonControl>("stickClick");
         }
 
         // Pressed for several frames, then released.

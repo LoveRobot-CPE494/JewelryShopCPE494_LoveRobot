@@ -692,9 +692,9 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "Recenter",
+                    "name": "NewTurn",
                     "type": "Button",
-                    "id": "e171dc16-6596-4201-ad9e-ec53fc93a185",
+                    "id": "b4c7a1e2-5d38-4f6a-8c91-2e0d7f3a6b58",
                     "expectedControlType": "Button",
                     "processors": "",
                     "interactions": "",
@@ -865,12 +865,12 @@
                 },
                 {
                     "name": "",
-                    "id": "289b9199-b046-47e0-8e7c-d4e8505f064b",
-                    "path": "<XRController>{RightHand}/secondaryButton",
-                    "interactions": "",
+                    "id": "c8e2f5d3-7a14-4b9e-a6d0-91f3e5b2c7a4",
+                    "path": "<XRController>{LeftHand}/secondaryButton",
+                    "interactions": "Hold(duration=2)",
                     "processors": "",
                     "groups": "XR",
-                    "action": "Recenter",
+                    "action": "NewTurn",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
