@@ -1,17 +1,14 @@
-using System.Collections.Generic;
-using System.Linq;
 using JewelryShop.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
-using UnityEngine.XR.Interaction.Toolkit.Attachment;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Storefront
 {
     /// <summary>A Gem Model in the Display Case; flies home to it once released (#77).</summary>
-    public class GemModel : MonoBehaviour
+    public class GemModel : MonoBehaviour, IHandheld
     {
         // The visible child: "Visual" in the shipped prefabs, "Greybox" in the base prefab.
         private const string VisualChildName = "Visual";
@@ -41,8 +38,6 @@ namespace JewelryShop.Storefront
         [SerializeField] private Transform _visuals;
 
         private readonly GemSelectFilter _selectFilter = new GemSelectFilter();
-        private readonly List<(Collider Own, Collider Other)> _ignoredPairs =
-            new List<(Collider Own, Collider Other)>();
         private XRGrabInteractable _grab;
         private TextMeshPro _soldOutTag;
         private Rigidbody _body;
@@ -55,6 +50,9 @@ namespace JewelryShop.Storefront
         private bool _isBodyRestorePending;
         private bool _isAtHome = true;
         private bool _isHomeSettled;
+        private HeldNeighbors _neighbors;
+
+        HeldNeighbors IHandheld.Neighbors => _neighbors;
 
         /// <summary>The catalog entry wired in the Inspector; null until wired.</summary>
         public GemCatalogEntry Entry => _entry;
@@ -91,6 +89,7 @@ namespace JewelryShop.Storefront
         private void Awake()
         {
             _timer = new GemReturnTimer(_returnDelaySeconds, _flightDurationSeconds);
+            _neighbors = new HeldNeighbors(transform, () => _grab != null && _grab.isSelected);
             _home = new Pose(transform.position, transform.rotation);
             _soldOutTag = MakeSoldOutTag();
             _body = GetComponent<Rigidbody>();
@@ -109,15 +108,11 @@ namespace JewelryShop.Storefront
         // Physics moves the held Gem Model to the Controller, so walls and furniture stop it.
         private void ConfigureHeldMovement()
         {
-            _grab.movementType = XRBaseInteractable.MovementType.VelocityTracking;
-            _grab.limitLinearVelocity = true;
-            _grab.maxLinearVelocityDelta = _maxLinearVelocityChangeMetersPerSecond;
-            _grab.limitAngularVelocity = true;
-            _grab.maxAngularVelocityDelta = _maxAngularVelocityChangeRadiansPerSecond;
-            _grab.smoothPosition = false;
-            _grab.smoothRotation = false;
-            // A ray grab pulls it to the Controller: held out on the ray, a shake drifts it (#376).
-            _grab.farAttachMode = InteractableFarAttachMode.Near;
+            if (!TryGetComponent(out HeldObjectLeashBehaviour _))
+                Debug.LogWarning("GemModel: no HeldObjectLeashBehaviour; added one with default "
+                    + "settings. Add it to the prefab to tune them.", this);
+            HeldMovement.Configure(_grab, _maxLinearVelocityChangeMetersPerSecond,
+                _maxAngularVelocityChangeRadiansPerSecond);
             if (_body != null) _body.interpolation = RigidbodyInterpolation.Interpolate;
             if (_visuals == null) _visuals = transform.Find(VisualChildName);
             if (_visuals == null) _visuals = transform.Find(BaseVisualChildName);
@@ -125,10 +120,6 @@ namespace JewelryShop.Storefront
                 Debug.LogWarning("GemModel: no Visual child; held motion may stutter.", this);
             else
                 _grab.predictedVisualsTransform = _visuals;
-            if (TryGetComponent(out HeldObjectLeashBehaviour _)) return;
-            Debug.LogWarning("GemModel: no HeldObjectLeashBehaviour; added one with default "
-                + "settings. Add it to the prefab to tune them.", this);
-            gameObject.AddComponent<HeldObjectLeashBehaviour>();
         }
 
         private void OnEnable()
@@ -151,7 +142,7 @@ namespace JewelryShop.Storefront
             }
             _timer.Grab();
             if (_isFlying) Fly(1f, true); // land it home, not locked in mid-air
-            RestoreNeighborCollisions(); // disabled while held: no select exit may reach us
+            _neighbors.Restore(); // disabled while held: no select exit may reach us
         }
 
         // #355: the Trigger that picks it up must not also click UI behind it. Installed on first
@@ -168,7 +159,7 @@ namespace JewelryShop.Storefront
             _timer.Grab();
             _isFlying = false;
             _isAtHome = false;
-            IgnoreHandheldNeighbors();
+            _neighbors.Ignore();
         }
 
         private void OnReleased(SelectExitEventArgs _)
@@ -177,45 +168,6 @@ namespace JewelryShop.Storefront
             // XRI restored the at-home lock; free the body before XRI's detach throws it.
             if (!_isFlying) ApplyRestingBodyState();
             _isBodyRestorePending = true; // XRI may restore our saved mid-flight state
-        }
-
-        // #378: held and on its way home, it passes through the other Gem Models, the Loupe
-        // and the Payment Card instead of shoving them; walls and furniture still stop it.
-        // Undone once home (or disabled). No layer settings change.
-        // shortcut: only active objects at grab time; one enabled later still collides.
-        private void IgnoreHandheldNeighbors()
-        {
-            var own = GetComponentsInChildren<Collider>();
-            foreach (var other in HandheldColliders())
-            {
-                if (other.transform.IsChildOf(transform)) continue;
-                foreach (var mine in own)
-                {
-                    if (Physics.GetIgnoreCollision(mine, other)) continue; // not ours to undo
-                    Physics.IgnoreCollision(mine, other);
-                    _ignoredPairs.Add((mine, other));
-                }
-            }
-        }
-
-        private static IEnumerable<Collider> HandheldColliders() =>
-            FindObjectsByType<GemModel>(FindObjectsSortMode.None).Cast<Component>()
-                .Concat(FindObjectsByType<PocketItem>(FindObjectsSortMode.None))
-                .Concat(FindObjectsByType<PaymentCard>(FindObjectsSortMode.None))
-                .SelectMany(c => c.GetComponentsInChildren<Collider>());
-
-        private void RestoreNeighborCollisions()
-        {
-            foreach (var (own, other) in _ignoredPairs)
-            {
-                if (own == null || other == null) continue;
-                var holder = other.GetComponentInParent<GemModel>();
-                if (holder != null && holder._grab != null && holder._grab.isSelected)
-                    holder._ignoredPairs.Add((other, own)); // still held: its release undoes it
-                else
-                    Physics.IgnoreCollision(own, other, false);
-            }
-            _ignoredPairs.Clear();
         }
 
         // The tag stays at the Display Case position (a sibling, not a child) while the Gem is held.
@@ -290,7 +242,7 @@ namespace JewelryShop.Storefront
         {
             _isFlying = false;
             ApplyRestingBodyState();
-            RestoreNeighborCollisions();
+            _neighbors.Restore();
             if (_body != null) _body.interpolation = RigidbodyInterpolation.Interpolate;
             if (_body != null && !_isBodyKinematic)
             {
