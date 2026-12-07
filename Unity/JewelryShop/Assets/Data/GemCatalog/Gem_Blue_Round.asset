@@ -16,14 +16,17 @@ MonoBehaviour:
   _cut: 0
   _color: 1
   _carat: 1.15
-  _clarity: VVS
+  _clarity: Eye-clean
   _origin: Sri Lanka
   _priceBaht: 38500
   _startingStockCount: 2
-  _colorQuality: Royal blue
+  _colorQuality: Deep blue
   _colorGrade: 
   _cutGrade: 
-  _clarityExplanation: minute inclusions at 10x
+  _clarityExplanation: no inclusions visible to the naked eye
+  _species: Corundum
+  _mohs: "9"
+  _treatment: Heated
   _inclusionSeed: 102
   _inclusions:
   - Kind: 0

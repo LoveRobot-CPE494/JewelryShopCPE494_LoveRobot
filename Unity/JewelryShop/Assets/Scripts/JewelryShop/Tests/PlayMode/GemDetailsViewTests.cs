@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using JewelryShop.Core;
@@ -7,18 +9,17 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Tests
 {
-    // The Gem Details Panel's tiles follow a real XRI selection, bars included.
+    // The Gem Details Panel's rows, dots and Grade Tag follow a real XRI selection.
     [TestFixture]
     public class GemDetailsViewTests
     {
-        private static readonly string[] TileNames = { "_cut", "_color", "_clarity", "_carat" };
-
         private GameObject _root;
         private XRInteractionManager _manager;
         private XRDirectInteractor _interactor;
@@ -26,6 +27,7 @@ namespace JewelryShop.Tests
         private GemDetailsBehaviour _details;
         private GemDetailsView _view;
         private TMP_Text _headline;
+        private RectTransform _rows;
 
         [SetUp]
         public void SetUp() => _root = new GameObject("GemDetailsViewTestRoot");
@@ -39,67 +41,117 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Open_Diamond_ShowsHeadlineAndColorTileBar()
+        public IEnumerator Open_Diamond_ShowsHeadlineInfoAndFourRows()
         {
-            Build("F");
+            Build();
             yield return null;
             Open();
             yield return null;
 
             Assert.That(_headline.text, Is.EqualTo("0.5 ct Diamond"));
-            Assert.That(Track("_color").gameObject.activeSelf, Is.True);
-            Assert.That(Marker("_color").anchorMin.x, Is.EqualTo(2f / 22f).Within(1e-5f));
+            Assert.That(_rows.childCount, Is.EqualTo(4));
+            Assert.That(Texts(Row(0), "Label"), Is.EqualTo("CUT"));
+            Assert.That(Texts(Row(2), "Label"), Is.EqualTo("CLARITY"));
+            Assert.That(Texts(Row(1), "Sentence"), Is.EqualTo("Looks completely white."));
         }
 
         [UnityTest]
-        public IEnumerator Open_ColorGradeDThenZ_MarkerMovesFromStartToEnd()
+        public IEnumerator Open_DiamondClarity_ElevenDotsGemDotLargestTagNamesTheStep()
         {
-            Build("D");
+            Build();
             yield return null;
             Open();
             yield return null;
-            Assert.That(Marker("_color").anchorMin.x, Is.EqualTo(0f).Within(1e-5f));
 
-            Set(_gem.Entry, "_colorGrade", "Z");
+            var clarity = Row(2);
+            var dots = Active(clarity, "Dot");
+            Assert.That(dots.Count, Is.EqualTo(11));
+            Assert.That(dots[6].sizeDelta.x, Is.GreaterThan(dots[5].sizeDelta.x));
+            Assert.That(dots[6].sizeDelta.x, Is.GreaterThan(dots[10].sizeDelta.x));
+            Assert.That(Active(clarity, "Grade Tag").Count, Is.EqualTo(1));
+            Assert.That(Texts(clarity, "Grade Tag/Tag text"), Is.EqualTo("VS1"));
+            Assert.That(Texts(clarity, "Scale start"), Is.EqualTo("I3"));
+            Assert.That(Texts(clarity, "Scale end"), Is.EqualTo("FL"));
+        }
+
+        [UnityTest]
+        public IEnumerator Open_ClarityAtWorstEnd_TagStaysInsideTheRow()
+        {
+            Build(clarity: "I3");
+            yield return null;
+            Open();
+            yield return null;
+
+            var row = Row(2);
+            var tag = Active(row, "Grade Tag")[0];
+            Assert.That(tag.anchoredPosition.x, Is.GreaterThanOrEqualTo(0f));
+            Assert.That(tag.anchoredPosition.x + tag.sizeDelta.x,
+                Is.LessThanOrEqualTo(((RectTransform)row).sizeDelta.x));
+        }
+
+        [UnityTest]
+        public IEnumerator Open_ColoredGem_CutAndColorRowsHaveNoDotsNoTag()
+        {
+            Build(colorGrade: "", cutGrade: "", clarity: "Eye-clean", colorQuality: "Deep red");
+            yield return null;
+            Open();
+            yield return null;
+
+            foreach (int i in new[] { 0, 1, 3 })
+            {
+                Assert.That(Active(Row(i), "Dot"), Is.Empty, "row " + i);
+                Assert.That(Active(Row(i), "Grade Tag"), Is.Empty, "row " + i);
+            }
+            Assert.That(Active(Row(2), "Dot").Count, Is.EqualTo(4));
+            Assert.That(Texts(Row(1), "Sentence"), Is.EqualTo("Looks deep red in the light."));
+        }
+
+        [UnityTest]
+        public IEnumerator Open_ReopenWithFewerSteps_ExtraDotsHidden()
+        {
+            Build();
+            yield return null;
+            Open();
+            yield return null;
+            Set(_gem.Entry, "_clarity", "Eye-clean");
             Close();
             yield return null;
             Open();
             yield return null;
-            Assert.That(Marker("_color").anchorMin.x, Is.EqualTo(1f).Within(1e-5f));
-            Assert.That(Marker("_color").anchorMax.x, Is.EqualTo(1f).Within(1e-5f));
+
+            Assert.That(Active(Row(2), "Dot").Count, Is.EqualTo(4));
+            Assert.That(_rows.childCount, Is.EqualTo(4));
         }
 
         [UnityTest]
-        public IEnumerator Open_GemWithoutColorGrade_ColorTrackHidden()
+        public IEnumerator Open_WithGround_NavyAtEightyEightPercentWithEdgeAndNoise()
         {
-            Build("");
+            Build();
+            var ground = new GameObject("ground", typeof(Image)).GetComponent<Image>();
+            ground.transform.SetParent(_root.transform, false);
+            Set(_view, "_ground", ground);
             yield return null;
             Open();
             yield return null;
 
-            Assert.That(_details.Flow.IsOpen, Is.True);
-            Assert.That(Track("_color").gameObject.activeSelf, Is.False);
+            Assert.That(ground.color.a, Is.EqualTo(0.88f).Within(1e-3f));
+            Assert.That(ground.color.r, Is.EqualTo(0x0E / 255f).Within(1e-3f));
+            Assert.That(ground.color.g, Is.EqualTo(0x1B / 255f).Within(1e-3f));
+            Assert.That(ground.color.b, Is.EqualTo(0x2B / 255f).Within(1e-3f));
+            Assert.That(ground.transform.Find("Top edge"), Is.Not.Null);
+            Assert.That(ground.transform.Find("Noise"), Is.Not.Null);
+            Assert.That(ground.transform.childCount, Is.EqualTo(2));
         }
 
         [UnityTest]
-        public IEnumerator Open_InvalidGrade_ColorTrackHidden()
+        public IEnumerator Open_UnwiredInfoAndRows_OneWarningPerPieceAndPanelStillWorks()
         {
-            Build("A");
-            yield return null;
-            Open();
-            yield return null;
-
-            Assert.That(Track("_color").gameObject.activeSelf, Is.False);
-        }
-
-        [UnityTest]
-        public IEnumerator Open_UnwiredTile_OneWarningPerPieceAndPanelStillWorks()
-        {
-            Build("F");
-            Set(Tile("_clarity"), "_text", null);
-            Set(_view, "_summary", null);
-            LogAssert.Expect(LogType.Warning, new Regex("summary"));
-            LogAssert.Expect(LogType.Warning, new Regex("clarity text"));
+            Build();
+            Set(_view, "_info", null);
+            Set(_view, "_rows", null);
+            LogAssert.Expect(LogType.Warning, new Regex("info"));
+            LogAssert.Expect(LogType.Warning, new Regex("ground"));
+            LogAssert.Expect(LogType.Warning, new Regex("rows container"));
             yield return null;
             Open();
             yield return null;
@@ -115,7 +167,7 @@ namespace JewelryShop.Tests
         [UnityTest]
         public IEnumerator Open_Sizes_AppliedThroughPanelScale()
         {
-            Build("F");
+            Build();
             var rect = new GameObject("rect", typeof(RectTransform))
                 .GetComponent<RectTransform>();
             rect.SetParent(_root.transform, false);
@@ -125,14 +177,162 @@ namespace JewelryShop.Tests
             Open(); // the panel's first activation enables the view
             yield return null;
 
-            Assert.That(rect.sizeDelta.x, Is.EqualTo(250f).Within(1e-3f));
+            Assert.That(rect.sizeDelta.x, Is.EqualTo(160f).Within(1e-3f));
+            Assert.That(rect.sizeDelta.y, Is.EqualTo(280f).Within(1e-3f));
             Assert.That(_headline.fontSize, Is.EqualTo(15f).Within(1e-3f));
+            Assert.That(Row(0).Find("Sentence").GetComponent<TMP_Text>().fontSize,
+                Is.EqualTo(8f).Within(1e-3f));
+        }
+
+        // The open animation starts the panel at scale 0; sizes must come from the authored
+        // canvas scale, not the live one (here 1 unit = 2 mm).
+        [UnityTest]
+        public IEnumerator Show_PanelScaleZero_RowsAndFontsSizedAsAtFullScale()
+        {
+            Build();
+            var rect = new GameObject("rect", typeof(RectTransform))
+                .GetComponent<RectTransform>();
+            rect.SetParent(_root.transform, false);
+            rect.localScale = Vector3.zero;
+            Set(_view, "_panelRect", rect);
+            Set(_view, "_canvasScale", 0.002f);
+            yield return null;
+            Open();
+            yield return null;
+
+            Assert.That(_headline.fontSize, Is.EqualTo(7.5f).Within(1e-3f));
+            Assert.That(Field<TMP_Text>(_view, "_info").fontSize, Is.EqualTo(4f).Within(1e-3f));
+            Assert.That(Field<TMP_Text>(_view, "_price").fontSize, Is.EqualTo(7.5f).Within(1e-3f));
+            Assert.That(Row(0).Find("Sentence").GetComponent<TMP_Text>().fontSize,
+                Is.EqualTo(4f).Within(1e-3f));
+            Assert.That(Row(0).sizeDelta.x, Is.EqualTo(72f).Within(1e-3f));
+        }
+
+        [UnityTest]
+        public IEnumerator Open_InfoLine_WrapsOntoTwoLines()
+        {
+            Build();
+            yield return null;
+            Open();
+            yield return null;
+
+            Assert.That(Field<TMP_Text>(_view, "_info").textWrappingMode,
+                Is.EqualTo(TextWrappingModes.Normal));
+        }
+
+        [UnityTest]
+        public IEnumerator Open_LongSentence_GradeLineStartsBelowTheWholeSentence()
+        {
+            Build(colorGrade: "", cutGrade: "", clarity: "Eye-clean",
+                colorQuality: "Vivid purplish pink with a very long and wordy name");
+            yield return null;
+            Open();
+            yield return null;
+
+            var sentence = Row(1).Find("Sentence").GetComponent<TMP_Text>();
+            var grade = (RectTransform)Row(1).Find("Grade");
+            Assert.That(sentence.preferredHeight, Is.GreaterThan(sentence.fontSize * 2.5f));
+            Assert.That(-grade.anchoredPosition.y,
+                Is.GreaterThanOrEqualTo(sentence.preferredHeight - 0.01f));
+            for (int i = 0; i < 3; i++)
+                Assert.That(-Row(i + 1).anchoredPosition.y,
+                    Is.GreaterThanOrEqualTo(-Row(i).anchoredPosition.y + Row(i).sizeDelta.y),
+                    "row " + (i + 1));
+        }
+
+        [UnityTest]
+        public IEnumerator Open_WideTag_WidthIsMeasuredAndStaysInsideTheRow()
+        {
+            Build(colorGrade: "", cutGrade: "", clarity: "Heavily included");
+            yield return null;
+            Open();
+            yield return null;
+
+            var row = Row(2);
+            var tag = Active(row, "Grade Tag")[0];
+            var text = row.Find("Grade Tag/Tag text").GetComponent<TMP_Text>();
+            Assert.That(tag.sizeDelta.x,
+                Is.EqualTo(text.GetPreferredValues("Heavily included").x + 5f).Within(0.5f));
+            Assert.That(tag.anchoredPosition.x, Is.GreaterThanOrEqualTo(0f));
+            Assert.That(tag.anchoredPosition.x + tag.sizeDelta.x,
+                Is.LessThanOrEqualTo(row.sizeDelta.x + 1e-3f));
+        }
+
+        [UnityTest]
+        public IEnumerator ShowRows_FewerRowsThanViews_ExtraRowsHidden()
+        {
+            Build();
+            yield return null;
+            Open();
+            yield return null;
+            typeof(GemDetailsView).GetMethod("ShowRows",
+                    BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(_view, new object[]
+                {
+                    new[] { new GemRow("Cut", "s", "g"), new GemRow("Color", "s", "g") },
+                });
+
+            Assert.That(Row(1).gameObject.activeSelf, Is.True);
+            Assert.That(Row(2).gameObject.activeSelf, Is.False);
+            Assert.That(Row(3).gameObject.activeSelf, Is.False);
+        }
+
+        // The behaviour calls Show before it activates the panel, so the rows' texts are built
+        // under an inactive hierarchy and must still be measured once it turns on.
+        [UnityTest]
+        public IEnumerator Show_BeforePanelIsActive_RowsAreMeasuredAfterActivation()
+        {
+            Build();
+            yield return null;
+            var panel = Field<GameObject>(_details, "_panel");
+            _rows.SetParent(panel.transform, false);
+            panel.SetActive(false);
+            var diamond = new GemDetails("Diamond",
+                new GemKey(GemCut.Round, GemColor.Clear), 0.5f, "VS1", 52000, "", "F",
+                "Excellent", "", "Diamond (carbon)", "10", "Untreated", "Botswana");
+            _view.Show(GemDetailsContent.Build(diamond));
+            panel.SetActive(true);
+            yield return null;
+
+            for (int i = 0; i < 4; i++)
+            {
+                var sentence = (RectTransform)Row(i).Find("Sentence");
+                Assert.That(sentence.sizeDelta.y, Is.GreaterThan(0f), "sentence " + i);
+                Assert.That(sentence.GetComponent<TMP_Text>().preferredHeight,
+                    Is.GreaterThan(0f), "measured " + i);
+                if (i > 0)
+                    Assert.That(-Row(i).anchoredPosition.y,
+                        Is.GreaterThanOrEqualTo(-Row(i - 1).anchoredPosition.y
+                            + Row(i - 1).sizeDelta.y), "row " + i);
+            }
+            var tag = Active(Row(2), "Grade Tag")[0];
+            Assert.That(tag.sizeDelta.x, Is.GreaterThan(5f));
+            Assert.That(tag.sizeDelta.x, Is.EqualTo(Row(2).Find("Grade Tag/Tag text")
+                .GetComponent<TMP_Text>().GetPreferredValues("VS1").x + 5f).Within(0.5f));
+        }
+
+        // Rows' bottom plus the header, Price and padding must fit the 16 x 28 cm panel. The
+        // header and Price are prefab text, so their heights are estimated from the 8 mm body
+        // and 15 mm headline sizes: pad 8 + headline 18 + info 2 x 9.6 + gaps 8 + Price 26 + pad 8.
+        [UnityTest]
+        public IEnumerator Open_Diamond_RowsHeightFitsBelowHeaderAndAbovePrice()
+        {
+            Build();
+            yield return null;
+            Open();
+            yield return null;
+
+            const float headerMm = 8f + 18f + 2f * 9.6f + 8f;
+            const float priceAndPaddingMm = 26f + 8f;
+            float rowsBottom = -Row(3).anchoredPosition.y + Row(3).sizeDelta.y;
+            Assert.That(headerMm + rowsBottom + priceAndPaddingMm, Is.LessThanOrEqualTo(280f),
+                "rows " + rowsBottom + " mm");
         }
 
         [UnityTest]
         public IEnumerator Open_ViewUnwiredTextWired_ShowsPlainTextWithoutWarning()
         {
-            Build("F");
+            Build();
             var fallback = NewText("fallback");
             Set(_details, "_view", null);
             Set(_details, "_text", fallback);
@@ -158,13 +358,14 @@ namespace JewelryShop.Tests
                 (IXRSelectInteractable)_gem.GetComponent<XRGrabInteractable>());
         }
 
-        private object Tile(string name) => GetField(_view, name);
+        private RectTransform Row(int index) => (RectTransform)_rows.GetChild(index);
 
-        private RectTransform Track(string name) =>
-            (RectTransform)GetField(Tile(name), "_barTrack");
+        private static string Texts(Transform row, string child) =>
+            row.Find(child).GetComponent<TMP_Text>().text;
 
-        private RectTransform Marker(string name) =>
-            (RectTransform)GetField(Tile(name), "_marker");
+        private static List<RectTransform> Active(Transform row, string child) =>
+            row.Cast<Transform>().Where(t => t.name == child && t.gameObject.activeSelf)
+                .Select(t => (RectTransform)t).ToList();
 
         private TMP_Text NewText(string name)
         {
@@ -173,7 +374,8 @@ namespace JewelryShop.Tests
             return go.GetComponent<TMP_Text>();
         }
 
-        private void Build(string colorGrade)
+        private void Build(string colorGrade = "F", string cutGrade = "Excellent",
+            string clarity = "VS1", string colorQuality = "")
         {
             _manager = new GameObject("manager", typeof(XRInteractionManager))
                 .GetComponent<XRInteractionManager>();
@@ -188,6 +390,9 @@ namespace JewelryShop.Tests
             Set(entry, "_gemName", "Diamond");
             Set(entry, "_carat", 0.5f);
             Set(entry, "_colorGrade", colorGrade);
+            Set(entry, "_cutGrade", cutGrade);
+            Set(entry, "_clarity", clarity);
+            Set(entry, "_colorQuality", colorQuality);
             var gemGo = new GameObject("gem");
             gemGo.SetActive(false);
             gemGo.transform.SetParent(_root.transform);
@@ -206,9 +411,11 @@ namespace JewelryShop.Tests
             _view = viewGo.AddComponent<GemDetailsView>();
             _headline = NewText("headline");
             Set(_view, "_headline", _headline);
-            Set(_view, "_summary", NewText("summary"));
+            Set(_view, "_info", NewText("info"));
             Set(_view, "_price", NewText("price"));
-            foreach (var name in TileNames) WireTile(Tile(name), name);
+            _rows = new GameObject("rows", typeof(RectTransform)).GetComponent<RectTransform>();
+            _rows.SetParent(_root.transform, false);
+            Set(_view, "_rows", _rows);
             viewGo.SetActive(true);
 
             var detailsGo = new GameObject("details");
@@ -221,20 +428,7 @@ namespace JewelryShop.Tests
             detailsGo.SetActive(true);
         }
 
-        private void WireTile(object tile, string name)
-        {
-            foreach (var field in new[]
-                { "_label", "_text", "_subLine", "_barStartLabel", "_barEndLabel" })
-                Set(tile, field, NewText(name + field));
-            var track = new GameObject(name + "Track", typeof(RectTransform))
-                .GetComponent<RectTransform>();
-            track.SetParent(_root.transform, false);
-            var marker = new GameObject(name + "Marker", typeof(RectTransform))
-                .GetComponent<RectTransform>();
-            marker.SetParent(track, false);
-            Set(tile, "_barTrack", track);
-            Set(tile, "_marker", marker);
-        }
+        private static T Field<T>(object target, string field) => (T)GetField(target, field);
 
         private static object GetField(object target, string field) =>
             target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)

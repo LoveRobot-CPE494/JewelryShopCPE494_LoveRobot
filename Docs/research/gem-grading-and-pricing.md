@@ -155,6 +155,8 @@ A **species** is the mineral; a **variety** is a trade name for a color or look 
 | Topaz | colorless, blue (London Blue, Swiss Blue, Sky Blue are trade names for treated blues), imperial | 3.53 | [GIA topaz](https://www.gia.edu/topaz) [R]; trade names [J] |
 | Diamond (C) | D-Z and fancy colors | 3.52 | [16 CFR 23.12](https://www.law.cornell.edu/cfr/text/16/23.12) [R] |
 
+Mohs hardness of the nine shop stones: diamond 10, corundum 9, topaz 8 ([GIA topaz](https://www.gia.edu/topaz) [R]), beryl (emerald) 7.5-8, quartz 7. The panel shows these as `Mohs 7.5–8`.
+
 Other common gems. Each cell is from the GIA gem page linked in the first column [R] unless marked; treatments are from [GIA: gem treatment](https://www.gia.edu/gem-treatment) [R]; AGTA letters as in Finding 6.
 
 | Gem | Species / family, SG | Typical treatments (AGTA code) | Clarity expectation | Main price drivers |

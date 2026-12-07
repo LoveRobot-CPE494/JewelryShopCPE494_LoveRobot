@@ -11,12 +11,15 @@ namespace JewelryShop.Core
         public GemDetails(
             string name, GemKey key, float carat, string clarity, int priceBaht,
             string colorQuality = "", string colorGrade = "", string cutGrade = "",
-            string clarityExplanation = "")
+            string clarityExplanation = "", string species = "", string mohs = "",
+            string treatment = "", string origin = "")
         {
             Name = name; Key = key; Carat = carat; Clarity = clarity ?? "";
             PriceBaht = priceBaht;
             ColorQuality = colorQuality ?? ""; ColorGrade = colorGrade ?? "";
             CutGrade = cutGrade ?? ""; ClarityExplanation = clarityExplanation ?? "";
+            Species = species ?? ""; Mohs = mohs ?? ""; Treatment = treatment ?? "";
+            Origin = origin ?? "";
         }
 
         /// <summary>Display name, the panel heading.</summary>
@@ -45,6 +48,18 @@ namespace JewelryShop.Core
 
         /// <summary>Plain words after the Clarity; empty when there are none.</summary>
         public string ClarityExplanation { get; }
+
+        /// <summary>The mineral, e.g. "Corundum"; empty when unknown.</summary>
+        public string Species { get; }
+
+        /// <summary>Mohs hardness as text, e.g. "7.5–8"; empty when unknown.</summary>
+        public string Mohs { get; }
+
+        /// <summary>The treatment in plain words, e.g. "Heated"; empty when unknown.</summary>
+        public string Treatment { get; }
+
+        /// <summary>Where the Gem comes from; empty when unknown.</summary>
+        public string Origin { get; }
     }
 
     /// <summary>When the Gem Details Panel is open: the held Gem Model entering the Viewing Zone

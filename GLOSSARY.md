@@ -62,6 +62,14 @@ _Avoid_: info card, card (that is the Payment Card), popup, tooltip
 The space in front of and beside the Customer's head where raising a held Gem Model opens the Gem Details Panel. Once open, the panel stays open as the Customer turns their head while the Gem Model is still nearby
 _Avoid_: hitbox, trigger, look zone
 
+**Grade Tag**:
+The label pinned over the Gem's step on a grade scale in the Gem Details Panel
+_Avoid_: badge, tooltip, marker
+
+**Grade Sentence**:
+The plain-words line for a grade in the Gem Details Panel, taken from a fixed table keyed by grade
+_Avoid_: description, caption
+
 **Clarity**:
 How free a Gem is of Inclusions, as a catalog grade such as VS1 or Eye-clean
 _Avoid_: purity, cleanliness
