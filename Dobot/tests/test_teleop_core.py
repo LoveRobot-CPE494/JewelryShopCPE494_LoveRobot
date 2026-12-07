@@ -26,6 +26,7 @@ from hub.teleop.core import (
     TeleopCore,
     load_presets,
 )
+from hub.teleop.pack import PackSettings
 from hub.teleop.workspace_map import (
     REASON_ABOVE_CEILING,
     REASON_BELOW_FLOOR,
@@ -153,8 +154,18 @@ def arm() -> FakeArm:
 
 
 @pytest.fixture
-def core(arm: FakeArm, clock: Clock) -> TeleopCore:
-    return TeleopCore(arm, clock, load_presets(PRESETS_FILE))
+def points_file(tmp_path: Path) -> Path:
+    """A copy of the shipped Points File: `pack` and `refill` write it."""
+    copy = tmp_path / "points.csv"
+    copy.write_bytes((Path(__file__).parents[1] / "points.csv").read_bytes())
+    return copy
+
+
+@pytest.fixture
+def core(arm: FakeArm, clock: Clock, points_file: Path) -> TeleopCore:
+    return TeleopCore(
+        arm, clock, load_presets(PRESETS_FILE), pack_settings=PackSettings(points_file)
+    )
 
 
 def send(core: TeleopCore, **message: object) -> None:
@@ -700,6 +711,7 @@ def test_status_carries_mode_pose_suction_and_last_result(clock: Clock) -> None:
         "reason": "",
         "presets": [],
         "running_preset": None,
+        "pack": None,
     }
 
 
@@ -727,7 +739,7 @@ def test_status_matches_the_shared_examples(clock: Clock) -> None:
         message = example["message"]
         assert message.keys() == status.keys(), example["name"]
         for key, value in message.items():
-            if key != "running_preset":  # null when idle, an object while a Preset runs
+            if key not in ("running_preset", "pack"):  # null when idle, an object while it runs
                 assert type(value) is type(status[key]), (example["name"], key)
 
 
@@ -739,8 +751,9 @@ def send_engaged_if_pump(core: TeleopCore, message: dict) -> None:
 
 @pytest.mark.parametrize("example", EXAMPLES["commands"], ids=lambda e: e["name"])
 def test_every_example_command_is_accepted(
-    core: TeleopCore, caplog: pytest.LogCaptureFixture, example: dict
+    core: TeleopCore, arm: FakeArm, caplog: pytest.LogCaptureFixture, example: dict
 ) -> None:
+    arm.pose = (300.0, 0.0, 50.0, 0.0)  # a pack checks its first leg from the arm's pose
     with caplog.at_level(logging.WARNING):
         send_engaged_if_pump(core, example["message"])
         core.tick()
@@ -752,8 +765,16 @@ def test_every_example_command_is_accepted(
 
 
 @pytest.mark.parametrize("example", EXAMPLES["commands"], ids=lambda e: e["name"])
-def test_dry_run_accepts_every_example_command(clock: Clock, example: dict) -> None:
-    core = TeleopCore(DryRunArm(), clock, load_presets(PRESETS_FILE))
+def test_dry_run_accepts_every_example_command(
+    clock: Clock, example: dict, points_file: Path
+) -> None:
+    core = TeleopCore(
+        DryRunArm(),
+        clock,
+        load_presets(PRESETS_FILE),
+        pack_settings=PackSettings(points_file),
+        dry_run=True,
+    )
     send_engaged_if_pump(core, example["message"])
     core.tick()
 
