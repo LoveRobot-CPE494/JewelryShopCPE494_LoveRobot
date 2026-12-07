@@ -1,11 +1,13 @@
 using JewelryShop.Core;
+using JewelryShop.Networking;
 using UnityEngine;
 
 namespace JewelryShop.Storefront
 {
-    /// <summary>Thin driver for one Front Door (#110): swings its leaves on their hinges when a
-    /// tracked avatar (Customer head, Staff Avatar) is within range, rings the bell, and
-    /// toggles the doorway blocker. Computed locally per device; nothing is synced.</summary>
+    /// <summary>Thin driver for one door, Front or Staff (#110): swings its leaves on their hinges when a
+    /// tracked avatar (Customer head, Staff Avatar, or the Staff Avatar's Quest copy) is within
+    /// range, rings the bell, and toggles the doorway blockers. Computed locally per device;
+    /// nothing is synced.</summary>
     public class DoorBehaviour : MonoBehaviour
     {
         /// <summary>One door leaf and the hinge it swings on.</summary>
@@ -44,10 +46,11 @@ namespace JewelryShop.Storefront
         [SerializeField] private float _closeDelaySeconds = 1.5f;
         [Tooltip("Measured from this point (door centre); falls back to this Transform.")]
         [SerializeField] private Transform _center;
-        [Tooltip("Collider blocking the doorway (and teleport) until fully open.")]
-        [SerializeField] private Collider _doorwayBlocker;
+        [Tooltip("Colliders blocking the doorway until fully open: one for walking and " +
+            "teleport, one on CameraBlocking for the Staff Console camera.")]
+        [SerializeField] private Collider[] _doorwayBlockers;
         [SerializeField] private AudioSource _audio;
-        [Tooltip("Shop bell; empty means silent (one warning).")]
+        [Tooltip("Played once per opening (shop bell, latch); empty means silent (one warning).")]
         [SerializeField] private AudioClip _bell;
 
         private DoorLogic _logic;
@@ -71,21 +74,28 @@ namespace JewelryShop.Storefront
             bool isBellDue = _logic.Tick(IsAnyAvatarInRange(), Time.deltaTime);
             if (_leaves != null)
                 foreach (var leaf in _leaves) leaf.Apply(_logic.OpenFraction);
-            if (_doorwayBlocker != null) _doorwayBlocker.enabled = !_logic.IsDoorwayOpen;
+            if (_doorwayBlockers != null)
+                foreach (var blocker in _doorwayBlockers)
+                    if (blocker != null) blocker.enabled = !_logic.IsDoorwayOpen;
             if (isBellDue && _bell != null && _audio != null) _audio.PlayOneShot(_bell);
         }
 
         private bool IsAnyAvatarInRange()
         {
-            if (_tracked == null) return false;
             Vector3 centerPosition = (_center != null ? _center : transform).position;
+            // The Staff Avatar's Quest copy is spawned at runtime, so it cannot be wired.
+            if (IsInRange(StaffAvatarSpot.Root, centerPosition)) return true;
+            if (_tracked == null) return false;
             foreach (var avatar in _tracked)
-            {
-                if (avatar == null) continue;
-                Vector3 offset = avatar.position - centerPosition;
-                if (DoorLogic.IsWithinHorizontalRange(offset.x, offset.z, _rangeM)) return true;
-            }
+                if (IsInRange(avatar, centerPosition)) return true;
             return false;
+        }
+
+        private bool IsInRange(Transform avatar, Vector3 centerPosition)
+        {
+            if (avatar == null) return false;
+            Vector3 offset = avatar.position - centerPosition;
+            return DoorLogic.IsWithinHorizontalRange(offset.x, offset.z, _rangeM);
         }
     }
 }
