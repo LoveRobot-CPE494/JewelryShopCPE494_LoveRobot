@@ -12,8 +12,8 @@ namespace JewelryShop.Storefront
     public class PocketItem : MonoBehaviour
     {
         [SerializeField] private Pocket _pocket;
-        [Tooltip("Seconds after release before the item flies back.")]
-        [SerializeField] private float _returnDelaySeconds = 3f; // as GemModel
+        [Tooltip("Seconds after release before the item flies back. Keep at zero for the Loupe.")]
+        [SerializeField] private float _returnDelaySeconds;
         [Tooltip("Seconds the fly back takes.")]
         [SerializeField] private float _flightDurationSeconds = 0.5f;
 
@@ -42,6 +42,13 @@ namespace JewelryShop.Storefront
 
         private void OnEnable()
         {
+            // Keep the grab collider from blocking the customer carrying the Loupe.
+            var controller = _pocket != null
+                ? _pocket.GetComponentInParent<CharacterController>()
+                : null;
+            if (controller != null && TryGetComponent<Collider>(out var collider))
+                Physics.IgnoreCollision(controller, collider);
+
             _grab.selectEntered.AddListener(OnGrabbed);
             _grab.selectExited.AddListener(OnReleased);
         }

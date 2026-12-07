@@ -22,10 +22,12 @@ namespace JewelryShop.Tests
         private XRDirectInteractor _loupeHand;
         private PocketItem _loupeItem;
         private Transform _head;
+        private Transform _lensCenter;
         private GemModel _gem;
         private GemDetailsBehaviour _details;
         private LoupeView _loupe;
         private TextMeshProUGUI _legend;
+        private Material _gemMaterial;
 
         [SetUp]
         public void SetUp() => _root = new GameObject("LoupeViewTestRoot");
@@ -35,11 +37,12 @@ namespace JewelryShop.Tests
         {
             // Not DestroyImmediate: TextMeshPro unregisters from its update loop only on a frame.
             Object.Destroy(_root);
+            Object.Destroy(_gemMaterial);
             yield return null;
         }
 
         [UnityTest]
-        public IEnumerator LateUpdate_LoupeHeldAtHeldGem_ShowsCopyWithLegendBehindLoupe()
+        public IEnumerator LateUpdate_GemThroughLoupe_ShowsCopyInLens()
         {
             Build();
             yield return null;
@@ -48,13 +51,48 @@ namespace JewelryShop.Tests
             Assert.That(_loupe.Copy, Is.Null, "Loupe not near, no copy");
 
             yield return HoldLoupeUntilCopy();
+            yield return Settle(() => Mathf.Abs(_lensCenter.position.z - 0.4628f) < 0.0005f);
             Assert.That(_loupe.Copy, Is.Not.Null);
             var size = _loupe.Copy.GetComponentInChildren<MeshRenderer>().bounds.size;
-            Assert.That(Mathf.Max(size.x, size.z), Is.EqualTo(0.20f).Within(0.001f));
+            var expectedSize = 0.048f * _loupe.Copy.localScale.x;
+            Assert.That(Mathf.Max(size.x, Mathf.Max(size.y, size.z)),
+                Is.EqualTo(expectedSize).Within(0.001f));
             Assert.That(_legend.text, Is.EqualTo("Inclusions: pinpoints, needle"));
             Assert.That(_legend.gameObject.activeSelf, Is.True);
-            // Head at the origin, Loupe at z 0.45: the copy is 0.30 m further out on that line.
-            Assert.That(_loupe.Copy.position.z, Is.EqualTo(0.75f).Within(0.001f));
+            Assert.That(_legend.transform.position.y,
+                Is.LessThan(_lensCenter.position.y - 0.04f), "legend clears the bottom rim");
+            Assert.That(_legend.transform.position.z,
+                Is.EqualTo(_lensCenter.position.z - 0.10f).Within(0.001f));
+            var gemOverlay = _loupe.Copy.Find("Gem").GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.That(gemOverlay.GetFloat("_FacetShading"), Is.EqualTo(1f));
+            var tint = gemOverlay.GetColor("_BaseColor");
+            Assert.That(tint.r, Is.EqualTo(0.85f).Within(0.001f));
+            Assert.That(tint.g, Is.EqualTo(0.25f).Within(0.001f));
+            Assert.That(tint.a, Is.EqualTo(1f));
+            var markOverlay = _loupe.Copy.GetComponentsInChildren<MeshRenderer>()[1].sharedMaterial;
+            Assert.That(markOverlay.renderQueue, Is.GreaterThan(gemOverlay.renderQueue));
+            Assert.That(_loupe.Copy.position.z,
+                Is.EqualTo(_lensCenter.position.z - 0.03f).Within(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator Copy_ZoomsOutWithDistanceAndStaysVisibleWhenShiftedSideways()
+        {
+            Build();
+            yield return null;
+            Hold();
+            yield return HoldLoupeUntilCopy();
+
+            var copy = _loupe.Copy;
+            Assert.That(copy, Is.Not.Null);
+            yield return Settle(() => Mathf.Abs(_lensCenter.position.z - 0.4628f) < 0.0005f);
+            yield return null;
+            var nearScale = copy.localScale.x;
+            _loupeHand.transform.position = new Vector3(0.06f, 0f, 0.28f);
+            yield return Settle(() => _loupe.Copy == null || copy.localScale.x < nearScale * 0.8f);
+
+            Assert.That(_loupe.Copy, Is.SameAs(copy));
+            Assert.That(copy.localScale.x, Is.LessThan(nearScale * 0.8f));
         }
 
         [UnityTest]
@@ -66,7 +104,7 @@ namespace JewelryShop.Tests
             yield return HoldLoupeUntilCopy();
             Assert.That(_loupe.Copy, Is.Not.Null);
 
-            _loupeHand.transform.position = new Vector3(0f, 0f, 0.2f); // the grab carries the Loupe
+            _loupeHand.transform.position = new Vector3(0f, 0f, 0.1f); // beyond the hide distance
             yield return Settle(() => _loupe.Copy == null);
 
             Assert.That(_loupe.Copy, Is.Null);
@@ -211,7 +249,7 @@ namespace JewelryShop.Tests
             for (var i = 0; i < 30 && !done(); i++) yield return null;
         }
 
-        // The Gem Model sits at z 0.5, the head at the origin; the Loupe goes gap short of the Gem.
+        // The Gem Model sits at z 0.5; move the lens to its front.
         private void HoldLoupeAt(float gap)
         {
             _loupeHand.transform.position = _loupeItem.transform.position =
@@ -252,6 +290,18 @@ namespace JewelryShop.Tests
             loupeItemGo.AddComponent<Rigidbody>();
             loupeItemGo.AddComponent<XRGrabInteractable>();
             _loupeItem = loupeItemGo.AddComponent<PocketItem>();
+            var loupeGeometry = loupeItemGo.AddComponent<LoupeGeometry>();
+            _lensCenter = Child(loupeItemGo.transform, "Front Rim");
+            _lensCenter.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var frontLens = Child(loupeItemGo.transform, "Front Lens");
+            var backLens = Child(loupeItemGo.transform, "Back Lens");
+            var handle = Child(loupeItemGo.transform, "Handle");
+            Set(loupeGeometry, "_frontRim", _lensCenter);
+            Set(loupeGeometry, "_frontLens", frontLens);
+            Set(loupeGeometry, "_backLens", backLens);
+            Set(loupeGeometry, "_handle", handle);
+            typeof(LoupeGeometry).GetMethod("ApplyDimensions", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(loupeGeometry, null);
             loupeItemGo.SetActive(true);
 
             var entry = ScriptableObject.CreateInstance<GemCatalogEntry>();
@@ -274,6 +324,9 @@ namespace JewelryShop.Tests
             Object.Destroy(visual.GetComponent<Collider>());
             visual.transform.SetParent(gemGo.transform, false);
             visual.transform.localScale = Vector3.one * 0.1f;
+            _gemMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            _gemMaterial.SetColor("_BaseColor", new Color(0.85f, 0.25f, 0.25f, 0.6f));
+            visual.GetComponent<MeshRenderer>().sharedMaterial = _gemMaterial;
             _gem = gemGo.AddComponent<GemModel>();
             Set(_gem, "_entry", entry);
             gemGo.SetActive(true);
@@ -302,7 +355,17 @@ namespace JewelryShop.Tests
             Set(_loupe, "_legend", _legend);
             Set(_loupe, "_inclusionMaterial",
                 new Material(Shader.Find("Universal Render Pipeline/Unlit")));
+            var overlay = new Material(Shader.Find("JewelryShop/LoupeOverlay"));
+            overlay.renderQueue = 4000;
+            Set(_loupe, "_overlayMaterial", overlay);
             loupeGo.SetActive(true);
+        }
+
+        private static Transform Child(Transform parent, string name)
+        {
+            var child = new GameObject(name).transform;
+            child.SetParent(parent, false);
+            return child;
         }
 
         private static void Set(object target, string field, object value) =>
