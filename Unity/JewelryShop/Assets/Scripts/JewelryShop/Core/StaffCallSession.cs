@@ -59,10 +59,14 @@ namespace JewelryShop.Core
         public event Action Unavailable;
 
         /// <summary>
-        /// Customer side: the Staff asked for help (ReturnCard) while In call. Hand it to
-        /// <see cref="StaffHelpRule"/>.
+        /// Customer side: the Staff asked for help (ReturnCard, ShowCertificate) while In call.
+        /// Hand it to <see cref="StaffHelpRule"/>.
         /// </summary>
         public event Action<StaffCallMessage> HelpRequested;
+
+        /// <summary>Staff side: the Customer holds no Gem Model, so no Certificate showed.
+        /// </summary>
+        public event Action CertificateNoGem;
 
         // Answered and not yet hung up: Cheryll is serving (or on her way) while this holds.
         private bool IsCallActive => State == StaffCallState.StaffComing
@@ -123,6 +127,24 @@ namespace JewelryShop.Core
             return true;
         }
 
+        /// <summary>
+        /// Staff: ask the Customer to show the held Gem's Certificate. False, and nothing sent,
+        /// unless Serving.
+        /// </summary>
+        public bool ShowCertificate()
+        {
+            if (_role != StaffCallRole.Staff || State != StaffCallState.Serving) return false;
+            _link.Send(StaffCallMessage.ShowCertificate);
+            return true;
+        }
+
+        /// <summary>Customer: tell the Staff no Gem is held. Ignored unless In call.</summary>
+        public void ReplyCertificateNoGem()
+        {
+            if (_role == StaffCallRole.Customer && State == StaffCallState.InCall)
+                _link.Send(StaffCallMessage.CertificateNoGem);
+        }
+
         /// <summary>Either side: end the call and Cheryll jumps back to the Staff Room.</summary>
         public void HangUp()
         {
@@ -163,7 +185,11 @@ namespace JewelryShop.Core
                     when _role == StaffCallRole.Customer && State == StaffCallState.Idle:
                     SetState(StaffCallState.InCall);
                     break;
-                case StaffCallMessage.ReturnCard
+                case StaffCallMessage.CertificateNoGem
+                    when _role == StaffCallRole.Staff && State == StaffCallState.Serving:
+                    CertificateNoGem?.Invoke();
+                    break;
+                case StaffCallMessage.ReturnCard or StaffCallMessage.ShowCertificate
                     when _role == StaffCallRole.Customer && State == StaffCallState.InCall:
                     HelpRequested?.Invoke(message);
                     break;

@@ -2,96 +2,80 @@ using System;
 
 namespace JewelryShop.Core
 {
-    /// <summary>Tunables of the Loupe-on-Gem rule (ADR-0032). Distances are metres from the
-    /// Loupe to the held Gem Model's centre.</summary>
+    /// <summary>Tunables for aligning a held Gem Model behind the Loupe lens.</summary>
     [Serializable]
     public struct LoupeOnGemSettings
     {
-        /// <summary>The Loupe View shows once the Loupe is this close.</summary>
-        public float ShowDistanceM;
-        /// <summary>It hides only past this (larger than show: no flicker at the edge).</summary>
-        public float HideDistanceM;
-        /// <summary>The copy floats this far behind the Loupe, on the head-to-Loupe line.</summary>
-        public float CopyDistanceM;
-        /// <summary>When on, the Loupe's forward must also point at the Gem Model.</summary>
-        public bool IsFacingRequired;
-        /// <summary>Facing: shows within this angle (degrees) of the Gem Model.</summary>
-        public float ShowAngleDegrees;
-        /// <summary>Facing: hides only past this angle (degrees).</summary>
-        public float HideAngleDegrees;
+        /// <summary>Maximum projected lens radius fraction required to show.</summary>
+        public float ShowRadiusFraction;
+        /// <summary>Maximum Gem distance behind the lens, in metres.</summary>
+        public float ShowMaxBehindM;
+        /// <summary>Hide radius fraction; clamped to at least the show radius.</summary>
+        public float HideRadiusFraction;
+        /// <summary>Hide depth behind the lens; clamped to at least the show depth.</summary>
+        public float HideMaxBehindM;
+        /// <summary>Distance from the lens toward the Customer for the enlarged copy.</summary>
+        public float CopyOffsetM;
 
-        /// <summary>The ADR-0032 defaults.</summary>
         public static LoupeOnGemSettings Defaults => new LoupeOnGemSettings
         {
-            ShowDistanceM = 0.10f,
-            HideDistanceM = 0.15f,
-            CopyDistanceM = 0.30f,
-            IsFacingRequired = false,
-            ShowAngleDegrees = 45f,
-            HideAngleDegrees = 60f,
+            ShowRadiusFraction = 1.25f,
+            ShowMaxBehindM = 0.30f,
+            HideRadiusFraction = 1.75f,
+            HideMaxBehindM = 0.35f,
+            CopyOffsetM = 0.03f,
         };
     }
 
     /// <summary>The rule's answer: shown or not, and where the copy goes.</summary>
     public readonly struct LoupeOnGemResult
     {
-        /// <summary>A result from its parts.</summary>
         public LoupeOnGemResult(bool isShown, InclusionVec3 copyPosition)
         {
             IsShown = isShown;
             CopyPosition = copyPosition;
         }
 
-        /// <summary>True while the Loupe View should show.</summary>
         public bool IsShown { get; }
-        /// <summary>Where the copy goes: behind the Loupe on the head-to-Loupe line.</summary>
         public InclusionVec3 CopyPosition { get; }
     }
 
-    /// <summary>The rule for the Loupe View: a held Loupe held up to a held Gem Model shows the
-    /// copy just behind the Loupe, as if seen through it (ADR-0032).</summary>
+    /// <summary>Shows the enlarged copy only when the held Gem is behind and aligned with the lens.
+    /// </summary>
     public static class LoupeOnGem
     {
-        /// <summary>Returns whether the Loupe View shows and where its copy goes. Feed last
-        /// frame's IsShown back in as <paramref name="wasShown"/>. A hide limit below its show
-        /// limit counts as equal to it, so the view cannot flicker every frame.</summary>
-        public static LoupeOnGemResult Next(InclusionVec3 loupe, InclusionVec3 loupeForward,
-            InclusionVec3 gem, InclusionVec3 head, bool isLoupeHeld, bool isGemHeld,
+        /// <summary>Feed the previous IsShown value back in to apply the wider hide bounds.</summary>
+        public static LoupeOnGemResult Next(InclusionVec3 lens, InclusionVec3 lensForward,
+            float lensRadiusM, InclusionVec3 gem, bool isLoupeHeld, bool isGemHeld,
             bool wasShown, LoupeOnGemSettings settings)
         {
-            var copy = CopyPosition(loupe, loupeForward, head, settings.CopyDistanceM);
-            if (!isLoupeHeld || !isGemHeld) return new LoupeOnGemResult(false, copy);
+            var normalLength = Length(lensForward);
+            var copy = normalLength > 1e-6f
+                ? Add(lens, Scale(lensForward, -settings.CopyOffsetM / normalLength))
+                : lens;
+            if (!isLoupeHeld || !isGemHeld || normalLength <= 1e-6f)
+                return new LoupeOnGemResult(false, copy);
 
-            var toGem = Sub(gem, loupe);
-            var distance = Length(toGem);
-            var isNear = distance <= (wasShown
-                ? Math.Max(settings.HideDistanceM, settings.ShowDistanceM)
-                : settings.ShowDistanceM);
-            if (isNear && settings.IsFacingRequired && distance > 1e-6f)
-            {
-                var cosine = Dot(loupeForward, toGem) / (Length(loupeForward) * distance);
-                var angle = (float)(
-                    Math.Acos(Math.Max(-1f, Math.Min(1f, cosine))) * 180.0 / Math.PI);
-                isNear = angle <= (wasShown
-                    ? Math.Max(settings.HideAngleDegrees, settings.ShowAngleDegrees)
-                    : settings.ShowAngleDegrees);
-            }
-            return new LoupeOnGemResult(isNear, copy);
+            var normal = Scale(lensForward, 1f / normalLength);
+            var fromLens = Sub(gem, lens);
+            var behind = Dot(fromLens, normal);
+            var projected = Sub(fromLens, Scale(normal, behind));
+            var radiusLimit = lensRadiusM * (wasShown
+                ? Math.Max(settings.HideRadiusFraction, settings.ShowRadiusFraction)
+                : settings.ShowRadiusFraction);
+            var depthLimit = wasShown
+                ? Math.Max(settings.HideMaxBehindM, settings.ShowMaxBehindM)
+                : settings.ShowMaxBehindM;
+            var isShown = behind > 0f && behind <= depthLimit
+                && Length(projected) <= Math.Max(0f, radiusLimit);
+            return new LoupeOnGemResult(isShown, copy);
         }
 
-        // Falls back to straight out along the Loupe when the head sits on the Loupe.
-        private static InclusionVec3 CopyPosition(
-            InclusionVec3 loupe, InclusionVec3 forward, InclusionVec3 head, float distance)
-        {
-            var line = Sub(loupe, head);
-            if (Length(line) < 1e-6f) line = forward;
-            var length = Length(line);
-            if (length < 1e-6f) return loupe;
-            var scale = distance / length;
-            return new InclusionVec3(
-                loupe.X + line.X * scale, loupe.Y + line.Y * scale,
-                loupe.Z + line.Z * scale);
-        }
+        private static InclusionVec3 Add(InclusionVec3 a, InclusionVec3 b) =>
+            new InclusionVec3(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+
+        private static InclusionVec3 Scale(InclusionVec3 value, float scale) =>
+            new InclusionVec3(value.X * scale, value.Y * scale, value.Z * scale);
 
         private static InclusionVec3 Sub(InclusionVec3 a, InclusionVec3 b) =>
             new InclusionVec3(a.X - b.X, a.Y - b.Y, a.Z - b.Z);

@@ -46,8 +46,7 @@ NEW_MARGIN_MM = 20.0
 NEW_UNMEASURED_MM = 30.0
 
 HELP = (
-    "keys: D drag on/off, L log pose (drag only), Space floor point, E edge point, "
-    "U undo, Q quit"
+    "keys: D drag on/off, L log pose (drag only), Space floor point, E edge point, U undo, Q quit"
 )
 
 

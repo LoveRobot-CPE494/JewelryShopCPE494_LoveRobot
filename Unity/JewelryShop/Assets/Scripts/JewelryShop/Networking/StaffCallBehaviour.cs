@@ -28,6 +28,7 @@ namespace JewelryShop.Networking
 
         private StaffCallSession _session;
         private string _microphoneText = "";
+        private bool _certificatePresented;
 
         /// <summary>The Staff Link this end uses; null when not wired.</summary>
         public StaffLinkBehaviour Link => _link;
@@ -43,7 +44,7 @@ namespace JewelryShop.Networking
                 enabled = false;
                 return;
             }
-            if (_statusText == null)
+            if (_statusText == null && _legacyStatusText == null)
                 Debug.LogWarning(
                     "StaffCallBehaviour: status text not wired; state is only logged.", this);
             _session = new StaffCallSession(
@@ -51,6 +52,7 @@ namespace JewelryShop.Networking
                 _link.Facade, () => Time.realtimeSinceStartupAsDouble, _link.CheryllSpawner);
             _session.StateChanged += Show;
             _session.Unavailable += ShowUnavailable;
+            _session.CertificateNoGem += ShowNoGem;
             Show(StaffCallState.Idle);
         }
 
@@ -61,6 +63,7 @@ namespace JewelryShop.Networking
             if (_session == null) return;
             _session.StateChanged -= Show;
             _session.Unavailable -= ShowUnavailable;
+            _session.CertificateNoGem -= ShowNoGem;
             _session.Dispose();
         }
 
@@ -84,6 +87,25 @@ namespace JewelryShop.Networking
         }
 
         /// <summary>
+        /// Staff: ask the Customer to show the held Gem's Certificate; false when nothing was
+        /// sent (not Serving), and the status line says why.
+        /// </summary>
+        public bool ShowCertificate()
+        {
+            if (_session != null && _session.ShowCertificate()) return true;
+            if (_session != null) SetText("Certificate works only while Serving a Customer");
+            return false;
+        }
+
+        public void SetCertificatePresented(bool shown)
+        {
+            if (_certificatePresented == shown) return;
+            _certificatePresented = shown;
+            if (_session?.State == StaffCallState.Serving)
+                SetText(ServingText());
+        }
+
+        /// <summary>
         /// Staff: the microphone line shown after "Serving a Customer"; empty hides it.
         /// </summary>
         public void ShowMicrophone(string text)
@@ -97,6 +119,7 @@ namespace JewelryShop.Networking
 
         private string ServingText() => IsHeld
             ? "Serving a Customer (Customer in AR Mode)"
+            : _certificatePresented ? "Certificate shown to Customer"
             : _microphoneText.Length == 0 ? "Serving a Customer"
             : "Serving a Customer - " + _microphoneText;
 
@@ -126,6 +149,8 @@ namespace JewelryShop.Networking
 
         // Runs after Show(Idle), so the message stays on screen until the next state change.
         private void ShowUnavailable() => SetText("Staff is not available right now");
+
+        private void ShowNoGem() => SetText("Customer holds no Gem Model, so no Certificate");
 
         private void SetText(string text)
         {

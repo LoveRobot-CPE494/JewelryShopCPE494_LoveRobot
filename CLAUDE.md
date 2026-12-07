@@ -15,13 +15,11 @@ mechanical change, and say so when you do.
 | 2 | Write the spec | `to-spec` | a `NNN spec: …` issue |
 | 3 | Split into tickets | `to-tickets` | `NNN-MM ticket: …` issues with `blocked_by` edges, `ready-for-agent` + one `area:` label |
 | 4 | Implement | `grab-ticket` (never `implement` / `implement-spec` here) | local changes from a Role sub-agent |
-| 5 | Review | `code-review` | findings fixed with tests green |
+| 5 | Confirm the PR | `code-review` | Run once after the user says the work is okay, before confirming/updating the PR; fix findings and re-review only when a material follow-up change needs it |
 
 Keep stages 1–3 in one context window; `/clear` between tickets at stage 4.
 
-**`code-review` runs after every change, whatever its size** — a ticket, a bug fix, a `tdd`
-slice, a skill or doc edit. `grab-ticket`'s loop runs it inside the sub-agent; work done
-outside `grab-ticket` runs it before being called done.
+**Run `code-review` once at the PR confirmation step, after the user says the work is okay.** Do not repeat it during implementation or after small changes. If the user requests changes after a review, review the new diff once before the next confirmation.
 
 ## Roles
 
@@ -39,7 +37,7 @@ A **Role** is a subagent in `.claude/agents/` (the only list), named
   pushed to `main` directly. Issues are created or edited only when the user asks.
   Every issue and PR carries its labels from the moment it is created: PR labels below, issue labels
   in `Docs/agents/issue-tracker.md`.
-  **Ship:** once `code-review` is clean, write the commit message to `.git/COMMIT_MSG` and the
+  **Ship:** after the user confirms the work is okay and `code-review` is clean, write the commit message to `.git/COMMIT_MSG` and the
   `pr`-skill body to `.git/PR_BODY.md`, then run:
   `git fetch origin`, `git switch -c <branch> origin/main` (local `main` is often stale; skip
   when already on this change's branch),

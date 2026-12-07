@@ -6,9 +6,10 @@
 The window opens with the top view; the "3D on/off" button or the `3` key adds the 3D Floor
 Surface, and the PNG follows. Needs matplotlib (`pip install -e .[map]`); nothing else in the
 hub imports it. It runs beside `--record-map` and only reads the file. Grey comes from one
-mask: every spot inside the Reach Edge with no floor point within `unmeasured_mm`, also beyond
-`coverage()`'s grid; outside the Reach Edge stays plain. Numbered X marks are the suggested
-next floor points (`map_planner`), recomputed on each redraw.
+mask: spots measured (a floor point within `unmeasured_mm`) draw in full colour; spots filled in
+from the floor points around them (ADR-0039) draw in a paler shade of the same colours; outside
+the Reach Edge stays plain. Numbered X marks are the suggested next floor points
+(`map_planner`), recomputed on each redraw.
 """
 
 import argparse
@@ -30,19 +31,15 @@ from hub.teleop.core import load_bridge_workspace_map
 from hub.teleop.map_planner import plan_points
 from hub.teleop.workspace_map import (
     Coverage,
-    MapFile,
     WorkspaceMapError,
-    inside_reach_edge,
     load_map_file,
-    within_coverage_radius,
 )
 
 logger = logging.getLogger("hub.teleop.map_plot")
 
 POLL_S = 0.5
 _DEFAULT_VIEW = (35.0, -120.0)  # 3D elevation and azimuth
-_GAP_GREY = "0.7"  # the unmeasured shade
-_GAP_CELLS = 150  # the gap image has at most this many cells along its longer side
+_FILLED_PALE = 0.55  # how much white covers a filled spot (0 = none, 1 = all white)
 
 
 class Controls:
@@ -74,28 +71,6 @@ class Controls:
             return
         self._button = Button(self._fig.add_axes((0.01, 0.01, 0.09, 0.05)), "3D on/off")
         self._button.on_clicked(lambda _event: self.toggle_3d())
-
-
-def unmeasured_gaps(content: MapFile) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """Return the x and y axes (mm), a mask of the unmeasured spots, and the cell size (mm).
-
-    A spot is unmeasured when it lies inside the Reach Edge with no floor point near; "near" is
-    the map's own rule (`unmeasured_mm`). The grid spans the Reach Edge's bounding box, so a gap
-    beyond `coverage()`'s grid shows too. The plot only: no check uses this.
-    """
-    edge = np.array(content.edge)
-    floor = np.array(content.floor)[:, :2]
-    low_mm, high_mm = edge.min(axis=0), edge.max(axis=0)
-    step_mm = max(content.cell_mm, float((high_mm - low_mm).max()) / _GAP_CELLS)
-    x_mm = np.arange(low_mm[0], high_mm[0] + step_mm, step_mm)
-    y_mm = np.arange(low_mm[1], high_mm[1] + step_mm, step_mm)
-    grid_x, grid_y = np.meshgrid(x_mm, y_mm, indexing="ij")
-    nearest_mm2 = np.full(grid_x.shape, np.inf)
-    for x, y in floor:  # workspace_map's nearest-distance loop is private, so this is its own
-        nearest_mm2 = np.minimum(nearest_mm2, (grid_x - x) ** 2 + (grid_y - y) ** 2)
-    is_near = within_coverage_radius(np.sqrt(nearest_mm2), content.unmeasured_mm)
-    is_gap = inside_reach_edge(content.edge, grid_x, grid_y) & ~is_near
-    return x_mm, y_mm, is_gap, step_mm
 
 
 class FileWatcher:
@@ -146,12 +121,13 @@ def render(path: Path, fig: Figure, is_3d_shown: bool = False) -> bool:
     fig.clf()
     xs, ys = np.array(coverage.x_axis), np.array(coverage.y_axis)
     measured = np.array(coverage.measured, dtype=bool)
-    surface = np.where(measured, np.array(coverage.heights, dtype=float), np.nan)
+    filled = np.array(coverage.filled, dtype=bool) if coverage.filled else np.zeros_like(measured)
+    surface = np.where(measured | filled, np.array(coverage.heights, dtype=float), np.nan)
     floor = np.array(content.floor)
     edge = np.array(coverage.edge + coverage.edge[:1])
 
     if is_3d_shown:
-        z_low = np.nanmin(surface) if measured.any() else float(floor[:, 2].min())
+        z_low = np.nanmin(surface) if (measured | filled).any() else float(floor[:, 2].min())
         ax3d = fig.add_subplot(1, 2, 1, projection="3d")
         grid_x, grid_y = np.meshgrid(xs, ys, indexing="ij")
         ax3d.plot_surface(grid_x, grid_y, surface, cmap="viridis", linewidth=0, alpha=0.9)
@@ -167,23 +143,17 @@ def render(path: Path, fig: Figure, is_3d_shown: bool = False) -> bool:
         ax3d.legend(loc="upper left", fontsize=8)
 
     ax2d = fig.add_subplot(1, 2, 2) if is_3d_shown else fig.add_subplot(1, 1, 1)
-    gap_x_mm, gap_y_mm, is_gap, gap_step_mm = unmeasured_gaps(content)
-    half_mm = gap_step_mm / 2
-    ax2d.imshow(  # grey: every spot inside the Reach Edge with no floor point near
-        np.where(is_gap, 1.0, np.nan).T,
-        origin="lower",
-        extent=(
-            gap_x_mm[0] - half_mm,
-            gap_x_mm[-1] + half_mm,
-            gap_y_mm[0] - half_mm,
-            gap_y_mm[-1] + half_mm,
-        ),
-        cmap=ListedColormap([_GAP_GREY]),
-        interpolation="nearest",
-    )
     extent = (xs[0], xs[-1], ys[0], ys[-1])
     image = ax2d.imshow(
         surface.T, origin="lower", extent=extent, cmap="viridis", interpolation="nearest"
+    )
+    ax2d.imshow(  # a pale veil over the filled spots: estimated, not measured
+        np.where(filled, 1.0, np.nan).T,
+        origin="lower",
+        extent=extent,
+        cmap=ListedColormap(["white"]),
+        alpha=_FILLED_PALE,
+        interpolation="nearest",
     )
     ax2d.plot(edge[:, 0], edge[:, 1], color="black", lw=1.2)
     ax2d.scatter(floor[:-1, 0], floor[:-1, 1], c="red", s=10)
@@ -192,12 +162,18 @@ def render(path: Path, fig: Figure, is_3d_shown: bool = False) -> bool:
     plan = plan_points(content)
     for number, (x, y) in enumerate(plan, start=1):
         ax2d.plot(x, y, "x", color="white", ms=7, mew=2)
-        ax2d.annotate(str(number), (x, y), color="white", fontsize=7, xytext=(3, 3),
-                      textcoords="offset points")
-    ax2d.set_xlim(min(xs[0], gap_x_mm[0]), max(xs[-1], gap_x_mm[-1]))
-    ax2d.set_ylim(min(ys[0], gap_y_mm[0]), max(ys[-1], gap_y_mm[-1]))
+        ax2d.annotate(
+            str(number),
+            (x, y),
+            color="white",
+            fontsize=7,
+            xytext=(3, 3),
+            textcoords="offset points",
+        )
+    ax2d.set_xlim(xs[0], xs[-1])
+    ax2d.set_ylim(ys[0], ys[-1])
     ax2d.set_aspect("equal")
-    ax2d.set_title("Top view: grey = unmeasured")
+    ax2d.set_title("Top view: pale = filled from neighbouring floor points")
     fig.colorbar(image, ax=ax2d, label="Floor Surface Z (mm)")
     to_go = f"{len(plan)} more points → 100 % measured" if plan else "nothing left to mark"
     fig.suptitle(

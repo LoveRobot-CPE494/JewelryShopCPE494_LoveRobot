@@ -29,6 +29,8 @@ namespace JewelryShop.Networking
         private const string MessageName = "StaffCall";
         private const string OrderMessageName = "StaffCallOrder";
         private const string MusicMessageName = "StaffMusicTrack";
+        private const string CertificateMessageName = "StaffCertificate";
+        private const int MaxCertificateBytes = 1024;
         private const string VoiceMessageName = "StaffVoice";
         private byte[] _voiceBuffer = new byte[OpusVoiceCodec.MaxPacketBytes];
         private readonly NetworkManager _networkManager;
@@ -72,6 +74,7 @@ namespace JewelryShop.Networking
 
         /// <inheritdoc />
         public event Action<byte[]> MusicTrackReceived;
+        public event Action<string> CertificateReceived;
 
         public void Connect()
         {
@@ -102,6 +105,13 @@ namespace JewelryShop.Networking
         public void SendOrder(byte[] payload) => SendBytes(OrderMessageName, payload);
 
         public void SendMusicTrack(byte[] payload) => SendBytes(MusicMessageName, payload);
+
+        public void SendCertificate(string text)
+        {
+            if (_settings.IsHost) return;
+            var payload = System.Text.Encoding.UTF8.GetBytes(text);
+            if (payload.Length <= MaxCertificateBytes) SendBytes(CertificateMessageName, payload);
+        }
 
         private void SendBytes(string messageName, byte[] payload)
         {
@@ -135,6 +145,7 @@ namespace JewelryShop.Networking
             messaging.RegisterNamedMessageHandler(MessageName, OnMessage);
             messaging.RegisterNamedMessageHandler(OrderMessageName, OnOrder);
             messaging.RegisterNamedMessageHandler(MusicMessageName, OnMusicTrack);
+            messaging.RegisterNamedMessageHandler(CertificateMessageName, OnCertificate);
             messaging.RegisterNamedMessageHandler(VoiceMessageName, OnVoice);
         }
 
@@ -143,6 +154,14 @@ namespace JewelryShop.Networking
 
         private void OnMusicTrack(ulong senderId, FastBufferReader reader) =>
             ReadBytes(reader, "music track", MusicTrackReceived);
+
+        private void OnCertificate(ulong senderId, FastBufferReader reader)
+        {
+            if (!_settings.IsHost || !TryGetPeerId(out var peerId) || senderId != peerId ||
+                reader.Length > MaxCertificateBytes + sizeof(int)) return;
+            ReadBytes(reader, "certificate", payload =>
+                CertificateReceived?.Invoke(System.Text.Encoding.UTF8.GetString(payload)));
+        }
 
         private static void ReadBytes(
             FastBufferReader reader, string label, Action<byte[]> received)
@@ -206,6 +225,7 @@ namespace JewelryShop.Networking
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(MessageName);
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(OrderMessageName);
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(MusicMessageName);
+            _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(CertificateMessageName);
             _networkManager.CustomMessagingManager?.UnregisterNamedMessageHandler(VoiceMessageName);
             _networkManager.Shutdown();
         }

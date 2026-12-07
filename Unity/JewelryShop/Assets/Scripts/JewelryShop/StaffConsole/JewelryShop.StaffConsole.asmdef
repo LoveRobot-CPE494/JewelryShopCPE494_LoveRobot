@@ -5,6 +5,7 @@
         "JewelryShop.Core",
         "JewelryShop.Networking",
         "JewelryShop.Shortcuts",
+        "JewelryShop.Storefront",
         "Unity.InputSystem",
         "UnityEngine.UI",
         "Unity.TextMeshPro",
