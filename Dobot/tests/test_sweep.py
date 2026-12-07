@@ -8,7 +8,7 @@ import pytest
 from hub.teleop import sweep
 from hub.teleop.core import Z_MAX_MM
 from hub.teleop.sweep import KIND_POINT, KIND_SKIPPED, KIND_TRANSIT, Step
-from hub.teleop.workspace_map import WorkspaceMapError, save_map_file
+from hub.teleop.workspace_map import Coverage, WorkspaceMapError, save_map_file
 from tests import maps
 
 # Floor 10 mm high over x 100-270, y -70-70; the edge is a box 150-260 x -60-60, so the
@@ -18,7 +18,7 @@ EDGE = ((150.0, -60.0), (260.0, -60.0), (260.0, 60.0), (150.0, 60.0))
 FARTHEST_MM = math.hypot(260.0, 60.0)
 
 
-TRANSIT_Z_MM = 100.0  # between the floor (10) + hover and Z_MAX (150)
+TRANSIT_Z_MM = 100.0  # between the floor (10) + hover (5) and Z_MAX (150)
 
 
 def small_plan() -> list[Step]:
@@ -92,43 +92,56 @@ def test_floor_far_from_any_point_is_filled_so_it_is_swept_not_skipped() -> None
     assert all(step.z_mm == sweep.HOVER_MM for step in points(plan))
 
 
-def test_z_is_25_mm_above_the_floor_surface_from_the_map() -> None:
+def test_z_is_5_mm_above_the_floor_surface_from_the_map() -> None:
     content = maps.map_file(FLOOR, edge=EDGE)
     workspace_map = maps.build(FLOOR, edge=EDGE)
     for step in points(sweep.plan_sweep(content, TRANSIT_Z_MM)):
         floor_mm = workspace_map.floor_height(step.x_mm, step.y_mm)
         assert floor_mm is not None and step.z_mm == floor_mm + sweep.HOVER_MM
-    assert points(small_plan())[0].z_mm == 35.0  # floor 10 mm + 25 mm hover
+    assert sweep.HOVER_MM == 5.0
+    assert points(small_plan())[0].z_mm == 15.0  # floor 10 mm + 5 mm hover
 
 
-def test_the_first_point_and_every_new_row_arrive_from_the_transit_height() -> None:
-    pts = points(small_plan())
-    assert pts[0].is_via_transit
-    for before, after in zip(pts, pts[1:], strict=False):
-        if after.row != before.row:
-            assert after.is_via_transit
-
-
-def test_a_single_skipped_point_between_two_sent_points_means_a_transit(
+def test_a_row_is_one_stretch_and_a_skipped_point_splits_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class HoleMap(sweep.MeasuredWorkspaceMap):  # the map no longer leaves unmeasured holes
+    clean = sweep.stretches(small_plan())
+    rows = [group[0].row for group in clean]
+    assert len(rows) == len(set(rows))  # no skip inside a row: one stretch per row
+    assert all(len({step.row for step in group}) == 1 for group in clean)
+
+    class HoleMap(sweep.MeasuredWorkspaceMap):  # a patch the map refuses, away from the row ends
         def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
             if abs(y_mm) < 15 and 160 < x_mm < 240:
                 return "above Reach Ceiling"
             return super().check(x_mm, y_mm, z_mm, r_deg)
 
     monkeypatch.setattr(sweep, "MeasuredWorkspaceMap", HoleMap)
-    plan = sweep.plan_sweep(maps.map_file(FLOOR, edge=EDGE), TRANSIT_Z_MM)
-    found = 0
-    for index, step in enumerate(plan[1:-1], start=1):
-        before, after = plan[index - 1], plan[index + 1]
-        if step.reason == "above Reach Ceiling" and before.kind == after.kind == KIND_POINT:
-            assert before.row == after.row and after.is_via_transit  # one skipped: up and over
-            found += 1
-    assert found
-    low = [step for step in plan if step.kind == KIND_POINT and not step.is_via_transit]
-    assert low  # neighbours with nothing skipped between them stay low
+    split = sweep.stretches(sweep.plan_sweep(maps.map_file(FLOOR, edge=EDGE), TRANSIT_Z_MM))
+    assert len(split) > len(clean)
+    assert any(a[0].row == b[0].row for a, b in zip(split, split[1:], strict=False))
+
+
+def test_a_stretch_has_at_most_the_bridges_path_size() -> None:
+    row = [Step(KIND_POINT, 0, 200.0 + i, 0.0, 15.0, 200.0) for i in range(250)]
+    assert [len(group) for group in sweep.stretches(row)] == [100, 100, 50]
+
+
+def test_the_highest_floor_counts_filled_cells(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One measured cell at 10 mm, one filled-only cell at 77 mm: the transit bound follows 77.
+    coverage = Coverage(
+        x_axis=(200.0, 205.0),
+        y_axis=(0.0,),
+        heights=((10.0,), (77.0,)),
+        measured=((True,), (False,)),
+        edge=EDGE,
+        filled=((False,), (True,)),
+    )
+    monkeypatch.setattr(sweep.MeasuredWorkspaceMap, "coverage", lambda self: coverage)
+    content = maps.map_file(FLOOR, edge=EDGE)
+    assert sweep.highest_floor_mm(content) == 77.0
+    assert sweep.transit_z_problem(content, 77.0 + sweep.HOVER_MM - 0.1)
+    assert sweep.transit_z_problem(content, 77.0 + sweep.HOVER_MM) is None
 
 
 def test_limit_counts_points() -> None:
@@ -158,6 +171,8 @@ class FakeBridge:
         self.refuse_at = refuse_at or set()
         self.alarm, self.alarm_after, self.silent_at = alarm or {}, alarm_after, silent_at
         self.moves = 0
+        self.paths = 0
+        self.refuse_path: dict[int, str] = {}  # nth move_path -> the Bridge's reason
 
     def send(self, message: dict[str, Any]) -> None:
         self.sent.append(message)
@@ -175,6 +190,16 @@ class FakeBridge:
             else:
                 self.pose = (message["x"], message["y"], message["z"], message["r"])
                 self.result = ("move_to", "done", "")
+        elif message["type"] == "move_path":
+            index = self.paths
+            self.paths += 1
+            refusal = self.refuse_path.get(index)
+            if refusal:
+                self.result = ("move_path", "refused", refusal)
+            else:
+                last = message["points"][-1]
+                self.pose = (last["x"], last["y"], last["z"], last["r"])
+                self.result = ("move_path", "done", "")
         elif message["type"] == "release":
             self.result = ("release", "done", "")
 
@@ -211,22 +236,46 @@ def sent_moves(bridge: FakeBridge) -> list[tuple[float, float, float]]:
     return [(move["x"], move["y"], move["z"]) for move in bridge.sent if move["type"] == "move_to"]
 
 
+def sent_paths(bridge: FakeBridge) -> list[list[tuple[float, float, float]]]:
+    return [
+        [(p["x"], p["y"], p["z"]) for p in move["points"]]
+        for move in bridge.sent
+        if move["type"] == "move_path"
+    ]
+
+
+def line(count: int) -> list[Step]:
+    return [Step(KIND_POINT, 1, 200.0, 15.0 * i - 60.0, 15.0, 200.0) for i in range(count)]
+
+
+def row_steps(row: int, limit: int | None = None) -> list[Step]:
+    # The points of one row, in order, as the plan has them.
+    steps = [step for step in points(small_plan()) if step.row == row]
+    return steps[:limit]
+
+
 def types(bridge: FakeBridge) -> list[str]:
     return [move["type"] for move in bridge.sent]
 
 
 def test_the_first_move_goes_up_at_the_reported_pose_then_across_then_down() -> None:
     bridge = FakeBridge(pose=(300.0, 40.0, 50.0, 0.0))
-    steps = sweep.limit_plan(small_plan(), 2)
-    first = points(steps)[0]
+    steps = row_steps(1, 2)
+    first = steps[0]
     records, ended = run(bridge, steps)
     assert ended == ""
-    moves = sent_moves(bridge)
-    assert moves[0] == (300.0, 40.0, TRANSIT_Z_MM)
-    assert moves[1] == (first.x_mm, first.y_mm, TRANSIT_Z_MM)
-    assert moves[2] == (first.x_mm, first.y_mm, first.z_mm)
-    sent = [record for record in records if record.step.kind != KIND_SKIPPED]
-    assert [record.step.kind for record in sent[:3]] == [KIND_TRANSIT, KIND_TRANSIT, KIND_POINT]
+    assert sent_moves(bridge) == [
+        (300.0, 40.0, TRANSIT_Z_MM),
+        (first.x_mm, first.y_mm, TRANSIT_Z_MM),
+    ]
+    # no direct low move_to: the path itself carries the arm down to the first point
+    assert sent_paths(bridge) == [[(s.x_mm, s.y_mm, s.z_mm) for s in steps]]
+    assert [record.step.kind for record in records if record.step.kind != KIND_SKIPPED] == [
+        KIND_TRANSIT,
+        KIND_TRANSIT,
+        KIND_POINT,
+        KIND_POINT,
+    ]
 
 
 def test_no_usable_pose_in_the_first_status_aborts_instead_of_guessing() -> None:
@@ -244,74 +293,140 @@ def test_no_usable_pose_in_the_first_status_aborts_instead_of_guessing() -> None
     assert types(bridge)[-2:] == ["stop", "disable"]
 
 
-def test_every_move_is_sent_in_order_and_waits_for_its_result() -> None:
+def test_a_row_without_refusals_is_one_move_path_and_every_point_is_done() -> None:
     bridge = FakeBridge()
-    steps = sweep.limit_plan(small_plan(), 5)
+    steps = row_steps(1)
     records, ended = run(bridge, steps)
     assert ended == ""
-    done = [record for record in records if record.result == "done"]
-    assert [record.step.kind for record in done].count(KIND_POINT) == 5
-    sent = sent_moves(bridge)
-    assert sent == [
-        (record.step.x_mm, record.step.y_mm, record.step.z_mm)
-        for record in records
-        if record.result == "done"
-    ]
+    assert len(sent_paths(bridge)) == 1 and len(sent_paths(bridge)[0]) == len(steps)
     assert all(move["r"] == 0.0 for move in bridge.sent if move["type"] == "move_to")
+    assert all(p["r"] == 0.0 for m in bridge.sent if m["type"] == "move_path" for p in m["points"])
+    assert [r.result for r in records if r.step.kind == KIND_POINT] == ["done"] * len(steps)
+    assert all(move[2] == TRANSIT_Z_MM for move in sent_moves(bridge))  # only transits
 
 
-def test_a_move_that_never_answers_times_out_and_stops() -> None:
-    # The Bridge keeps the old "done"; its pose is not the target, so it is not this move'step.
-    bridge = FakeBridge(silent_at=2)
-    _, ended = run(bridge, sweep.limit_plan(small_plan(), 5), move_timeout_s=1.0)
-    assert "no answer" in ended
-    assert types(bridge)[-2:] == ["stop", "disable"]
-
-
-def test_a_refused_point_is_logged_with_its_reason_and_the_sweep_goes_on() -> None:
-    bridge = FakeBridge(refuse={2: "solver: no solution"})  # moves 0, 1 are the transit
-    records, ended = run(bridge, sweep.limit_plan(small_plan(), 4))
+def test_each_row_is_its_own_stretch_with_a_transit_between_and_no_low_move_to() -> None:
+    bridge = FakeBridge()
+    steps = sweep.limit_plan(small_plan(), 10_000)
+    _, ended = run(bridge, steps)
     assert ended == ""
-    refused = [record for record in records if record.result == "refused"]
-    assert [(record.step.kind, record.reason) for record in refused] == [
-        (KIND_POINT, "solver: no solution")
-    ]
-    assert [record.result for record in records if record.step.kind == KIND_POINT].count(
-        "done"
-    ) == 3
+    assert len(sent_paths(bridge)) == len({step.row for step in points(steps)})
+    assert all(move[2] == TRANSIT_Z_MM for move in sent_moves(bridge))
+    kinds = [m["type"] for m in bridge.sent if m["type"] in ("move_to", "move_path")]
+    assert kinds == ["move_to", "move_to", "move_path"] * len(sent_paths(bridge))
 
 
-def test_after_a_refusal_the_next_move_is_up_at_the_reported_pose_not_a_low_move() -> None:
-    steps = sweep.limit_plan(small_plan(), 6)
-    pts = points(steps)
-    # two neighbours on one row, both refused; the third point would otherwise be a low move
-    index = next(
-        first
-        for first in range(1, 4)
-        if not any(pts[first + offset].is_via_transit for offset in range(3))
-    )
-    bridge = FakeBridge(
-        refuse_at={(pts[index].x_mm, pts[index].y_mm), (pts[index + 1].x_mm, pts[index + 1].y_mm)}
-    )
+def test_a_refused_point_splits_the_row_and_is_recorded_with_its_reason() -> None:
+    steps = line(10)
+    bridge = FakeBridge()
+    bridge.refuse_path = {0: "point 4: above Reach Ceiling"}
     records, ended = run(bridge, steps)
     assert ended == ""
-    results = [record.result for record in records if record.step.kind == KIND_POINT]
-    assert results[index : index + 2] == ["refused"] * 2
-    moves = sent_moves(bridge)
-    # The arm stayed on pts[index - 1] after the first refusal; after the second it is above
-    # pts[index + 1] (the transit's across move put it there).
-    for refused, here in ((pts[index], pts[index - 1]), (pts[index + 1], pts[index + 1])):
-        at = moves.index((refused.x_mm, refused.y_mm, refused.z_mm))
-        assert moves[at + 1] == (here.x_mm, here.y_mm, TRANSIT_Z_MM)  # up at the reported pose
-    third = moves.index((pts[index + 2].x_mm, pts[index + 2].y_mm, pts[index + 2].z_mm))
-    assert moves[third - 1][2] == TRANSIT_Z_MM  # down from transit, not a low move
+    paths = sent_paths(bridge)
+    xyz = [(s.x_mm, s.y_mm, s.z_mm) for s in steps]
+    # the whole path went first, then points 0-3 and 5-9, each after its own transit
+    assert paths == [xyz, xyz[:4], xyz[5:]]
+    kinds = [m["type"] for m in bridge.sent if m["type"] in ("move_to", "move_path")]
+    assert kinds == ["move_to", "move_to", "move_path"] * 3
+    outcome = [(r.result, r.reason) for r in records if r.step.kind == KIND_POINT]
+    assert outcome.count(("refused", "above Reach Ceiling")) == 1
+    refused = next(r.step for r in records if r.result == "refused")
+    assert (refused.x_mm, refused.y_mm) == (steps[4].x_mm, steps[4].y_mm)
+    assert [result for result, _ in outcome].count("done") == 9
+    assert all(move[2] == TRANSIT_Z_MM for move in sent_moves(bridge))
+    assert types(bridge).count("release") == 2  # the opening one and one after the refusal
 
 
-def test_a_refused_transit_move_stops_the_sweep() -> None:
-    bridge = FakeBridge(refuse={0: "unmeasured"})
-    _, ended = run(bridge, sweep.limit_plan(small_plan(), 4))
+def test_a_refused_segment_splits_there_and_drops_no_point() -> None:
+    # segment 3 is the line from point 3 to point 4: both points are fine on their own
+    steps = line(10)
+    bridge = FakeBridge()
+    bridge.refuse_path = {0: "segment 3: below Floor Surface"}
+    records, ended = run(bridge, steps)
+    assert ended == ""
+    xyz = [(s.x_mm, s.y_mm, s.z_mm) for s in steps]
+    assert sent_paths(bridge) == [xyz, xyz[:4], xyz[4:]]
+    assert [r.result for r in records if r.step.kind == KIND_POINT] == ["done"] * 10
+
+
+def test_two_refused_points_leave_stretches_each_side_and_a_lone_point_is_still_sent() -> None:
+    steps = line(6)
+    bridge = FakeBridge()
+    # first path: point 1 refused -> [0] and [2..5]; then the second one refuses its point 1 (=3)
+    bridge.refuse_path = {0: "point 1: solver", 2: "point 1: solver"}
+    records, ended = run(bridge, steps)
+    assert ended == ""
+    xyz = [(s.x_mm, s.y_mm, s.z_mm) for s in steps]
+    assert sent_paths(bridge) == [xyz, xyz[:1], xyz[2:], xyz[2:3], xyz[4:]]
+    assert [r.result for r in records if r.step.kind == KIND_POINT].count("refused") == 2
+
+
+def test_a_refusal_without_a_point_index_refuses_the_whole_stretch_and_goes_on() -> None:
+    steps = row_steps(1, 3) + row_steps(2, 3)
+    bridge = FakeBridge()
+    bridge.refuse_path = {0: "the arm is busy"}
+    records, ended = run(bridge, steps)
+    assert ended == ""
+    assert len(sent_paths(bridge)) == 2
+    outcome = [r.result for r in records if r.step.kind == KIND_POINT]
+    assert outcome == ["refused"] * 3 + ["done"] * 3
+
+
+def test_a_stretch_with_a_refused_transit_after_a_split_still_ends_the_sweep() -> None:
+    bridge = FakeBridge()
+    bridge.refuse_path = {0: "point 2: x"}
+    bridge.refuse = {4: "solver"}  # transits 0, 1 for the first path; 2, 3 for [0..1]; 4 is next
+    _, ended = run(bridge, line(6))
     assert "transit move refused" in ended
     assert types(bridge)[-2:] == ["stop", "disable"]
+
+
+def test_a_move_path_that_never_answers_times_out_and_stops_and_is_not_recorded() -> None:
+    class Silent(FakeBridge):
+        def send(self, message: dict[str, Any]) -> None:
+            if message["type"] == "move_path":
+                self.sent.append(message)  # the Bridge keeps the old "done" and its old pose
+                return
+            super().send(message)
+
+    bridge = Silent()
+    records, ended = run(bridge, row_steps(1, 4), move_timeout_s=1.0)
+    assert "no answer to a move_path" in ended
+    assert types(bridge)[-2:] == ["stop", "disable"]
+    assert not [r for r in records if r.step.kind == KIND_POINT and r.result == "done"]
+
+
+def test_a_longer_stretch_waits_longer_for_its_path() -> None:
+    class Slow(FakeBridge):
+        def send(self, message: dict[str, Any]) -> None:
+            if message["type"] == "move_path":
+                self.sent.append(message)
+                return
+            super().send(message)
+
+    bridge = Slow()
+    row = [Step(KIND_POINT, 0, 200.0, 20.0 * i - 100.0, 15.0, 200.0) for i in range(11)]  # 200 mm
+    _, ended = run(bridge, row, move_timeout_s=10.0)
+    assert "no answer to a move_path in 20 s" in ended
+
+
+def test_an_alarm_during_a_stretch_does_not_record_its_points_as_done() -> None:
+    bridge = FakeBridge(
+        alarm={"mode": "error", "error_id": 9}, alarm_after=1
+    )  # the alarm shows while the path runs
+    records, ended = run(bridge, row_steps(1, 5))
+    assert "alarm" in ended
+    assert types(bridge)[-2:] == ["stop", "disable"]
+    assert not [r for r in records if r.step.kind == KIND_POINT and r.result == "done"]
+
+
+def test_a_stretch_longer_than_the_bridge_takes_is_sent_as_several_with_transits() -> None:
+    bridge = FakeBridge()
+    row = [Step(KIND_POINT, 0, 200.0, 0.1 * i, 15.0, 200.0) for i in range(120)]
+    _, ended = run(bridge, row)
+    assert ended == ""
+    assert [len(path) for path in sent_paths(bridge)] == [100, 20]
+    assert all(move[2] == TRANSIT_Z_MM for move in sent_moves(bridge))
 
 
 def test_an_alarm_or_a_latched_stop_sends_stop_then_disable_and_never_enable() -> None:
@@ -397,7 +512,8 @@ def test_a_status_without_its_fields_is_an_error_that_stops_the_arm() -> None:
 
 
 def test_csv_and_summary(tmp_path: Path) -> None:
-    bridge = FakeBridge(refuse={5: "solver"})
+    bridge = FakeBridge()
+    bridge.refuse_path = {0: "point 2: solver"}
     records, _ = run(bridge, sweep.limit_plan(small_plan(), 4))
     path = tmp_path / "out.csv"
     sweep.write_csv(path, records)
@@ -425,6 +541,7 @@ def test_dry_plan_sends_nothing_and_limit_applies(
     out = capsys.readouterr().out
     assert "4 points to survey, nothing sent" in out
     assert out.count("point ") == 4
+    assert "1 stretches" in out  # ... (one row of the small map holds more than 4 points)
 
 
 def test_the_udp_link_drains_without_blocking() -> None:
@@ -531,7 +648,7 @@ def test_transit_z_bounds_include_the_exact_boundaries() -> None:
     assert sweep.transit_z_problem(content, float("nan"))
 
 
-@pytest.mark.parametrize("flags", [[], ["--transit-z", "34.9"], ["--transit-z", "150.1"]])
+@pytest.mark.parametrize("flags", [[], ["--transit-z", "14.9"], ["--transit-z", "150.1"]])
 def test_main_refuses_a_missing_or_out_of_bounds_transit_z_before_any_message(
     flags: list[str],
     tmp_path: Path,
@@ -551,7 +668,7 @@ def test_main_refuses_a_missing_or_out_of_bounds_transit_z_before_any_message(
     assert "transit-z" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("value", ["35", "150"])
+@pytest.mark.parametrize("value", ["15", "150"])
 def test_main_accepts_the_boundary_transit_z(value: str, tmp_path: Path) -> None:
     path = tmp_path / "map.json"
     save_map_file(path, maps.map_file(FLOOR, edge=EDGE))
