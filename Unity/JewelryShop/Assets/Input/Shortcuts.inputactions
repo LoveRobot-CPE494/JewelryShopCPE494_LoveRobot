@@ -692,6 +692,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Recenter",
+                    "type": "Button",
+                    "id": "e171dc16-6596-4201-ad9e-ec53fc93a185",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "DevReturnCard",
                     "type": "Button",
                     "id": "89d215f5-fe94-4f55-8916-fb64b907792a",
@@ -851,6 +860,17 @@
                     "processors": "",
                     "groups": "XR",
                     "action": "Warp",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "289b9199-b046-47e0-8e7c-d4e8505f064b",
+                    "path": "<XRController>{RightHand}/secondaryButton",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "XR",
+                    "action": "Recenter",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
