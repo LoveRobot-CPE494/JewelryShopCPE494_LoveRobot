@@ -5,23 +5,27 @@ using UnityEngine;
 namespace JewelryShop.Storefront
 {
     /// <summary>The Loupe View (ADR-0029, ADR-0032): while the held Loupe is held up to the held
-    /// Gem Model, an enlarged copy floats just behind the Loupe, turns with the Gem Model and
-    /// shows its Inclusions. Look only: the copy has no collider, Rigidbody, interactable or
-    /// Order behaviour, and goes when the Loupe moves away.</summary>
+    /// Gem Model, an enlarged copy appears inside its lens above scene depth and world-space UI.
+    /// Look only: the copy has no collider, Rigidbody, interactable or Order behaviour, and goes
+    /// when the Loupe moves away.</summary>
     public class LoupeView : MonoBehaviour
     {
         [Tooltip("The Gem Details Behaviour, for the held Gem Model; unwired = no Loupe View.")]
         [SerializeField] private GemDetailsBehaviour _details;
         [Tooltip("The Loupe (its Pocket Item); unwired = no Loupe View.")]
         [SerializeField] private PocketItem _loupe;
-        [Tooltip("Show/hide distances, copy distance and the optional facing check. The "
-            + "Loupe prefab's forward (blue axis) must point out of the Loupe's front.")]
+        [Tooltip("Lens alignment, hysteresis and copy offset. The Loupe forward points out of "
+            + "the front lens.")]
         [SerializeField]
         private LoupeOnGemSettings _loupeOnGem = LoupeOnGemSettings.Defaults;
         [Tooltip("Untick to turn the Loupe View off (e.g. the headset drops frames).")]
         [SerializeField] private bool _isOn = true;
-        [Tooltip("Metres: the copy's largest horizontal size.")]
-        [SerializeField] private float _widthM = 0.20f;
+        [Tooltip("Base fraction of the lens diameter used by the enlarged copy.")]
+        [Range(0.1f, 0.9f)]
+        [SerializeField] private float _imageSizeFraction = 0.6f;
+        [Tooltip("Overlay material using the LoupeOverlay shader, so UI and the original Gem "
+            + "cannot cover the lens image.")]
+        [SerializeField] private Material _overlayMaterial;
         [Tooltip("0-1: how far Inclusions stand out from the Gem color (dark on a light Gem, "
             + "light on a dark one).")]
         [Range(0f, 1f)]
@@ -37,11 +41,13 @@ namespace JewelryShop.Storefront
         private GameObject _copy;
         private Transform _source;
         private Transform _heldIgnoringLoupe;
-        private Material _runtimeMaterial;
+        private readonly System.Collections.Generic.List<Material> _runtimeMaterials =
+            new System.Collections.Generic.List<Material>();
         private bool _hasWarnedMaterial;
         private bool _hasWarnedLegend;
         private bool _hasWarnedDetails;
         private bool _hasWarnedHead;
+        private bool _hasWarnedOverlay;
         private bool _wasShown;
         private Vector3 _copyPosition;
 
@@ -73,13 +79,31 @@ namespace JewelryShop.Storefront
 
             if (held != _heldIgnoringLoupe) IgnoreCollisions(held);
             var loupe = _loupe.transform;
-            var result = LoupeOnGem.Next(ToCore(loupe.position), ToCore(loupe.forward),
-                ToCore(held.position), ToCore(head.position), _loupe.IsHeld, true, _wasShown,
-                _loupeOnGem);
+            var geometry = loupe.GetComponent<LoupeGeometry>();
+            var lens = geometry != null ? geometry.LensCenter : null;
+            if (lens == null)
+            {
+                WarnLens();
+                _wasShown = false;
+                Close();
+                return;
+            }
+            if (_overlayMaterial == null && !_hasWarnedOverlay)
+            {
+                _hasWarnedOverlay = true;
+                Debug.LogWarning("LoupeView: overlay material is unwired; no Loupe View.", this);
+            }
+            if (_overlayMaterial == null) { _wasShown = false; Close(); return; }
+
+            var result = LoupeOnGem.Next(ToCore(lens.position), ToCore(loupe.forward),
+                geometry.LensDiameterM * 0.5f, ToCore(held.position), _loupe.IsHeld, true,
+                _wasShown, _loupeOnGem);
             _wasShown = result.IsShown;
             if (!_wasShown) { Close(); return; }
             _copyPosition = new Vector3(
                 result.CopyPosition.X, result.CopyPosition.Y, result.CopyPosition.Z);
+            var backdrop = FindChild(loupe, "Backdrop");
+            if (backdrop != null) backdrop.gameObject.SetActive(true);
             if (held != _source) Open(held);
             if (_copy == null) return;
             Follow(held, head);
@@ -97,6 +121,20 @@ namespace JewelryShop.Storefront
 
         private static InclusionVec3 ToCore(Vector3 v) => new InclusionVec3(v.x, v.y, v.z);
 
+        private void WarnLens()
+        {
+            if (_hasWarnedDetails) return;
+            _hasWarnedDetails = true;
+            Debug.LogWarning("LoupeView: LoupeGeometry or its lens references are missing.", this);
+        }
+
+        private static Transform FindChild(Transform root, string childName)
+        {
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+                if (child.name == childName) return child;
+            return null;
+        }
+
         private void Open(Transform held)
         {
             Close();
@@ -113,23 +151,28 @@ namespace JewelryShop.Storefront
 
             _copy = new GameObject("LoupeCopy");
             var bounds = filter.sharedMesh.bounds;
-            float horizontal = Mathf.Max(bounds.size.x, bounds.size.z);
-            float scale = horizontal > 0f ? _widthM / horizontal : 1f;
+            var geometry = _loupe.GetComponent<LoupeGeometry>();
+            float largest = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
+            float targetSize = geometry.LensDiameterM * _imageSizeFraction;
+            float scale = largest > 0f ? targetSize / largest : 1f;
             var gem = new GameObject("Gem").transform;
             gem.SetParent(_copy.transform, false);
             gem.localScale = Vector3.one * scale;
             gem.localPosition = -bounds.center * scale; // bounds center sits on the copy's root
             gem.gameObject.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
             var copyRenderer = gem.gameObject.AddComponent<MeshRenderer>();
-            copyRenderer.sharedMaterials = renderer.sharedMaterials;
+            var overlays = OverlayMaterials(renderer.sharedMaterials);
+            copyRenderer.sharedMaterials = overlays;
 
             var entry = held.GetComponentInParent<GemModel>()?.Entry;
-            if (entry != null) AddInclusions(gem, bounds, entry, renderer.sharedMaterial);
+            if (entry != null)
+                AddInclusions(gem, bounds, entry,
+                    overlays.Length > 0 ? overlays[0].GetColor("_BaseColor") : Color.white);
             ShowLegend(entry);
         }
 
         private void AddInclusions(
-            Transform gem, Bounds bounds, GemCatalogEntry entry, Material gemMaterial)
+            Transform gem, Bounds bounds, GemCatalogEntry entry, Color gemColor)
         {
             if (_inclusionMaterial == null)
             {
@@ -147,10 +190,11 @@ namespace JewelryShop.Storefront
                 entry.Inclusions, entry.InclusionSeed, new InclusionVec3(size.x, size.y, size.z));
             if (placed.Count == 0) return;
 
-            _runtimeMaterial = new Material(_inclusionMaterial)
-            {
-                color = InclusionColor(gemMaterial),
-            };
+            var runtimeMaterial = new Material(_overlayMaterial);
+            var markColor = gemColor.grayscale > 0.5f ? Color.black : Color.white;
+            runtimeMaterial.SetColor("_BaseColor", Color.Lerp(gemColor, markColor, _inclusionContrast));
+            runtimeMaterial.renderQueue = _overlayMaterial.renderQueue + 1;
+            _runtimeMaterials.Add(runtimeMaterial);
             // shortcut: a box for every kind; upgrade if the review wants round pinpoints
             var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             foreach (var item in placed)
@@ -164,18 +208,41 @@ namespace JewelryShop.Storefront
                     item.Rotation.X, item.Rotation.Y, item.Rotation.Z, item.Rotation.W);
                 t.localScale = new Vector3(item.Size.X, item.Size.Y, item.Size.Z);
                 go.AddComponent<MeshFilter>().sharedMesh = cube;
-                go.AddComponent<MeshRenderer>().sharedMaterial = _runtimeMaterial;
+                go.AddComponent<MeshRenderer>().sharedMaterial = runtimeMaterial;
             }
         }
 
-        private Color InclusionColor(Material gemMaterial)
+        private Material[] OverlayMaterials(Material[] sourceMaterials)
         {
-            var gemColor = gemMaterial != null && gemMaterial.HasProperty("_BaseColor")
-                ? gemMaterial.color : Color.white;
-            var target = gemColor.grayscale > 0.5f ? Color.black : Color.white;
-            var color = Color.Lerp(gemColor, target, _inclusionContrast);
-            color.a = 1f;
-            return color;
+            var overlays = new Material[sourceMaterials.Length];
+            for (var i = 0; i < sourceMaterials.Length; i++)
+            {
+                var source = sourceMaterials[i];
+                var overlay = new Material(_overlayMaterial);
+                var color = Color.white;
+                if (source != null && source.HasProperty("_BaseColor"))
+                    color = source.GetColor("_BaseColor");
+                else if (source != null && source.HasProperty("_Color"))
+                    color = source.GetColor("_Color");
+                color.a = 1f;
+                overlay.SetColor("_BaseColor", color);
+                overlay.SetFloat("_FacetShading", 1f);
+                if (source != null)
+                {
+                    var texture = source.HasProperty("_BaseMap")
+                        ? source.GetTexture("_BaseMap") : source.mainTexture;
+                    if (texture != null)
+                    {
+                        overlay.SetTexture("_BaseMap", texture);
+                        overlay.SetTextureScale("_BaseMap", source.mainTextureScale);
+                        overlay.SetTextureOffset("_BaseMap", source.mainTextureOffset);
+                    }
+                }
+                overlay.renderQueue = _overlayMaterial.renderQueue;
+                overlays[i] = overlay;
+                _runtimeMaterials.Add(overlay);
+            }
+            return overlays;
         }
 
         private void ShowLegend(GemCatalogEntry entry)
@@ -197,14 +264,26 @@ namespace JewelryShop.Storefront
         {
             var visual = held.Find("Visual");
             _copy.transform.rotation = (visual != null ? visual : held).rotation;
-            _copy.transform.position = _copyPosition;
+            var geometry = _loupe.GetComponent<LoupeGeometry>();
+            var lensPosition = geometry.LensCenter.position;
+            var eyeToLens = lensPosition - head.position;
+            var towardEye = -eyeToLens.normalized;
+            // Center the copy in the opening even when the customer tilts the lens.
+            var copyOffset = Vector3.Distance(lensPosition, _copyPosition);
+            _copy.transform.position = lensPosition + towardEye * copyOffset;
+            var gemDepth = Vector3.Dot(held.position - lensPosition, _loupe.transform.forward);
+            var zoom = Mathf.Lerp(1.15f, 0.55f,
+                Mathf.InverseLerp(0.04f, _loupeOnGem.ShowMaxBehindM, gemDepth));
+            _copy.transform.localScale = Vector3.one * Mathf.Min(zoom, 0.75f / _imageSizeFraction);
             if (_legend == null) return;
             var legendTransform = _legend.transform;
-            legendTransform.position =
-                _copy.transform.position + Vector3.down * (_widthM * 0.5f + 0.03f);
+            var viewUp = Vector3.ProjectOnPlane(head.up, eyeToLens).normalized;
+            var legendOffset = geometry.LensDiameterM * 0.5f + 0.02f;
+            var legendDepth = Mathf.Min(0.10f, eyeToLens.magnitude * 0.5f);
+            legendTransform.position = lensPosition + towardEye * legendDepth - viewUp * legendOffset;
             var toLegend = legendTransform.position - head.position;
             if (toLegend != Vector3.zero)
-                legendTransform.rotation = Quaternion.LookRotation(toLegend);
+                legendTransform.rotation = Quaternion.LookRotation(toLegend, head.up);
         }
 
         private void Close()
@@ -212,8 +291,14 @@ namespace JewelryShop.Storefront
             _source = null;
             if (_copy != null) Destroy(_copy);
             _copy = null;
-            if (_runtimeMaterial != null) Destroy(_runtimeMaterial);
-            _runtimeMaterial = null;
+            foreach (var material in _runtimeMaterials)
+                if (material != null) Destroy(material);
+            _runtimeMaterials.Clear();
+            if (_loupe != null)
+            {
+                var backdrop = FindChild(_loupe.transform, "Backdrop");
+                if (backdrop != null) backdrop.gameObject.SetActive(false);
+            }
             if (_legend != null) _legend.gameObject.SetActive(false);
         }
     }

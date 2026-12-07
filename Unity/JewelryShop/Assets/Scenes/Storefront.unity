@@ -946,16 +946,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.LoupeView
   _details: {fileID: 2139559718}
-  _loupe: {fileID: 0}
+  _loupe: {fileID: 346641535}
   _loupeOnGem:
-    ShowDistanceM: 0.1
-    HideDistanceM: 0.15
-    CopyDistanceM: 0.3
-    IsFacingRequired: 0
-    ShowAngleDegrees: 45
-    HideAngleDegrees: 60
+    ShowRadiusFraction: 1.25
+    ShowMaxBehindM: 0.3
+    HideRadiusFraction: 1.75
+    HideMaxBehindM: 0.35
+    CopyOffsetM: 0.03
   _isOn: 1
-  _widthM: 0.2
+  _imageSizeFraction: 0.6
+  _overlayMaterial: {fileID: 2100000, guid: 3d0c743c165e3f444a70a89f597d59d6, type: 2}
   _inclusionContrast: 0.7
   _inclusionMaterial: {fileID: 2100000, guid: 9993fb99631af08478ea6c080f303002, type: 2}
   _legend: {fileID: 311100113}
@@ -996,7 +996,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0.225, y: 0.025}
+  m_SizeDelta: {x: 0.116, y: 0.025}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &311100113
 MonoBehaviour:
@@ -1045,8 +1045,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 0.1
-  m_fontSizeBase: 0.1
+  m_fontSize: 0.078
+  m_fontSizeBase: 0.078
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -1062,7 +1062,7 @@ MonoBehaviour:
   m_lineSpacingMax: 0
   m_paragraphSpacing: 0
   m_charWidthMaxAdj: 0
-  m_TextWrappingMode: 0
+  m_TextWrappingMode: 1
   m_wordWrappingRatios: 0.4
   m_overflowMode: 0
   m_linkedTextComponent: {fileID: 0}
@@ -1170,7 +1170,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0.002}
-  m_LocalScale: {x: 0.24, y: 0.029, z: 1}
+  m_LocalScale: {x: 0.128, y: 0.029, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 311100112}
@@ -1305,6 +1305,78 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!1001 &346641534
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 951629908245698876, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_Name
+      value: Loupe
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 2.4287658
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.26018226
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7162532961584908449, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8849414086686345784, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+      propertyPath: _pocket
+      value: 
+      objectReference: {fileID: 2097463855}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+--- !u!114 &346641535 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8849414086686345784, guid: 56602140c69f1614baf568aebe672b4f, type: 3}
+  m_PrefabInstance: {fileID: 346641534}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a6b62e55f961410d83619ff05b56a803, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.PocketItem
 --- !u!1 &350033153
 GameObject:
   m_ObjectHideFlags: 0
@@ -6794,6 +6866,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1825338708}
+    - targetCorrespondingSourceObject: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2097463856}
     - targetCorrespondingSourceObject: {fileID: 1767192434, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 38649348}
@@ -9135,6 +9210,64 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!1 &2097463854
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2097463856}
+  - component: {fileID: 2097463855}
+  m_Layer: 0
+  m_Name: Loupe Pocket
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2097463855
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2097463854}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d1003ca337b43229def0e44c9b2e115, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.Pocket
+  _head: {fileID: 1217203839}
+  _outline: {fileID: 0}
+  _hands:
+  - Tip: {fileID: 1135891545}
+    Haptics: {fileID: 1135891546}
+  - Tip: {fileID: 1614837440}
+    Haptics: {fileID: 1614837441}
+  _settings:
+    DownMeters: 0.3
+    SideMeters: -0.15
+    ForwardMeters: 0.1
+    NearMeters: 0.12
+  _buzzAmplitude: 0.3
+  _buzzSeconds: 0.08
+--- !u!4 &2097463856
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2097463854}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2042095317}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2105666824
 GameObject:
   m_ObjectHideFlags: 0
@@ -10055,3 +10188,4 @@ SceneRoots:
   - {fileID: 1576407255}
   - {fileID: 229119153}
   - {fileID: 757946955}
+  - {fileID: 346641534}
