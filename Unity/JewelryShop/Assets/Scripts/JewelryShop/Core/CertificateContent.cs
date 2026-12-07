@@ -24,10 +24,10 @@ namespace JewelryShop.Core
             var lines = new List<string>
             {
                 "Gem: " + details.Name,
-                "Carat: " + panel.Carat.Text,
+                "Carat: " + panel.Carat.Grade,
                 "Cut: " + details.Key.Cut,
-                "Color: " + panel.Color.Text,
-                "Clarity: " + panel.Clarity.Text,
+                "Color: " + panel.Color.Grade,
+                "Clarity: " + panel.Clarity.Grade,
             };
             var cutGrade = details.CutGrade.Trim();
             if (cutGrade.Length > 0) lines.Add("Cut Grade: " + cutGrade);
