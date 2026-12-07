@@ -255,6 +255,10 @@ _Avoid_: push-to-talk, mute key
 The object in the Storefront that turns the background music on and off when the Customer selects it with a Controller; the Staff turns it on and off from the Music section of the Operator Panel. On/off is separate from each machine's own mute and volume
 _Avoid_: jukebox, radio, speaker
 
+**Opening**:
+What the Customer sees once per app launch when the Storefront first starts, before they can move: the shop's logo appears out of black, flies toward them into a soft white, and the shop fades in from the white. Any Controller button skips to that last fade
+_Avoid_: intro, splash, cutscene (Splash means Unity's or Meta's own loading screen)
+
 ### Packing station
 
 **Packing Station**:
