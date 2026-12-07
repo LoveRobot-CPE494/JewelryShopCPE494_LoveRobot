@@ -629,7 +629,7 @@ class TeleopCore:
         self._running = _Running(preset, kind=kind, of=of)
         logger.info("[%s] %d %s started", kind, preset.id, preset.name)
 
-    def _point_refusal(self, target: Pose) -> str | None:
+    def _pack_point_refusal(self, target: Pose) -> str | None:
         # A pack point is refused, never clamped (ADR-0041): with no map the reach band, Z and R
         # limits refuse it; with a map the map does, as for a move_to.
         _check_finite(*target)
@@ -673,7 +673,7 @@ class TeleopCore:
         try:
             points = pack.load_points(settings.points_file)
             pack.check_geometry(
-                points, settings.transit_z_mm, self._point_refusal, self._segment_refusal
+                points, settings.transit_z_mm, self._pack_point_refusal, self._segment_refusal
             )
             gems = pack.pick_gems(points, wanted)
             if not self._is_dry_run:
