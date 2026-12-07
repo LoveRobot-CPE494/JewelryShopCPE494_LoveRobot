@@ -37,6 +37,15 @@ namespace JewelryShop.Storefront
         [SerializeField] private TMP_Text _legend;
         [Tooltip("Customer head; empty = Camera.main.")]
         [SerializeField] private Transform _head;
+        [Tooltip("Callout parts, one asset per Cut (Round, Emerald); a Cut with no asset or only "
+            + "empty entries shows no part callouts (Inclusion callouts still show).")]
+        [SerializeField] private CutCallouts[] _cutCallouts = { };
+        [Tooltip("Most callouts shown at once: Cut parts first, then Inclusion kinds.")]
+        [Range(0, 12)]
+        [SerializeField] private int _maxCallouts = 6;
+        [Tooltip("Callout label font size (TextMeshPro world text: 0.2 is about 2 cm tall).")]
+        [Min(0.01f)]
+        [SerializeField] private float _calloutLabelSize = 0.2f;
 
         private GameObject _copy;
         private Transform _source;
@@ -48,8 +57,21 @@ namespace JewelryShop.Storefront
         private bool _hasWarnedDetails;
         private bool _hasWarnedHead;
         private bool _hasWarnedOverlay;
+        private bool _hasWarnedCallouts;
         private bool _wasShown;
+        private Transform _gemCopy;
+        private readonly System.Collections.Generic.List<CalloutView> _callouts =
+            new System.Collections.Generic.List<CalloutView>();
         private Vector3 _copyPosition;
+
+        private sealed class CalloutView
+        {
+            public Transform Label;
+            public TMP_Text Text;
+            public LineRenderer Line;
+            public Vector3 GemLocalPoint;
+            public bool LabelOnRight = true;
+        }
 
         /// <summary>The copy's root while shown; null when closed.</summary>
         public Transform Copy => _copy != null ? _copy.transform : null;
@@ -157,6 +179,7 @@ namespace JewelryShop.Storefront
             float scale = largest > 0f ? targetSize / largest : 1f;
             var gem = new GameObject("Gem").transform;
             gem.SetParent(_copy.transform, false);
+            _gemCopy = gem;
             gem.localScale = Vector3.one * scale;
             gem.localPosition = -bounds.center * scale; // bounds center sits on the copy's root
             gem.gameObject.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
@@ -165,14 +188,20 @@ namespace JewelryShop.Storefront
             copyRenderer.sharedMaterials = overlays;
 
             var entry = held.GetComponentInParent<GemModel>()?.Entry;
+            var size = bounds.size;
+            var gemSize = new InclusionVec3(size.x, size.y, size.z);
+            var placed = entry != null
+                ? InclusionLayout.Place(entry.Inclusions, entry.InclusionSeed, gemSize) : null;
             if (entry != null)
-                AddInclusions(gem, bounds, entry,
+                AddInclusions(gem, bounds, placed,
                     overlays.Length > 0 ? overlays[0].GetColor("_BaseColor") : Color.white);
+            AddCallouts(entry, bounds, placed, gemSize);
             ShowLegend(entry);
         }
 
         private void AddInclusions(
-            Transform gem, Bounds bounds, GemCatalogEntry entry, Color gemColor)
+            Transform gem, Bounds bounds,
+            System.Collections.Generic.IReadOnlyList<PlacedInclusion> placed, Color gemColor)
         {
             if (_inclusionMaterial == null)
             {
@@ -185,9 +214,6 @@ namespace JewelryShop.Storefront
                 return;
             }
 
-            var size = bounds.size;
-            var placed = InclusionLayout.Place(
-                entry.Inclusions, entry.InclusionSeed, new InclusionVec3(size.x, size.y, size.z));
             if (placed.Count == 0) return;
 
             var runtimeMaterial = new Material(_overlayMaterial);
@@ -209,6 +235,82 @@ namespace JewelryShop.Storefront
                 t.localScale = new Vector3(item.Size.X, item.Size.Y, item.Size.Z);
                 go.AddComponent<MeshFilter>().sharedMesh = cube;
                 go.AddComponent<MeshRenderer>().sharedMaterial = runtimeMaterial;
+            }
+        }
+
+        // Labels and lines hang off the copy so Close destroys them with it.
+        private void AddCallouts(GemCatalogEntry entry, Bounds bounds,
+            System.Collections.Generic.IReadOnlyList<PlacedInclusion> placed, InclusionVec3 gemSize)
+        {
+            CutCallouts cutAsset = null;
+            if (entry != null && _cutCallouts != null)
+                foreach (var asset in _cutCallouts)
+                    if (asset != null && asset.Cut == entry.Key.Cut) { cutAsset = asset; break; }
+            if (entry != null && cutAsset == null && !_hasWarnedCallouts)
+            {
+                _hasWarnedCallouts = true;
+                Debug.LogWarning("LoupeView: no Cut Callouts asset for the held Gem's Cut; "
+                    + "only Inclusion callouts.", this);
+            }
+            var callouts = LoupeCallouts.Build(
+                cutAsset != null ? cutAsset.Parts : null, placed, gemSize, _maxCallouts);
+            if (callouts.Count == 0) return;
+
+            var lineMaterial = new Material(_overlayMaterial);
+            lineMaterial.SetColor("_BaseColor", Color.white);
+            lineMaterial.renderQueue = _overlayMaterial.renderQueue + 2;
+            _runtimeMaterials.Add(lineMaterial);
+            foreach (var callout in callouts)
+            {
+                var go = new GameObject("Callout");
+                go.transform.SetParent(_copy.transform, false);
+                var text = go.AddComponent<TextMeshPro>();
+                text.fontSize = _calloutLabelSize;
+                text.textWrappingMode = TextWrappingModes.NoWrap;
+                text.text = callout.Text;
+                text.alignment = TextAlignmentOptions.MidlineLeft;
+                text.rectTransform.pivot = new Vector2(0f, 0.5f);
+                var line = go.AddComponent<LineRenderer>();
+                line.useWorldSpace = true;
+                line.positionCount = 2;
+                line.widthMultiplier = 0.0008f;
+                line.sharedMaterial = lineMaterial;
+                _callouts.Add(new CalloutView
+                {
+                    Label = go.transform, Text = text, Line = line,
+                    GemLocalPoint = bounds.center + new Vector3(
+                        callout.Point.X, callout.Point.Y, callout.Point.Z),
+                });
+            }
+        }
+
+        // shortcut: labels sit on a ring around the lens in the direction of their point, and may
+        // overlap when two points are close; upgrade to label spreading if the human sees it.
+        private void FollowCallouts(Transform head, float lensRadius)
+        {
+            var center = _copy.transform.position;
+            var view = (center - head.position).normalized;
+            var labelScale = Vector3.one / _copy.transform.localScale.x;
+            foreach (var callout in _callouts)
+            {
+                var anchor = _gemCopy.TransformPoint(callout.GemLocalPoint);
+                var outward = Vector3.ProjectOnPlane(anchor - center, view);
+                outward = outward.sqrMagnitude > 1e-8f ? outward.normalized : head.right;
+                var labelPosition = center + outward * (lensRadius + 0.01f) - view * 0.01f;
+                var onRight = Vector3.Dot(outward, head.right) >= 0f;
+                if (onRight != callout.LabelOnRight)
+                {
+                    callout.LabelOnRight = onRight;
+                    callout.Text.alignment = onRight
+                        ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
+                    callout.Text.rectTransform.pivot = new Vector2(onRight ? 0f : 1f, 0.5f);
+                }
+                callout.Label.localScale = labelScale;
+                callout.Label.position = labelPosition;
+                callout.Label.rotation = Quaternion.LookRotation(
+                    labelPosition - head.position, head.up);
+                callout.Line.SetPosition(0, anchor);
+                callout.Line.SetPosition(1, labelPosition);
             }
         }
 
@@ -275,6 +377,7 @@ namespace JewelryShop.Storefront
             var zoom = Mathf.Lerp(1.15f, 0.55f,
                 Mathf.InverseLerp(0.04f, _loupeOnGem.ShowMaxBehindM, gemDepth));
             _copy.transform.localScale = Vector3.one * Mathf.Min(zoom, 0.75f / _imageSizeFraction);
+            FollowCallouts(head, geometry.LensDiameterM * 0.5f);
             if (_legend == null) return;
             var legendTransform = _legend.transform;
             var viewUp = Vector3.ProjectOnPlane(head.up, eyeToLens).normalized;
@@ -289,6 +392,8 @@ namespace JewelryShop.Storefront
         private void Close()
         {
             _source = null;
+            _gemCopy = null;
+            _callouts.Clear();
             if (_copy != null) Destroy(_copy);
             _copy = null;
             foreach (var material in _runtimeMaterials)

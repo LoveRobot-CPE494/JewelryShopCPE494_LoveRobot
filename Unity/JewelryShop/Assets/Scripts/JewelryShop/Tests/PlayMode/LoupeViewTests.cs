@@ -237,6 +237,61 @@ namespace JewelryShop.Tests
             Assert.That(GameObject.Find("LoupeCopy"), Is.Null);
         }
 
+        [UnityTest]
+        public IEnumerator LateUpdate_CutCalloutsWired_ShowsPartAndInclusionLabelsFacingHead()
+        {
+            Build();
+            Set(_loupe, "_cutCallouts", new[] { Callouts(("Table", "the flat top", Vector3.up * 0.5f),
+                ("Crown", "", Vector3.zero)) });
+            yield return null;
+            Hold();
+            yield return null;
+            yield return HoldLoupeUntilCopy();
+            yield return null;
+
+            var labels = _loupe.Copy.GetComponentsInChildren<TextMeshPro>();
+            // Table (Crown has no line) + Pinpoint + Needle
+            Assert.That(labels.Length, Is.EqualTo(3));
+            Assert.That(labels[0].text, Is.EqualTo("Table: the flat top"));
+            foreach (var label in labels)
+            {
+                var toLabel = (label.transform.position - _head.position).normalized;
+                Assert.That(Vector3.Dot(label.transform.forward, toLabel), Is.GreaterThan(0.99f));
+            }
+            Assert.That(_loupe.Copy.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(3));
+        }
+
+        [UnityTest]
+        public IEnumerator LateUpdate_NoCutCalloutsWired_ShowsOnlyInclusionCalloutsAndWarnsOnce()
+        {
+            Build();
+            LogAssert.Expect(
+                LogType.Warning, new System.Text.RegularExpressions.Regex("no Cut Callouts"));
+            yield return null;
+            Hold();
+            yield return null;
+            yield return HoldLoupeUntilCopy();
+            Assert.That(_loupe.Copy.GetComponentsInChildren<TextMeshPro>().Length, Is.EqualTo(2));
+        }
+
+        private static CutCallouts Callouts(params (string name, string line, Vector3 point)[] parts)
+        {
+            var asset = ScriptableObject.CreateInstance<CutCallouts>();
+            var partType = typeof(CutCallouts).GetNestedType(
+                "Part", BindingFlags.NonPublic | BindingFlags.Public);
+            var array = System.Array.CreateInstance(partType, parts.Length);
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var part = System.Activator.CreateInstance(partType);
+                partType.GetField("Name").SetValue(part, parts[i].name);
+                partType.GetField("Line").SetValue(part, parts[i].line);
+                partType.GetField("Point").SetValue(part, parts[i].point);
+                array.SetValue(part, i);
+            }
+            Set(asset, "_parts", array);
+            return asset;
+        }
+
         private IEnumerator HoldLoupeUntilCopy()
         {
             HoldLoupeAt(0.05f);
