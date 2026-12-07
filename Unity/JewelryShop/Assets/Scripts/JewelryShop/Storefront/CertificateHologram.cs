@@ -1,6 +1,7 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace JewelryShop.Storefront
 {
@@ -41,7 +42,8 @@ namespace JewelryShop.Storefront
         /// </summary>
         public static CertificateHologram Create(float scale)
         {
-            var go = new GameObject("Certificate of Sparkle");
+            // Keep the sheet and ink in order without sorting them ahead of nearby objects.
+            var go = new GameObject("Certificate of Sparkle", typeof(SortingGroup));
             go.SetActive(false);
             go.transform.localScale = Vector3.one * scale;
             var card = go.AddComponent<CertificateHologram>();
