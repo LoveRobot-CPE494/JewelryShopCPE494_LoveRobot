@@ -19,12 +19,11 @@ namespace JewelryShop.Core
             return names.Count == 0 ? "No inclusions" : "Inclusions: " + string.Join(", ", names);
         }
 
-        /// <summary>The kind and one plain line, e.g. "Needle: a thin crystal inside the stone".
-        /// </summary>
-        public static string Callout(InclusionKind kind)
+        /// <summary>The kind and its description for the Loupe View callout.</summary>
+        internal static (string Title, string Description) Callout(InclusionKind kind)
         {
             var name = Name(kind, 1);
-            return char.ToUpperInvariant(name[0]) + name.Substring(1) + ": " + PlainLine(kind);
+            return (char.ToUpperInvariant(name[0]) + name.Substring(1), PlainLine(kind));
         }
 
         private static string PlainLine(InclusionKind kind)

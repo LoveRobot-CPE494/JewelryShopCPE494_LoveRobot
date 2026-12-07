@@ -26,7 +26,7 @@ namespace JewelryShop.Tests
         private GemModel _gem;
         private GemDetailsBehaviour _details;
         private LoupeView _loupe;
-        private TextMeshProUGUI _legend;
+        private TextMeshPro _legend;
         private Material _gemMaterial;
 
         [SetUp]
@@ -60,7 +60,7 @@ namespace JewelryShop.Tests
             Assert.That(_legend.text, Is.EqualTo("Inclusions: pinpoints, needle"));
             Assert.That(_legend.gameObject.activeSelf, Is.True);
             Assert.That(_legend.transform.position.y,
-                Is.LessThan(_lensCenter.position.y - 0.04f), "legend clears the bottom rim");
+                Is.GreaterThan(_lensCenter.position.y + 0.04f), "legend clears the top of the lens");
             Assert.That(_legend.transform.position.z,
                 Is.EqualTo(_lensCenter.position.z - 0.10f).Within(0.001f));
             var gemOverlay = _loupe.Copy.Find("Gem").GetComponent<MeshRenderer>().sharedMaterial;
@@ -241,8 +241,14 @@ namespace JewelryShop.Tests
         public IEnumerator LateUpdate_CutCalloutsWired_ShowsPartAndInclusionLabelsFacingHead()
         {
             Build();
-            Set(_loupe, "_cutCallouts", new[] { Callouts(("Table", "the flat top", Vector3.up * 0.5f),
-                ("Crown", "", Vector3.zero)) });
+            Set(_gem.Entry, "_inclusions", new[] { new InclusionCount(InclusionKind.Silk, 4) });
+            Set(_loupe, "_cutCallouts", new[] { Callouts((
+                "Table", "the flat top that lets light in", Vector3.up * 0.5f),
+                ("Crown", "the sloped facets above the widest edge", Vector3.zero),
+                ("Girdle", "the thin edge around the widest part", Vector3.zero),
+                ("Pavilion", "the cone below that bounces light back up", Vector3.zero),
+                ("Culet", "the tiny point at the bottom", Vector3.zero),
+                ("Empty", "", Vector3.zero)) });
             yield return null;
             Hold();
             yield return null;
@@ -250,15 +256,51 @@ namespace JewelryShop.Tests
             yield return null;
 
             var labels = _loupe.Copy.GetComponentsInChildren<TextMeshPro>();
-            // Table (Crown has no line) + Pinpoint + Needle
-            Assert.That(labels.Length, Is.EqualTo(3));
-            Assert.That(labels[0].text, Is.EqualTo("Table: the flat top"));
-            foreach (var label in labels)
+            // Five named Cut parts plus Silk. The entry with no description is skipped.
+            Assert.That(labels.Length, Is.EqualTo(6));
+            Assert.That(labels[0].GetParsedText(), Is.EqualTo("Table\nthe flat top\nthat lets light\nin"));
+            Assert.That(labels[0].textInfo.lineCount, Is.EqualTo(4));
+            Assert.That(labels[5].GetParsedText(),
+                Is.EqualTo("Silk\nfine fibers\nthat give the\nstone a soft\nsheen"));
+            for (var i = 0; i < labels.Length; i++)
             {
-                var toLabel = (label.transform.position - _head.position).normalized;
-                Assert.That(Vector3.Dot(label.transform.forward, toLabel), Is.GreaterThan(0.99f));
+                var label = labels[i];
+                var heading = label.textInfo.characterInfo[0];
+                var expectedHeadingColor = i < 5
+                    ? new Color32(159, 230, 255, 255) : new Color32(255, 215, 138, 255);
+                var headingStyle = FontStyles.Bold | FontStyles.Underline;
+                Assert.That(heading.style & headingStyle, Is.EqualTo(headingStyle));
+                Assert.That(heading.color, Is.EqualTo(expectedHeadingColor));
+                Assert.That(_legend.transform.position.y,
+                    Is.GreaterThan(label.transform.position.y + label.rectTransform.rect.height * 0.5f));
             }
-            Assert.That(_loupe.Copy.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(3));
+            var copy = _loupe.Copy;
+            var silk = labels[5];
+            Assert.That(silk.transform.position.x, Is.LessThan(copy.position.x));
+            Assert.That(silk.transform.position.y,
+                Is.EqualTo(labels[4].transform.position.y).Within(0.001f));
+            Assert.That(_legend.text, Is.EqualTo("Inclusions: silk"));
+            var lines = copy.GetComponentsInChildren<LineRenderer>();
+            Assert.That(lines.Length, Is.EqualTo(6));
+            var tableLabel = labels[0].transform;
+            var tableLine = lines[0];
+            var initialLabelOffset = tableLabel.position - copy.position;
+            var initialAnchorOffset = tableLine.GetPosition(0) - copy.position;
+
+            _head.rotation = Quaternion.Euler(20f, 15f, 0f);
+            _gem.transform.Find("Visual").localRotation = Quaternion.Euler(0f, 0f, 90f);
+            yield return null;
+
+            foreach (var label in labels)
+                Assert.That(Vector3.Angle(label.transform.forward,
+                    label.transform.position - _head.position), Is.LessThan(0.1f));
+            var labelOffset = tableLabel.position - copy.position;
+            Assert.That(labelOffset.x, Is.EqualTo(initialLabelOffset.x).Within(0.001f));
+            Assert.That(labelOffset.y, Is.EqualTo(initialLabelOffset.y).Within(0.001f));
+            Assert.That(Vector3.Distance(tableLine.GetPosition(0) - copy.position,
+                initialAnchorOffset), Is.GreaterThan(0.01f));
+            Assert.That(Vector3.Distance(tableLine.GetPosition(1), tableLabel.position),
+                Is.LessThan(0.0001f));
         }
 
         [UnityTest]
@@ -397,9 +439,9 @@ namespace JewelryShop.Tests
             Set(_details, "_text", panel.GetComponent<TextMeshProUGUI>());
             detailsGo.SetActive(true);
 
-            var legendGo = new GameObject("legend", typeof(TextMeshProUGUI));
+            var legendGo = new GameObject("legend", typeof(TextMeshPro));
             legendGo.transform.SetParent(_root.transform);
-            _legend = legendGo.GetComponent<TextMeshProUGUI>();
+            _legend = legendGo.GetComponent<TextMeshPro>();
             var loupeGo = new GameObject("loupe");
             loupeGo.SetActive(false);
             loupeGo.transform.SetParent(_root.transform);

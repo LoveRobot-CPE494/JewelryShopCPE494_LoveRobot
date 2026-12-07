@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace JewelryShop.Core
 {
@@ -29,14 +31,23 @@ namespace JewelryShop.Core
         public readonly string Text;
         /// <summary>The point the callout names.</summary>
         public readonly InclusionVec3 Point;
+        /// <summary>Whether the label names a Cut part.</summary>
+        public readonly bool IsCut;
 
         /// <summary>A callout.</summary>
-        public LoupeCallout(string text, InclusionVec3 point) { Text = text; Point = point; }
+        public LoupeCallout(string text, InclusionVec3 point, bool isCut)
+        {
+            Text = text;
+            Point = point;
+            IsCut = isCut;
+        }
     }
 
     /// <summary>Builds the Loupe View's callouts (ADR-0029).</summary>
     public static class LoupeCallouts
     {
+        private const int DescriptionLineLength = 15;
+
         /// <summary>The Cut's parts first, then one callout per Inclusion kind that is placed
         /// (anchored on its first placed Inclusion), at most <paramref name="cap"/>. A part with
         /// an empty name or line is skipped and does not use up the cap.</summary>
@@ -51,9 +62,9 @@ namespace JewelryShop.Core
                     if (list.Count >= cap) return list;
                     if (string.IsNullOrWhiteSpace(part.Name) || string.IsNullOrWhiteSpace(part.Line))
                         continue;
-                    list.Add(new LoupeCallout(part.Name + ": " + part.Line,
+                    list.Add(new LoupeCallout(FormatLabel(part.Name, part.Line),
                         new InclusionVec3(part.Fraction.X * gemSize.X, part.Fraction.Y * gemSize.Y,
-                            part.Fraction.Z * gemSize.Z)));
+                            part.Fraction.Z * gemSize.Z), isCut: true));
                 }
             }
             if (placed == null) return list;
@@ -62,9 +73,34 @@ namespace JewelryShop.Core
             {
                 if (list.Count >= cap) break;
                 if (!seen.Add(item.Kind)) continue;
-                list.Add(new LoupeCallout(InclusionLegend.Callout(item.Kind), item.Position));
+                var (title, description) = InclusionLegend.Callout(item.Kind);
+                list.Add(new LoupeCallout(FormatLabel(title, description), item.Position, isCut: false));
             }
             return list;
+        }
+
+        private static string FormatLabel(string title, string description)
+        {
+            var label = new StringBuilder(title);
+            label.Append('\n');
+            var lineLength = 0;
+            foreach (var word in description.Split((char[])null, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (lineLength > 0 && lineLength + 1 + word.Length > DescriptionLineLength)
+                {
+                    label.Append('\n');
+                    lineLength = 0;
+                }
+
+                if (lineLength > 0)
+                {
+                    label.Append(' ');
+                    lineLength++;
+                }
+                label.Append(word);
+                lineLength += word.Length;
+            }
+            return label.ToString();
         }
     }
 }

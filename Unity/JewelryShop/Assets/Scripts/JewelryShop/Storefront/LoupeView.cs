@@ -62,15 +62,15 @@ namespace JewelryShop.Storefront
         private Transform _gemCopy;
         private readonly System.Collections.Generic.List<CalloutView> _callouts =
             new System.Collections.Generic.List<CalloutView>();
+        private float _calloutRowSpacing;
         private Vector3 _copyPosition;
 
         private sealed class CalloutView
         {
             public Transform Label;
-            public TMP_Text Text;
             public LineRenderer Line;
             public Vector3 GemLocalPoint;
-            public bool LabelOnRight = true;
+            public bool OnRight;
         }
 
         /// <summary>The copy's root while shown; null when closed.</summary>
@@ -260,6 +260,8 @@ namespace JewelryShop.Storefront
             lineMaterial.SetColor("_BaseColor", Color.white);
             lineMaterial.renderQueue = _overlayMaterial.renderQueue + 2;
             _runtimeMaterials.Add(lineMaterial);
+            var rowGap = _calloutLabelSize * 0.04f;
+            _calloutRowSpacing = _calloutLabelSize * 0.18f;
             foreach (var callout in callouts)
             {
                 var go = new GameObject("Callout");
@@ -267,9 +269,14 @@ namespace JewelryShop.Storefront
                 var text = go.AddComponent<TextMeshPro>();
                 text.fontSize = _calloutLabelSize;
                 text.textWrappingMode = TextWrappingModes.NoWrap;
-                text.text = callout.Text;
-                text.alignment = TextAlignmentOptions.MidlineLeft;
-                text.rectTransform.pivot = new Vector2(0f, 0.5f);
+                SetCalloutLabel(text, callout);
+                var onRight = _callouts.Count % 2 == 0;
+                text.alignment = onRight
+                    ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
+                text.rectTransform.pivot = new Vector2(onRight ? 0f : 1f, 0.5f);
+                var preferredSize = text.GetPreferredValues();
+                text.rectTransform.sizeDelta = preferredSize;
+                _calloutRowSpacing = Mathf.Max(_calloutRowSpacing, preferredSize.y + rowGap);
                 var line = go.AddComponent<LineRenderer>();
                 line.useWorldSpace = true;
                 line.positionCount = 2;
@@ -277,38 +284,40 @@ namespace JewelryShop.Storefront
                 line.sharedMaterial = lineMaterial;
                 _callouts.Add(new CalloutView
                 {
-                    Label = go.transform, Text = text, Line = line,
+                    Label = go.transform,
+                    Line = line,
+                    OnRight = onRight,
                     GemLocalPoint = bounds.center + new Vector3(
                         callout.Point.X, callout.Point.Y, callout.Point.Z),
                 });
             }
         }
 
-        // shortcut: labels sit on a ring around the lens in the direction of their point, and may
-        // overlap when two points are close; upgrade to label spreading if the human sees it.
+        // Keep labels in place while the Gem rotates under the leader lines.
         private void FollowCallouts(Transform head, float lensRadius)
         {
             var center = _copy.transform.position;
             var view = (center - head.position).normalized;
+            var horizontalView = Vector3.ProjectOnPlane(view, Vector3.up);
+            var labelRotation = horizontalView.sqrMagnitude > 1e-8f
+                ? Quaternion.LookRotation(horizontalView) : Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+            var right = labelRotation * Vector3.right;
+            var labelCenter = center - labelRotation * Vector3.forward * 0.01f;
+            var columnOffset = lensRadius + 0.01f;
+            var topRowOffset = (CalloutRowCount - 1) * 0.5f * _calloutRowSpacing;
             var labelScale = Vector3.one / _copy.transform.localScale.x;
-            foreach (var callout in _callouts)
+            for (var i = 0; i < _callouts.Count; i++)
             {
+                var callout = _callouts[i];
                 var anchor = _gemCopy.TransformPoint(callout.GemLocalPoint);
-                var outward = Vector3.ProjectOnPlane(anchor - center, view);
-                outward = outward.sqrMagnitude > 1e-8f ? outward.normalized : head.right;
-                var labelPosition = center + outward * (lensRadius + 0.01f) - view * 0.01f;
-                var onRight = Vector3.Dot(outward, head.right) >= 0f;
-                if (onRight != callout.LabelOnRight)
-                {
-                    callout.LabelOnRight = onRight;
-                    callout.Text.alignment = onRight
-                        ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
-                    callout.Text.rectTransform.pivot = new Vector2(onRight ? 0f : 1f, 0.5f);
-                }
+                var rowOffset = topRowOffset - (i / 2) * _calloutRowSpacing;
+                var labelPosition = labelCenter
+                    + right * (callout.OnRight ? columnOffset : -columnOffset)
+                    + Vector3.up * rowOffset;
                 callout.Label.localScale = labelScale;
                 callout.Label.position = labelPosition;
                 callout.Label.rotation = Quaternion.LookRotation(
-                    labelPosition - head.position, head.up);
+                    labelPosition - head.position, Vector3.up);
                 callout.Line.SetPosition(0, anchor);
                 callout.Line.SetPosition(1, labelPosition);
             }
@@ -362,6 +371,18 @@ namespace JewelryShop.Storefront
             _legend.gameObject.SetActive(true);
         }
 
+        private static void SetCalloutLabel(TMP_Text text, LoupeCallout callout)
+        {
+            var headingEnd = callout.Text.IndexOf('\n');
+            var heading = callout.Text.Substring(0, headingEnd);
+            var description = callout.Text.Substring(headingEnd);
+            var headingColor = callout.IsCut ? "#9FE6FF" : "#FFD78A";
+            // TMP appends highlight geometry after the glyphs. Draw it first as a background.
+            text.geometrySortingOrder = VertexSortingOrder.Reverse;
+            text.text = "<mark color=#161C24E6 padding=8,8,3,3>"
+                + $"<color={headingColor}><b><u>{heading}</u></b></color>{description}</mark>";
+        }
+
         private void Follow(Transform held, Transform head)
         {
             var visual = held.Find("Visual");
@@ -377,17 +398,21 @@ namespace JewelryShop.Storefront
             var zoom = Mathf.Lerp(1.15f, 0.55f,
                 Mathf.InverseLerp(0.04f, _loupeOnGem.ShowMaxBehindM, gemDepth));
             _copy.transform.localScale = Vector3.one * Mathf.Min(zoom, 0.75f / _imageSizeFraction);
-            FollowCallouts(head, geometry.LensDiameterM * 0.5f);
+            var lensRadius = geometry.LensDiameterM * 0.5f;
+            FollowCallouts(head, lensRadius);
             if (_legend == null) return;
             var legendTransform = _legend.transform;
             var viewUp = Vector3.ProjectOnPlane(head.up, eyeToLens).normalized;
-            var legendOffset = geometry.LensDiameterM * 0.5f + 0.02f;
+            var calloutHalfHeight = CalloutRowCount * _calloutRowSpacing * 0.5f;
+            var legendOffset = Mathf.Max(lensRadius, calloutHalfHeight) + 0.02f;
             var legendDepth = Mathf.Min(0.10f, eyeToLens.magnitude * 0.5f);
-            legendTransform.position = lensPosition + towardEye * legendDepth - viewUp * legendOffset;
+            legendTransform.position = lensPosition + towardEye * legendDepth + viewUp * legendOffset;
             var toLegend = legendTransform.position - head.position;
             if (toLegend != Vector3.zero)
                 legendTransform.rotation = Quaternion.LookRotation(toLegend, head.up);
         }
+
+        private int CalloutRowCount => (_callouts.Count + 1) / 2;
 
         private void Close()
         {

@@ -30,9 +30,9 @@ namespace JewelryShop.Tests
             var list = LoupeCallouts.Build(new[] { Part("Table"), Part("Crown") },
                 new[] { Placed(InclusionKind.Needle, 1f) }, Size, 6);
             Assert.That(list.Count, Is.EqualTo(3));
-            Assert.That(list[0].Text, Is.EqualTo("Table: plain"));
-            Assert.That(list[1].Text, Is.EqualTo("Crown: plain"));
-            Assert.That(list[2].Text, Does.StartWith("Needle: "));
+            Assert.That(list[0].Text, Is.EqualTo("Table\nplain"));
+            Assert.That(list[1].Text, Is.EqualTo("Crown\nplain"));
+            Assert.That(list[2].Text, Does.StartWith("Needle\n"));
         }
 
         [Test]
@@ -73,17 +73,21 @@ namespace JewelryShop.Tests
             var list = LoupeCallouts.Build(null, placed, Size, 6);
             Assert.That(list.Count, Is.EqualTo(2), "one callout per kind");
             Assert.That(list[0].Point.X, Is.EqualTo(1f));
-            Assert.That(list[0].Text, Does.StartWith("Pinpoint: "));
+            Assert.That(list[0].Text, Does.StartWith("Pinpoint\n"));
             Assert.That(list[1].Point.X, Is.EqualTo(2f));
         }
 
         [Test]
-        public void Line_EveryKind_HasAPlainLine()
+        public void Build_InclusionDescriptionsWrapBetweenWords()
         {
             foreach (InclusionKind kind in System.Enum.GetValues(typeof(InclusionKind)))
-                Assert.That(InclusionLegend.Callout(kind), Does.Contain(": "));
-            Assert.That(InclusionLegend.Callout(InclusionKind.Needle),
-                Is.EqualTo("Needle: a thin crystal inside the stone"));
+            {
+                var callout = LoupeCallouts.Build(null, new[] { Placed(kind, 0f) }, Size, 6)[0];
+                Assert.That(callout.Text, Does.Contain("\n"));
+            }
+
+            var silk = LoupeCallouts.Build(null, new[] { Placed(InclusionKind.Silk, 0f) }, Size, 6)[0];
+            Assert.That(silk.Text, Is.EqualTo("Silk\nfine fibers\nthat give the\nstone a soft\nsheen"));
         }
     }
 }
