@@ -1,9 +1,9 @@
-"""Synthesize the Staff Door latch sound (#110) as a mono 44.1 kHz WAV.
+"""Synthesize the Back Door latch sound (#110) as a mono 44.1 kHz WAV.
 
 A short metallic latch click followed by a soft wooden thump. Generated here, so it carries no
 third-party licence (CC0).
 
-    python Unity/Tools/make_door_click.py Unity/JewelryShop/Assets/Audio/Sfx/StaffDoorLatch.wav
+    python Unity/Tools/make_door_click.py Unity/JewelryShop/Assets/Audio/Sfx/BackDoorLatch.wav
 """
 import math
 import random
@@ -16,7 +16,8 @@ LENGTH_S = 0.5
 
 
 def sample(t, noise):
-    click = noise * math.exp(-t / 0.004) * 0.6 + math.sin(2 * math.pi * 2400 * t) * math.exp(-t / 0.01) * 0.4
+    click = (noise * math.exp(-t / 0.004) * 0.6
+             + math.sin(2 * math.pi * 2400 * t) * math.exp(-t / 0.01) * 0.4)
     dt = t - 0.05
     thump = math.sin(2 * math.pi * 110 * dt) * math.exp(-dt / 0.06) if dt >= 0 else 0.0
     return click + 0.8 * thump

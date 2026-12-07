@@ -3684,7 +3684,7 @@ GameObject:
   - component: {fileID: 2786722184624481919}
   - component: {fileID: 3199991969097851653}
   m_Layer: 0
-  m_Name: Staff Door Hinge
+  m_Name: Back Door Hinge
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -6772,7 +6772,7 @@ GameObject:
   - component: {fileID: 532287867582663133}
   - component: {fileID: 5376169504576270013}
   m_Layer: 0
-  m_Name: Staff Door
+  m_Name: Back Door
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

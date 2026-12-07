@@ -4,10 +4,9 @@ using UnityEngine;
 
 namespace JewelryShop.Storefront
 {
-    /// <summary>Thin driver for one door, Front or Staff (#110): swings its leaves on their hinges when a
-    /// tracked avatar (Customer head, Staff Avatar, or the Staff Avatar's Quest copy) is within
-    /// range, rings the bell, and toggles the doorway blockers. Computed locally per device;
-    /// nothing is synced.</summary>
+    /// <summary>Thin driver for one door, Front or Back (#110): swings its leaves when a tracked
+    /// avatar (Customer head, Staff Avatar, or her Quest copy) is in range, plays its cue once per
+    /// opening, and toggles the doorway blockers; computed locally, nothing is synced.</summary>
     public class DoorBehaviour : MonoBehaviour
     {
         /// <summary>One door leaf and the hinge it swings on.</summary>

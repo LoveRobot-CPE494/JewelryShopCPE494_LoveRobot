@@ -139,7 +139,7 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void IsWithinHorizontalRange_IgnoresHeight()
+        public void IsWithinHorizontalRange_AvatarAboveCenter_HeightIgnored()
         {
             // a head 1.6 m up is only 0.5 m away horizontally: in range of 1.2 m
             Assert.That(DoorLogic.IsWithinHorizontalRange(0.3f, 0.4f, 1.2f), Is.True);
