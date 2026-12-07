@@ -816,6 +816,16 @@ namespace JewelryShop.ShortcutConfig
                     ""priority"": 0
                 },
                 {
+                    ""name"": ""Recenter"",
+                    ""type"": ""Button"",
+                    ""id"": ""e171dc16-6596-4201-ad9e-ec53fc93a185"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
                     ""name"": ""DevReturnCard"",
                     ""type"": ""Button"",
                     ""id"": ""89d215f5-fe94-4f55-8916-fb64b907792a"",
@@ -977,6 +987,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""Warp"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""289b9199-b046-47e0-8e7c-d4e8505f064b"",
+                    ""path"": ""<XRController>{RightHand}/secondaryButton"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Recenter"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 },
@@ -6658,6 +6679,7 @@ namespace JewelryShop.ShortcutConfig
             m_Storefront_HandMenuToggle = m_Storefront.FindAction("HandMenuToggle", throwIfNotFound: true);
             m_Storefront_HandMenuStick = m_Storefront.FindAction("HandMenuStick", throwIfNotFound: true);
             m_Storefront_Warp = m_Storefront.FindAction("Warp", throwIfNotFound: true);
+            m_Storefront_Recenter = m_Storefront.FindAction("Recenter", throwIfNotFound: true);
             m_Storefront_DevReturnCard = m_Storefront.FindAction("DevReturnCard", throwIfNotFound: true);
             m_Storefront_DevCertificate = m_Storefront.FindAction("DevCertificate", throwIfNotFound: true);
             // Teleop
@@ -7348,6 +7370,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Storefront_HandMenuToggle;
         private readonly InputAction m_Storefront_HandMenuStick;
         private readonly InputAction m_Storefront_Warp;
+        private readonly InputAction m_Storefront_Recenter;
         private readonly InputAction m_Storefront_DevReturnCard;
         private readonly InputAction m_Storefront_DevCertificate;
         /// <summary>
@@ -7389,6 +7412,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Storefront/Warp".
             /// </summary>
             public InputAction @Warp => m_Wrapper.m_Storefront_Warp;
+            /// <summary>
+            /// Provides access to the underlying input action "Storefront/Recenter".
+            /// </summary>
+            public InputAction @Recenter => m_Wrapper.m_Storefront_Recenter;
             /// <summary>
             /// Provides access to the underlying input action "Storefront/DevReturnCard".
             /// </summary>
@@ -7444,6 +7471,9 @@ namespace JewelryShop.ShortcutConfig
                 @Warp.started += instance.OnWarp;
                 @Warp.performed += instance.OnWarp;
                 @Warp.canceled += instance.OnWarp;
+                @Recenter.started += instance.OnRecenter;
+                @Recenter.performed += instance.OnRecenter;
+                @Recenter.canceled += instance.OnRecenter;
                 @DevReturnCard.started += instance.OnDevReturnCard;
                 @DevReturnCard.performed += instance.OnDevReturnCard;
                 @DevReturnCard.canceled += instance.OnDevReturnCard;
@@ -7482,6 +7512,9 @@ namespace JewelryShop.ShortcutConfig
                 @Warp.started -= instance.OnWarp;
                 @Warp.performed -= instance.OnWarp;
                 @Warp.canceled -= instance.OnWarp;
+                @Recenter.started -= instance.OnRecenter;
+                @Recenter.performed -= instance.OnRecenter;
+                @Recenter.canceled -= instance.OnRecenter;
                 @DevReturnCard.started -= instance.OnDevReturnCard;
                 @DevReturnCard.performed -= instance.OnDevReturnCard;
                 @DevReturnCard.canceled -= instance.OnDevReturnCard;
@@ -10916,6 +10949,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnWarp(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Recenter" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnRecenter(InputAction.CallbackContext context);
             /// <summary>
             /// Method invoked when associated input action "DevReturnCard" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
             /// </summary>
