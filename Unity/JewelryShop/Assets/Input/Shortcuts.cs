@@ -363,6 +363,16 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": false,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""FaceCustomer"",
+                    ""type"": ""Button"",
+                    ""id"": ""adb7ed20-3ebe-4b4f-b2fa-245f8a4307f4"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -715,6 +725,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""Certificate"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""fb94f449-5662-404c-bd00-4cf2b536e75a"",
+                    ""path"": ""<Keyboard>/9"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""FaceCustomer"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6627,6 +6648,7 @@ namespace JewelryShop.ShortcutConfig
             m_Staff_ConsolePanelsToggle = m_Staff.FindAction("ConsolePanelsToggle", throwIfNotFound: true);
             m_Staff_ReturnCard = m_Staff.FindAction("ReturnCard", throwIfNotFound: true);
             m_Staff_Certificate = m_Staff.FindAction("Certificate", throwIfNotFound: true);
+            m_Staff_FaceCustomer = m_Staff.FindAction("FaceCustomer", throwIfNotFound: true);
             // Storefront
             m_Storefront = asset.FindActionMap("Storefront", throwIfNotFound: true);
             m_Storefront_GemDetails = m_Storefront.FindAction("GemDetails", throwIfNotFound: true);
@@ -6953,6 +6975,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Staff_ConsolePanelsToggle;
         private readonly InputAction m_Staff_ReturnCard;
         private readonly InputAction m_Staff_Certificate;
+        private readonly InputAction m_Staff_FaceCustomer;
         /// <summary>
         /// Provides access to input actions defined in input action map "Staff".
         /// </summary>
@@ -7073,6 +7096,10 @@ namespace JewelryShop.ShortcutConfig
             /// </summary>
             public InputAction @Certificate => m_Wrapper.m_Staff_Certificate;
             /// <summary>
+            /// Provides access to the underlying input action "Staff/FaceCustomer".
+            /// </summary>
+            public InputAction @FaceCustomer => m_Wrapper.m_Staff_FaceCustomer;
+            /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
             public InputActionMap Get() { return m_Wrapper.m_Staff; }
@@ -7179,6 +7206,9 @@ namespace JewelryShop.ShortcutConfig
                 @Certificate.started += instance.OnCertificate;
                 @Certificate.performed += instance.OnCertificate;
                 @Certificate.canceled += instance.OnCertificate;
+                @FaceCustomer.started += instance.OnFaceCustomer;
+                @FaceCustomer.performed += instance.OnFaceCustomer;
+                @FaceCustomer.canceled += instance.OnFaceCustomer;
             }
 
             /// <summary>
@@ -7271,6 +7301,9 @@ namespace JewelryShop.ShortcutConfig
                 @Certificate.started -= instance.OnCertificate;
                 @Certificate.performed -= instance.OnCertificate;
                 @Certificate.canceled -= instance.OnCertificate;
+                @FaceCustomer.started -= instance.OnFaceCustomer;
+                @FaceCustomer.performed -= instance.OnFaceCustomer;
+                @FaceCustomer.canceled -= instance.OnFaceCustomer;
             }
 
             /// <summary>
@@ -10819,6 +10852,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnCertificate(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "FaceCustomer" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnFaceCustomer(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Storefront" which allows adding and removing callbacks.

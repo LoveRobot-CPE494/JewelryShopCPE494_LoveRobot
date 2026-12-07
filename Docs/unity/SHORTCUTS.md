@@ -33,6 +33,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | ConsolePanelsToggle | Tab [Keyboard] | - |
 | ReturnCard | G [Keyboard] | - |
 | Certificate | Y [Keyboard] | - |
+| FaceCustomer | 9 [Keyboard] | - |
 
 ## Storefront
 

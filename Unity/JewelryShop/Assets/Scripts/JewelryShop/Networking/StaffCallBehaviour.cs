@@ -28,6 +28,7 @@ namespace JewelryShop.Networking
 
         private StaffCallSession _session;
         private string _microphoneText = "";
+        private bool _certificatePresented;
 
         /// <summary>The Staff Link this end uses; null when not wired.</summary>
         public StaffLinkBehaviour Link => _link;
@@ -43,7 +44,7 @@ namespace JewelryShop.Networking
                 enabled = false;
                 return;
             }
-            if (_statusText == null)
+            if (_statusText == null && _legacyStatusText == null)
                 Debug.LogWarning(
                     "StaffCallBehaviour: status text not wired; state is only logged.", this);
             _session = new StaffCallSession(
@@ -96,6 +97,14 @@ namespace JewelryShop.Networking
             return false;
         }
 
+        public void SetCertificatePresented(bool shown)
+        {
+            if (_certificatePresented == shown) return;
+            _certificatePresented = shown;
+            if (_session?.State == StaffCallState.Serving)
+                SetText(ServingText());
+        }
+
         /// <summary>
         /// Staff: the microphone line shown after "Serving a Customer"; empty hides it.
         /// </summary>
@@ -110,6 +119,7 @@ namespace JewelryShop.Networking
 
         private string ServingText() => IsHeld
             ? "Serving a Customer (Customer in AR Mode)"
+            : _certificatePresented ? "Certificate shown to Customer"
             : _microphoneText.Length == 0 ? "Serving a Customer"
             : "Serving a Customer - " + _microphoneText;
 

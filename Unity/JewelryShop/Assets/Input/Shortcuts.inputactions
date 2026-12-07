@@ -247,6 +247,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "FaceCustomer",
+                    "type": "Button",
+                    "id": "adb7ed20-3ebe-4b4f-b2fa-245f8a4307f4",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -599,6 +608,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "Certificate",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "fb94f449-5662-404c-bd00-4cf2b536e75a",
+                    "path": "<Keyboard>/9",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "FaceCustomer",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

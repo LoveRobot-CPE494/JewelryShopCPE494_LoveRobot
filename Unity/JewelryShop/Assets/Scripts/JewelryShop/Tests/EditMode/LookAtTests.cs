@@ -339,12 +339,15 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void Gesture_End_ReturnsToTheCameraHeadingOverSeveralFrames()
+        public void Gesture_End_HoldsHeadingUntilExplicitReset()
         {
             var g = new GestureLook();
             g.Tick(true);
             Assert.That(g.Step(90f, 0.016f, s_defaults), Is.Zero);
             g.Tick(false);
+            Assert.That(g.Resetting, Is.False);
+            Assert.That(g.Step(90f, 0.016f, s_defaults), Is.Zero);
+            g.RequestReset();
 
             var step = g.Step(90f, 0.016f, s_defaults);
             Assert.That(step, Is.GreaterThan(0f).And.LessThan(3f));
@@ -366,6 +369,7 @@ namespace JewelryShop.Tests
             var g = new GestureLook();
             g.Tick(true);
             g.Tick(false);
+            g.RequestReset();
             Assert.That(g.Step(-100f, 0.016f, s_defaults), Is.LessThan(0f));
             g.Tick(true);
             Assert.That(g.Resetting, Is.False);
@@ -432,6 +436,7 @@ namespace JewelryShop.Tests
             Assert.That(g.Resetting, Is.False);
             g.RequestReset();
             g.Tick(false);
+            g.RequestReset();
             g.RequestReset();
             g.CancelReset();
             Assert.That(g.Step(60f, 0.016f, s_defaults), Is.EqualTo(0f));

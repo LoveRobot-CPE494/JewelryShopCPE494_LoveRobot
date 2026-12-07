@@ -270,7 +270,7 @@ namespace JewelryShop.Core
     }
 
     /// <summary>
-    /// Turns back to the camera heading after a gesture or on Reset Look (ADR-0020).
+    /// Holds the heading during a gesture and handles the explicit Reset Look turn.
     /// </summary>
     public sealed class GestureLook
     {
@@ -286,13 +286,11 @@ namespace JewelryShop.Core
         /// <summary>Whether a reset turn is holding the heading from Body Follow.</summary>
         public bool IsBodyFollowPaused { get; private set; }
 
-        /// <summary>A new gesture cancels the reset and its end starts a return turn.</summary>
+        /// <summary>A gesture cancels a reset and leaves the heading where it finishes.</summary>
         public void Tick(bool isGesture)
         {
             if (isGesture)
                 Resetting = false;
-            else if (InGesture)
-                Resetting = true;
             InGesture = isGesture;
         }
 

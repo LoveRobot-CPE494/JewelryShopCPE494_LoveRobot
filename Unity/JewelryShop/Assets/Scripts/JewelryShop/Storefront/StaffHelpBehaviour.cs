@@ -3,6 +3,7 @@ using JewelryShop.Core;
 using JewelryShop.Networking;
 using JewelryShop.ShortcutConfig;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Storefront
 {
@@ -23,16 +24,15 @@ namespace JewelryShop.Storefront
         [Tooltip("Where the Certificate floats, e.g. Cheryll's hand bone. Unset: her hand on the "
             + "Quest copy, else a spot in front of her, else in front of the Customer.")]
         [SerializeField] private Transform _certificateAnchor;
-        [Tooltip("Seconds the Certificate stays before it hides.")]
-        [SerializeField, Min(0.1f)] private float _certificateSeconds = 10f;
         [Tooltip("Size of the Certificate hologram (1 = about 0.4 m wide).")]
         [SerializeField, Min(0.1f)] private float _certificateScale = 1f;
 
         private Shortcuts _shortcuts;
         private StaffCallSession _session;
         private CertificateHologram _hologram;
-        private GemCatalogEntry _shownEntry;
         private bool _hasWarnedNoHand;
+        private bool _sharedCertificate;
+        private string _certificateText;
 
         private void Awake()
         {
@@ -88,8 +88,22 @@ namespace JewelryShop.Storefront
                 StaffHelpRule.Apply(StaffCallMessage.ShowCertificate, this);
         }
 
-        private void OnHelpRequested(StaffCallMessage request) =>
+        private void OnHelpRequested(StaffCallMessage request)
+        {
             StaffHelpRule.Apply(request, this, _session.ReplyCertificateNoGem);
+            if (request == StaffCallMessage.ShowCertificate && _hologram != null && _hologram.IsShown)
+            {
+                _sharedCertificate = true;
+                _call.Link.SendCertificate(_certificateText);
+            }
+        }
+
+        private void OnCertificateHidden()
+        {
+            if (!_sharedCertificate) return;
+            _sharedCertificate = false;
+            if (_call != null && _call.Link != null) _call.Link.SendCertificate(string.Empty);
+        }
 
         private void OnStateChanged(StaffCallState state)
         {
@@ -103,37 +117,44 @@ namespace JewelryShop.Storefront
         }
 
         /// <inheritdoc />
-        /// <remarks>A request while a Certificate shows hides it, unless the Customer now holds
-        /// a different Gem, which replaces it. With none showing and no Gem held: false.
-        /// </remarks>
+        /// <remarks>A second request hides the Certificate. A new presentation needs a held Gem.</remarks>
         public bool ShowCertificate()
         {
-            var entry = FindHeldEntry();
-            var isShown = _hologram != null && _hologram.IsShown;
-            if (isShown && (entry == null || entry == _shownEntry))
+            if (_hologram != null && _hologram.IsShown)
             {
                 HideCertificate();
                 return true;
             }
+            var entry = FindHeldEntry();
             if (entry == null) return false;
-            _hologram ??= CertificateHologram.Create(_certificateScale);
-            _shownEntry = entry;
-            _hologram.Show(CertificateContent.Build(entry.Details, DateTime.Now).ToPlainText(),
-                _certificateSeconds, Anchor);
+            if (_hologram == null)
+            {
+                _hologram = CertificateHologram.Create(_certificateScale);
+                _hologram.Hidden += OnCertificateHidden;
+            }
+            _certificateText = CertificateContent.Build(entry.Details, DateTime.Now).ToPlainText();
+            var staff = StaffAvatarSpot.Root;
+            var presenter = staff != null ? staff.GetComponent<Animator>() : null;
+            _hologram.Show(_certificateText, Anchor, presenter);
             return true;
         }
 
         private void HideCertificate()
         {
             if (_hologram != null) _hologram.Hide();
-            _shownEntry = null;
         }
 
-        // Either hand: a Gem Model is held when any hand or ray has selected it.
+        // Resolve the selected object the same way as Gem Details, including child interactables.
         private static GemCatalogEntry FindHeldEntry()
         {
-            foreach (var gem in FindObjectsByType<GemModel>(FindObjectsSortMode.None))
-                if (gem.IsHeld && gem.Entry != null) return gem.Entry;
+            foreach (var interactor in FindObjectsByType<XRBaseInteractor>(FindObjectsSortMode.None))
+            {
+                foreach (var selection in interactor.interactablesSelected)
+                {
+                    var gem = selection.transform.GetComponentInParent<GemModel>();
+                    if (gem != null && gem.Entry != null) return gem.Entry;
+                }
+            }
             return null;
         }
 
@@ -141,7 +162,8 @@ namespace JewelryShop.Storefront
         private Vector3 Anchor()
         {
             if (_certificateAnchor != null) return _certificateAnchor.position;
-            if (StaffAvatarSpot.Hand != null) return StaffAvatarSpot.Hand.position;
+            if (StaffAvatarSpot.Hand != null)
+                return CertificateHologram.HandAnchor(StaffAvatarSpot.Hand, _certificateScale);
             if (!_hasWarnedNoHand)
                 Debug.LogWarning("StaffHelpBehaviour: Staff Avatar hand not found and no "
                     + "Certificate anchor wired; the Certificate floats at a fallback spot.", this);

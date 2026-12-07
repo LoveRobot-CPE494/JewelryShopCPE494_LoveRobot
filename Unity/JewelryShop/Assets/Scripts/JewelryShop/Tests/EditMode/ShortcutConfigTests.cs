@@ -232,6 +232,7 @@ namespace JewelryShop.Tests
         // Keyboard layouts (Thai) change the display name; the hint must stay English.
         [TestCase("MicToggle", "T")]
         [TestCase("Focus", "F")]
+        [TestCase("FaceCustomer", "9")]
         public void EnglishKeyName_IsTheBindingPathKey(string action, string expected)
         {
             Assert.That(_shortcuts.Staff.Get().FindAction(action, true).EnglishKeyName(),
@@ -241,7 +242,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(27));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(28));
         }
 
         [Test]

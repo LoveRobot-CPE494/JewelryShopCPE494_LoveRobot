@@ -1,4 +1,5 @@
 using JewelryShop.Core;
+using JewelryShop.Storefront;
 using UnityEngine;
 
 namespace JewelryShop.StaffConsole
@@ -48,7 +49,8 @@ namespace JewelryShop.StaffConsole
         public override void OnStateUpdate(Animator animator, AnimatorStateInfo stateInfo,
             int layerIndex)
         {
-            if (!animator.GetBool(s_isGrounded) ||
+            if (animator.GetBool(CertificatePresentationPose.HoldingCertificate) ||
+                !animator.GetBool(s_isGrounded) ||
                 !IdleLock.AllowsStandby(animator.GetBool(s_isMoving), animator.GetBool(s_idleLock)))
             {
                 _secondsUntilChange = null;
