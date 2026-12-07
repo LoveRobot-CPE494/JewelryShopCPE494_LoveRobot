@@ -2263,6 +2263,18 @@ PrefabInstance:
       propertyPath: _loupe
       value: 
       objectReference: {fileID: 346641535}
+    - target: {fileID: 4081621010137807046, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _cutCallouts.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4081621010137807046, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: '_cutCallouts.Array.data[0]'
+      value: 
+      objectReference: {fileID: 11400000, guid: f3988459028b40e3b79383c075900a9e, type: 2}
+    - target: {fileID: 4081621010137807046, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: '_cutCallouts.Array.data[1]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 096331bf79bd4d719769a45f05fcffa5, type: 2}
     - target: {fileID: 5445075281242249810, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       propertyPath: _head
       value: 
