@@ -125,7 +125,7 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Open_GroundNoGlassMaterial_NavyAtEightyEightPercent()
+        public IEnumerator Open_GroundNoGlassMaterial_NavyAtNinetyFivePercent()
         {
             Build();
             var ground = new GameObject("ground", typeof(Image)).GetComponent<Image>();
@@ -135,10 +135,10 @@ namespace JewelryShop.Tests
             Open();
             yield return null;
 
-            Assert.That(ground.color.a, Is.EqualTo(0.88f).Within(1e-3f));
-            Assert.That(ground.color.r, Is.EqualTo(0x0E / 255f).Within(1e-3f));
-            Assert.That(ground.color.g, Is.EqualTo(0x1B / 255f).Within(1e-3f));
-            Assert.That(ground.color.b, Is.EqualTo(0x2B / 255f).Within(1e-3f));
+            Assert.That(ground.color.a, Is.EqualTo(0.95f).Within(1e-3f));
+            Assert.That(ground.color.r, Is.EqualTo(0x0A / 255f).Within(1e-3f));
+            Assert.That(ground.color.g, Is.EqualTo(0x16 / 255f).Within(1e-3f));
+            Assert.That(ground.color.b, Is.EqualTo(0x28 / 255f).Within(1e-3f));
         }
 
         // The glass blurs the camera's Opaque Texture, which is on only while the panel shows.

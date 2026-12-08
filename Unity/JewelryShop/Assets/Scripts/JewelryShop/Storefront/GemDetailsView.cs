@@ -29,7 +29,7 @@ namespace JewelryShop.Storefront
             + "navy colour.")]
         [SerializeField] private Image _ground;
         [Tooltip("JewelryShop/GemPanelGlass material: blurs the shop behind the ground. Empty = "
-            + "no blur, the ground is navy at 88 % opacity.")]
+            + "no blur, the ground is navy at 95 % opacity.")]
         [SerializeField] private Material _glassMaterial;
         [Tooltip("The Price box's border graphic: gets the amber colour.")]
         [SerializeField] private Graphic _priceBorder;
