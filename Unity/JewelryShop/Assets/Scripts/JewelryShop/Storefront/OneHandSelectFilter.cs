@@ -4,8 +4,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Storefront
 {
-    /// <summary>A Gem Model stays with the first Controller that holds it until release.</summary>
-    public sealed class GemSelectFilter : IXRSelectFilter
+    /// <summary>A handheld stays with the first Controller that holds it until release: the other
+    /// hand cannot take it (ADR-0044).</summary>
+    public sealed class OneHandSelectFilter : IXRSelectFilter
     {
         public bool canProcess => true;
 

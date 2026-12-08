@@ -235,6 +235,32 @@ namespace JewelryShop.Tests
                 _gem.GetComponent<Collider>(), other.GetComponent<Collider>()), Is.True);
         }
 
+        // ADR-0044: a held Gem Model stays in the first hand; after letting go the other takes it.
+        [UnityTest]
+        public IEnumerator Grab_OtherHandTriesToTake_StaysInFirstHandUntilLetGo()
+        {
+            Build();
+            var otherHand = new GameObject("other hand");
+            otherHand.transform.SetParent(_root.transform);
+            otherHand.AddComponent<SphereCollider>().isTrigger = true;
+            var other = otherHand.AddComponent<XRDirectInteractor>();
+            yield return null;
+            Hold();
+
+            _manager.SelectEnter((IXRSelectInteractor)other, (IXRSelectInteractable)_grab);
+            yield return null;
+            Assert.That(Holds(_controller, _grab), Is.True);
+            Assert.That(Holds(other, _grab), Is.False);
+
+            _manager.SelectExit((IXRSelectInteractor)_controller, (IXRSelectInteractable)_grab);
+            _manager.SelectEnter((IXRSelectInteractor)other, (IXRSelectInteractable)_grab);
+            yield return null;
+            Assert.That(Holds(other, _grab), Is.True);
+        }
+
+        private static bool Holds(IXRSelectInteractor hand, IXRSelectInteractable item) =>
+            hand.IsSelecting(item);
+
         private float GemToControllerMeters() =>
             Vector3.Distance(_gem.transform.position, _controller.transform.position);
 
