@@ -211,16 +211,16 @@ The one Input System asset that defines every key, mouse input and Controller bu
 _Avoid_: keymap, hotkeys file, key bindings
 
 **Staff Rest Area**:
-The Staff's resting place outside the shop, behind the Staff Door, where the Staff Avatar starts and goes back to after Hang Up. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
+The staff area outside the shop, behind the Staff Door, where the Staff Avatar starts and waits while no Staff Call is being served. Marked in the Staff Console scene by the `Cheryll Room Point` object. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
 _Avoid_: Staff Room, back office, backstage
 
 **Staff Door**:
-The door at the back of the shop between the Storefront and the Staff Rest Area. It opens by itself for the Staff Avatar and closes again behind it
+The real door at the back of the shop, between the Storefront and the Staff Rest Area. It opens by itself for the Staff Avatar and closes again behind her
 _Avoid_: back door
 
 **Serving Spot**:
-The place in the Storefront where the Staff Avatar runs on Answer when it is not already in the Storefront
-_Avoid_: door point, staff spot
+The fixed spot in the Storefront, just inside the Staff Door, where Answer sends the Staff Avatar. She runs there on her own, stays put if she is already in the Storefront, and warps there only when no route exists
+_Avoid_: Staff Door (for the spot), spawn point
 
 **Front Door**:
 The glass door between the Storefront and the Street. It opens by itself for the Customer or the Staff Avatar and closes again behind them

@@ -90,9 +90,11 @@ namespace JewelryShop.Tests
             SetField(behaviour, "_port", (ushort)7794);
             SetField(behaviour, "_cheryllPrefab", prefab);
             SetField(behaviour, "_cheryllSource", _linkObject.transform);
-            SetField(behaviour, "_cheryllSpawnPoint", _linkObject.transform);
+            SetField(behaviour, "_servingSpot", _linkObject.transform);
             SetField(behaviour, "_cheryllRoomPoint", _linkObject.transform);
             LogAssert.Expect(LogType.Warning, new Regex("status text"));
+            LogAssert.Expect(LogType.Warning, new Regex("no Storefront Zone"));
+            LogAssert.Expect(LogType.Warning, new Regex("has no runner"));
             LogAssert.Expect(LogType.Error, new Regex("Customer pose prefab not wired"));
             LogAssert.Expect(LogType.Log, new Regex("Staff link"));
 

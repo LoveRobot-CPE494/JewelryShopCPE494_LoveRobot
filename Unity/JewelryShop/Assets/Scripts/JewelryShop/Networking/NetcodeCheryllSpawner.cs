@@ -5,26 +5,37 @@ using UnityEngine;
 namespace JewelryShop.Networking
 {
     /// <summary>
-    /// Host side: spawns Cheryll's networked copy where the Staff's own Cheryll stands (the Staff
-    /// Room) and despawns it. Answer warps the Staff's Cheryll to the Staff Door, hang-up back to
-    /// the room spot; the copy follows her.
+    /// Host side: spawns Cheryll's networked copy where the Staff's own Cheryll stands and
+    /// despawns it. Answer sends the Staff's Cheryll to the Serving Spot (she stays if already in
+    /// the Storefront, runs if a route exists, else warps); hang-up warps her to the Staff Rest
+    /// Area. The copy follows her.
     /// The prefab must be registered on both ends (StaffLinkBehaviour does it).
     /// </summary>
     internal sealed class NetcodeCheryllSpawner : ICheryllSpawner
     {
         private readonly GameObject _prefab;
-        private readonly Transform _doorPoint;
+        private readonly Transform _servingSpot;
         private readonly Transform _roomPoint;
         private readonly Transform _source;
+        private readonly StorefrontZone _zone;
+        private readonly ICheryllRunner _runner;
         private NetworkObject _spawned;
 
         public NetcodeCheryllSpawner(
-            GameObject prefab, Transform doorPoint, Transform roomPoint, Transform source)
+            GameObject prefab, Transform servingSpot, Transform roomPoint, Transform source,
+            StorefrontZone zone, ICheryllRunner runner)
         {
             _prefab = prefab;
-            _doorPoint = doorPoint;
+            _servingSpot = servingSpot;
             _roomPoint = roomPoint;
             _source = source;
+            _zone = zone;
+            _runner = runner;
+            if (_zone == null)
+                Debug.LogWarning("NetcodeCheryllSpawner: no Storefront Zone; Answer treats Cheryll "
+                    + "as outside the Storefront.");
+            if (_runner == null)
+                Debug.LogWarning("NetcodeCheryllSpawner: Cheryll has no runner; Answer warps her.");
         }
 
         public void Spawn()
@@ -49,9 +60,24 @@ namespace JewelryShop.Networking
             _spawned = null;
         }
 
-        public void WarpToDoor() => Warp(_source, _doorPoint);
+        public void GoToServingSpot()
+        {
+            if (_source == null || _servingSpot == null) return;
+            var isInStorefront = _zone != null && _zone.Contains(_source.position);
+            // Only ask for a route when she is leaving: starting a run is the route check.
+            var isRouteFound = !isInStorefront && _runner != null
+                && _runner.TryRunTo(_servingSpot.position);
+            if (CheryllGoTo.Decide(isInStorefront, isRouteFound, true) != CheryllMove.Warp) return;
+            Debug.LogWarning(
+                "NetcodeCheryllSpawner: no route to the Serving Spot; warping Cheryll.");
+            Warp(_source, _servingSpot);
+        }
 
-        public void WarpToRoom() => Warp(_source, _roomPoint);
+        public void GoToStaffRestArea()
+        {
+            _runner?.CancelRun();
+            Warp(_source, _roomPoint);
+        }
 
         // A CharacterController overrides direct teleports, so switch it off for the jump.
         internal static void Warp(Transform who, Transform to)
