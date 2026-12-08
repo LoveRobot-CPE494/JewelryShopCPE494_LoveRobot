@@ -100,6 +100,7 @@ namespace JewelryShop.Tests
         [TestCase("ConsolePanelsToggle", "<Keyboard>/tab")]
         [TestCase("ReturnCard", "<Keyboard>/g")]
         [TestCase("Certificate", "<Keyboard>/y")]
+        [TestCase("Sit", "<Keyboard>/b")]
         public void StaffAction_Bindings_AreUnchanged(string action, string expected)
         {
             var paths = _shortcuts.Staff.Get().FindAction(action, true).bindings
@@ -257,7 +258,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(28));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(29));
         }
 
         [Test]

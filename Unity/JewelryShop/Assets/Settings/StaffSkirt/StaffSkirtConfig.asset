@@ -19,3 +19,200 @@ MonoBehaviour:
     BowUprightWeight: 0.8
     RunFlareDegrees: 22
     RunFrontClearanceMeters: 0.2
+    SeatDrapeDegrees: 40
+    SeatDrapeLiftMeters: 0.08
+    SeatGravityPower: 1
+    SeatFrontGravityPower: 2
+  _seatedPose:
+  - Joint: J_Sec_L_SkirtBack1_01
+    LocalRotation: {x: -0.02638839, y: -0, z: 0.001015188, w: 0.9996513}
+  - Joint: J_Sec_L_SkirtBack2_01
+    LocalRotation: {x: -0.025709732, y: -0.0035946881, z: -0.0025851843, w: 0.99965966}
+  - Joint: J_Sec_L_SkirtBack2_end_01
+    LocalRotation: {x: 0.000000013038513, y: 0.00000011804511, z: 0.000000020889269, w: 1}
+  - Joint: J_Sec_L_SkirtBack2_end_01_end
+    LocalRotation: {x: 0.07099396, y: 0.000005735113, z: 0.003818169, w: 0.9974694}
+  - Joint: J_Sec_L_SkirtFront1_01
+    LocalRotation: {x: -0.14120577, y: 0.0000000745058, z: 0.017651385, w: 0.9898229}
+  - Joint: J_Sec_L_SkirtFront2_01
+    LocalRotation: {x: 0.000000014901158, y: -0.0000000032596283, z: 0.000000021696517, w: 1}
+  - Joint: J_Sec_L_SkirtFront2_end_01
+    LocalRotation: {x: -0.00000004784277, y: -1, z: 0.00000008940697, w: -0.00000018736887}
+  - Joint: J_Sec_L_SkirtFront2_end_01_end
+    LocalRotation: {x: -0.14121068, y: 0.000011487458, z: 0.017649896, w: 0.98982227}
+  - Joint: J_Sec_L_SkirtSide1_01
+    LocalRotation: {x: -0.19970387, y: -0.0025299191, z: 0.100714095, w: 0.9746634}
+  - Joint: J_Sec_L_SkirtSide2_01
+    LocalRotation: {x: -0.12181403, y: -0.0078090318, z: 0.15539838, w: 0.98028153}
+  - Joint: J_Sec_L_SkirtSide2_end_01
+    LocalRotation: {x: 0.07008615, y: -0.99690473, z: 0.03562353, w: -0.00000007962807}
+  - Joint: J_Sec_L_SkirtSide2_end_01_end
+    LocalRotation: {x: -0.38014388, y: -0.036441434, z: 0.31199732, w: 0.8699542}
+  - Joint: J_Sec_R_SkirtBack1_01
+    LocalRotation: {x: -0.040978946, y: -0.000000022351742, z: 0.000035077333, w: 0.99916}
+  - Joint: J_Sec_R_SkirtBack2_01
+    LocalRotation: {x: -0.0065347366, y: 0.0035675787, z: 0.0014224605, w: 0.99997133}
+  - Joint: J_Sec_R_SkirtBack2_end_01
+    LocalRotation: {x: -4.656613e-10, y: 0.000000007450581, z: 4.838512e-10, w: 1}
+  - Joint: J_Sec_R_SkirtBack2_end_01_end
+    LocalRotation: {x: 0.06641388, y: 0.00004993191, z: -0.0036693546, w: 0.99778545}
+  - Joint: J_Sec_R_SkirtFront1_01
+    LocalRotation: {x: -0.1372566, y: -0.00000005960465, z: -0.013637298, w: 0.9904417}
+  - Joint: J_Sec_R_SkirtFront2_01
+    LocalRotation: {x: -0.000000014901163, y: -0.000000032195015, z: 0.000000013805336, w: 1}
+  - Joint: J_Sec_R_SkirtFront2_end_01
+    LocalRotation: {x: 0.000000014901163, y: 0.000000032311434, z: -0.000000013604565, w: 1}
+  - Joint: J_Sec_R_SkirtFront2_end_01_end
+    LocalRotation: {x: 0.13725963, y: 0.000005282126, z: 0.013634217, w: 0.9904413}
+  - Joint: J_Sec_R_SkirtSide1_01
+    LocalRotation: {x: -0.2144438, y: 0.0032604341, z: -0.12737672, w: 0.96838963}
+  - Joint: J_Sec_R_SkirtSide2_01
+    LocalRotation: {x: -0.079728104, y: 0.0070117936, z: -0.13833825, w: 0.9871458}
+  - Joint: J_Sec_R_SkirtSide2_end_01
+    LocalRotation: {x: -0.010100008, y: 0.000000019092115, z: -0.022410454, w: 0.99969786}
+  - Joint: J_Sec_R_SkirtSide2_end_01_end
+    LocalRotation: {x: 0.33373368, y: 0.026617529, z: 0.27871394, w: 0.90012884}
+  - Joint: J_Sec_L_SkirtBack1_02
+    LocalRotation: {x: -0.02638839, y: -0, z: 0.001015188, w: 0.9996513}
+  - Joint: J_Sec_L_SkirtBack2_02
+    LocalRotation: {x: -0.025709732, y: -0.0035946881, z: -0.0025851843, w: 0.99965966}
+  - Joint: J_Sec_L_SkirtBack2_end_02
+    LocalRotation: {x: 0.000000013038513, y: 0.00000011804511, z: 0.000000020889269, w: 1}
+  - Joint: J_Sec_L_SkirtBack2_end_02_end
+    LocalRotation: {x: 0.07099396, y: 0.000005735113, z: 0.003818169, w: 0.9974694}
+  - Joint: J_Sec_L_SkirtFront1_02
+    LocalRotation: {x: -0.14120577, y: 0.0000000745058, z: 0.017651385, w: 0.9898229}
+  - Joint: J_Sec_L_SkirtFront2_02
+    LocalRotation: {x: 0.000000014901158, y: -0.0000000032596283, z: 0.000000021696517, w: 1}
+  - Joint: J_Sec_L_SkirtFront2_end_02
+    LocalRotation: {x: -0.00000004784277, y: -1, z: 0.00000008940697, w: -0.00000018736887}
+  - Joint: J_Sec_L_SkirtFront2_end_02_end
+    LocalRotation: {x: -0.14121068, y: 0.000011487458, z: 0.017649896, w: 0.98982227}
+  - Joint: J_Sec_L_SkirtSide1_02
+    LocalRotation: {x: -0.19970387, y: -0.0025299191, z: 0.100714095, w: 0.9746634}
+  - Joint: J_Sec_L_SkirtSide2_02
+    LocalRotation: {x: -0.12181403, y: -0.0078090318, z: 0.15539838, w: 0.98028153}
+  - Joint: J_Sec_L_SkirtSide2_end_02
+    LocalRotation: {x: 0.07008615, y: -0.99690473, z: 0.03562353, w: -0.00000007962807}
+  - Joint: J_Sec_L_SkirtSide2_end_02_end
+    LocalRotation: {x: -0.38014388, y: -0.036441434, z: 0.31199732, w: 0.8699542}
+  - Joint: J_Sec_R_SkirtBack1_02
+    LocalRotation: {x: -0.040978946, y: -0.000000022351742, z: 0.000035077333, w: 0.99916}
+  - Joint: J_Sec_R_SkirtBack2_02
+    LocalRotation: {x: -0.0065347366, y: 0.0035675787, z: 0.0014224605, w: 0.99997133}
+  - Joint: J_Sec_R_SkirtBack2_end_02
+    LocalRotation: {x: -4.656613e-10, y: 0.000000007450581, z: 4.838512e-10, w: 1}
+  - Joint: J_Sec_R_SkirtBack2_end_02_end
+    LocalRotation: {x: 0.06641388, y: 0.00004993191, z: -0.0036693546, w: 0.99778545}
+  - Joint: J_Sec_R_SkirtFront1_02
+    LocalRotation: {x: -0.1372566, y: -0.00000005960465, z: -0.013637298, w: 0.9904417}
+  - Joint: J_Sec_R_SkirtFront2_02
+    LocalRotation: {x: -0.000000014901163, y: -0.000000032195015, z: 0.000000013805336, w: 1}
+  - Joint: J_Sec_R_SkirtFront2_end_02
+    LocalRotation: {x: 0.000000014901163, y: 0.000000032311434, z: -0.000000013604565, w: 1}
+  - Joint: J_Sec_R_SkirtFront2_end_02_end
+    LocalRotation: {x: 0.13725963, y: 0.000005282126, z: 0.013634217, w: 0.9904413}
+  - Joint: J_Sec_R_SkirtSide1_02
+    LocalRotation: {x: -0.2144438, y: 0.0032604341, z: -0.12737672, w: 0.96838963}
+  - Joint: J_Sec_R_SkirtSide2_02
+    LocalRotation: {x: -0.079728104, y: 0.0070117936, z: -0.13833825, w: 0.9871458}
+  - Joint: J_Sec_R_SkirtSide2_end_02
+    LocalRotation: {x: -0.010100008, y: 0.000000019092115, z: -0.022410454, w: 0.99969786}
+  - Joint: J_Sec_R_SkirtSide2_end_02_end
+    LocalRotation: {x: 0.33373368, y: 0.026617529, z: 0.27871394, w: 0.90012884}
+  - Joint: J_Sec_L_SkirtBack1_03
+    LocalRotation: {x: -0.02638839, y: -0, z: 0.001015188, w: 0.9996513}
+  - Joint: J_Sec_L_SkirtBack2_03
+    LocalRotation: {x: -0.025709732, y: -0.0035946881, z: -0.0025851843, w: 0.99965966}
+  - Joint: J_Sec_L_SkirtBack2_end_03
+    LocalRotation: {x: 0.000000013038513, y: 0.00000011804511, z: 0.000000020889269, w: 1}
+  - Joint: J_Sec_L_SkirtBack2_end_03_end
+    LocalRotation: {x: 0.07099396, y: 0.000005735113, z: 0.003818169, w: 0.9974694}
+  - Joint: J_Sec_L_SkirtFront1_03
+    LocalRotation: {x: -0.14120577, y: 0.0000000745058, z: 0.017651385, w: 0.9898229}
+  - Joint: J_Sec_L_SkirtFront2_03
+    LocalRotation: {x: 0.000000014901158, y: -0.0000000032596283, z: 0.000000021696517, w: 1}
+  - Joint: J_Sec_L_SkirtFront2_end_03
+    LocalRotation: {x: -0.00000004784277, y: -1, z: 0.00000008940697, w: -0.00000018736887}
+  - Joint: J_Sec_L_SkirtFront2_end_03_end
+    LocalRotation: {x: -0.14121068, y: 0.000011487458, z: 0.017649896, w: 0.98982227}
+  - Joint: J_Sec_L_SkirtSide1_03
+    LocalRotation: {x: -0.19970387, y: -0.0025299191, z: 0.100714095, w: 0.9746634}
+  - Joint: J_Sec_L_SkirtSide2_03
+    LocalRotation: {x: -0.12181403, y: -0.0078090318, z: 0.15539838, w: 0.98028153}
+  - Joint: J_Sec_L_SkirtSide2_end_03
+    LocalRotation: {x: 0.07008615, y: -0.99690473, z: 0.03562353, w: -0.00000007962807}
+  - Joint: J_Sec_L_SkirtSide2_end_03_end
+    LocalRotation: {x: -0.38014388, y: -0.036441434, z: 0.31199732, w: 0.8699542}
+  - Joint: J_Sec_R_SkirtBack1_03
+    LocalRotation: {x: -0.040978946, y: -0.000000022351742, z: 0.000035077333, w: 0.99916}
+  - Joint: J_Sec_R_SkirtBack2_03
+    LocalRotation: {x: -0.0065347366, y: 0.0035675787, z: 0.0014224605, w: 0.99997133}
+  - Joint: J_Sec_R_SkirtBack2_end_03
+    LocalRotation: {x: -4.656613e-10, y: 0.000000007450581, z: 4.838512e-10, w: 1}
+  - Joint: J_Sec_R_SkirtBack2_end_03_end
+    LocalRotation: {x: 0.06641388, y: 0.00004993191, z: -0.0036693546, w: 0.99778545}
+  - Joint: J_Sec_R_SkirtFront1_03
+    LocalRotation: {x: -0.1372566, y: -0.00000005960465, z: -0.013637298, w: 0.9904417}
+  - Joint: J_Sec_R_SkirtFront2_03
+    LocalRotation: {x: -0.000000014901163, y: -0.000000032195015, z: 0.000000013805336, w: 1}
+  - Joint: J_Sec_R_SkirtFront2_end_03
+    LocalRotation: {x: 0.000000014901163, y: 0.000000032311434, z: -0.000000013604565, w: 1}
+  - Joint: J_Sec_R_SkirtFront2_end_03_end
+    LocalRotation: {x: 0.13725963, y: 0.000005282126, z: 0.013634217, w: 0.9904413}
+  - Joint: J_Sec_R_SkirtSide1_03
+    LocalRotation: {x: -0.2144438, y: 0.0032604341, z: -0.12737672, w: 0.96838963}
+  - Joint: J_Sec_R_SkirtSide2_03
+    LocalRotation: {x: -0.079728104, y: 0.0070117936, z: -0.13833825, w: 0.9871458}
+  - Joint: J_Sec_R_SkirtSide2_end_03
+    LocalRotation: {x: -0.010100008, y: 0.000000019092115, z: -0.022410454, w: 0.99969786}
+  - Joint: J_Sec_R_SkirtSide2_end_03_end
+    LocalRotation: {x: 0.33373368, y: 0.026617529, z: 0.27871394, w: 0.90012884}
+  - Joint: J_Sec_L_SkirtBack1_04
+    LocalRotation: {x: -0.02638839, y: -0, z: 0.001015188, w: 0.9996513}
+  - Joint: J_Sec_L_SkirtBack2_04
+    LocalRotation: {x: -0.025709732, y: -0.0035946881, z: -0.0025851843, w: 0.99965966}
+  - Joint: J_Sec_L_SkirtBack2_end_04
+    LocalRotation: {x: 0.000000013038513, y: 0.00000011804511, z: 0.000000020889269, w: 1}
+  - Joint: J_Sec_L_SkirtBack2_end_04_end
+    LocalRotation: {x: 0.07099396, y: 0.000005735113, z: 0.003818169, w: 0.9974694}
+  - Joint: J_Sec_L_SkirtFront1_04
+    LocalRotation: {x: -0.14120577, y: 0.0000000745058, z: 0.017651385, w: 0.9898229}
+  - Joint: J_Sec_L_SkirtFront2_04
+    LocalRotation: {x: 0.000000014901158, y: -0.0000000032596283, z: 0.000000021696517, w: 1}
+  - Joint: J_Sec_L_SkirtFront2_end_04
+    LocalRotation: {x: -0.00000004784277, y: -1, z: 0.00000008940697, w: -0.00000018736887}
+  - Joint: J_Sec_L_SkirtFront2_end_04_end
+    LocalRotation: {x: -0.14121068, y: 0.000011487458, z: 0.017649896, w: 0.98982227}
+  - Joint: J_Sec_L_SkirtSide1_04
+    LocalRotation: {x: -0.19970387, y: -0.0025299191, z: 0.100714095, w: 0.9746634}
+  - Joint: J_Sec_L_SkirtSide2_04
+    LocalRotation: {x: -0.12181403, y: -0.0078090318, z: 0.15539838, w: 0.98028153}
+  - Joint: J_Sec_L_SkirtSide2_end_04
+    LocalRotation: {x: 0.07008615, y: -0.99690473, z: 0.03562353, w: -0.00000007962807}
+  - Joint: J_Sec_L_SkirtSide2_end_04_end
+    LocalRotation: {x: -0.38014388, y: -0.036441434, z: 0.31199732, w: 0.8699542}
+  - Joint: J_Sec_R_SkirtBack1_04
+    LocalRotation: {x: -0.040978946, y: -0.000000022351742, z: 0.000035077333, w: 0.99916}
+  - Joint: J_Sec_R_SkirtBack2_04
+    LocalRotation: {x: -0.0065347366, y: 0.0035675787, z: 0.0014224605, w: 0.99997133}
+  - Joint: J_Sec_R_SkirtBack2_end_04
+    LocalRotation: {x: -4.656613e-10, y: 0.000000007450581, z: 4.838512e-10, w: 1}
+  - Joint: J_Sec_R_SkirtBack2_end_04_end
+    LocalRotation: {x: 0.06641388, y: 0.00004993191, z: -0.0036693546, w: 0.99778545}
+  - Joint: J_Sec_R_SkirtFront1_04
+    LocalRotation: {x: -0.1372566, y: -0.00000005960465, z: -0.013637298, w: 0.9904417}
+  - Joint: J_Sec_R_SkirtFront2_04
+    LocalRotation: {x: -0.000000014901163, y: -0.000000032195015, z: 0.000000013805336, w: 1}
+  - Joint: J_Sec_R_SkirtFront2_end_04
+    LocalRotation: {x: 0.000000014901163, y: 0.000000032311434, z: -0.000000013604565, w: 1}
+  - Joint: J_Sec_R_SkirtFront2_end_04_end
+    LocalRotation: {x: 0.13725963, y: 0.000005282126, z: 0.013634217, w: 0.9904413}
+  - Joint: J_Sec_R_SkirtSide1_04
+    LocalRotation: {x: -0.2144438, y: 0.0032604341, z: -0.12737672, w: 0.96838963}
+  - Joint: J_Sec_R_SkirtSide2_04
+    LocalRotation: {x: -0.079728104, y: 0.0070117936, z: -0.13833825, w: 0.9871458}
+  - Joint: J_Sec_R_SkirtSide2_end_04
+    LocalRotation: {x: -0.010100008, y: 0.000000019092115, z: -0.022410454, w: 0.99969786}
+  - Joint: J_Sec_R_SkirtSide2_end_04_end
+    LocalRotation: {x: 0.33373368, y: 0.026617529, z: 0.27871394, w: 0.90012884}

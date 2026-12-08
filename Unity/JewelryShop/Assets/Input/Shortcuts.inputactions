@@ -96,6 +96,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Sit",
+                    "type": "Button",
+                    "id": "5b0d3c1e-6a43-4f0f-9c58-2d7a1e8b4f61",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "LookAt",
                     "type": "Button",
                     "id": "9d137803-7400-4251-9048-14160e4445ad",
@@ -421,6 +430,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "IdleLock",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "c3e91a72-0d5b-4b86-a1f4-7e62b9d05a38",
+                    "path": "<Keyboard>/b",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Sit",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

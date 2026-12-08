@@ -6565,6 +6565,14 @@ MonoBehaviour:
       NameHash: 431517117
       Synchronize: 1
       ParameterType: 1
+    - name: HoldingCertificate
+      NameHash: 1867697220
+      Synchronize: 1
+      ParameterType: 4
+    - name: Seated
+      NameHash: -398636658
+      Synchronize: 1
+      ParameterType: 4
   AnimatorParametersExpanded: 0
 --- !u!114 &3610466212738459309
 MonoBehaviour:

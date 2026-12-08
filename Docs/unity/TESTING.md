@@ -31,6 +31,20 @@ when the code under test lives outside `JewelryShop.Core`.
 
 ## Running the tests
 
+### Scope: which tests an agent runs
+
+Every agent run (TDD loop, ticket, PR fix) is **scoped**: run only the fixtures that cover the
+change, filtered by test class name. The scope, complete when each item is listed:
+
+- every test class you added or edited;
+- every test class whose file names a type you changed (search `Tests/` for the type name);
+- PlayMode fixtures only when one of the above is a PlayMode class.
+
+Widen to the whole EditMode assembly only for a cross-cutting change: `Shortcuts.inputactions` or
+its generated `.cs`, an `.asmdef`, `ProjectSettings/`, or a type named by more than five fixtures.
+The whole PlayMode suite is a human run (§A). Report the scope with the result, e.g.
+`EditMode RestSeatTests + StaffConfigTests: 40/40 passed`.
+
 ### A. Editor open: Test Runner window (human)
 
 `Window > General > Test Runner` → **EditMode** or **PlayMode** tab → **Run All**.
@@ -38,8 +52,10 @@ when the code under test lives outside `JewelryShop.Core`.
 ### B. Editor open: through `unity-mcp` (agents)
 
 Batchmode cannot run while the Editor holds the project, so agents run tests in the open Editor
-with `Unity_RunCommand`. Run the snippet below as is for EditMode; for PlayMode change the three constants at the top of
+with `Unity_RunCommand`. Put the scoped class names in `groups` (each a regex matched against the
+test's full name). For PlayMode change the other three constants at the top of
 `Execute` to `TestMode.PlayMode`, `"JewelryShop.PlayModeTests"`, `"jewelry-playmode-mcp.txt"`.
+With MCP for Unity's `run_tests` tool instead, pass the same class names as `group_names`.
 Then poll the result file until it holds a `DONE` line. Check `Unity_GetConsoleLogs` for `error CS` first: compile errors stop the run.
 
 ```csharp
@@ -69,13 +85,14 @@ internal class CommandScript : IRunCommand
         const TestMode mode = TestMode.EditMode;
         const string assembly = "JewelryShop.Tests";
         const string resultFile = "jewelry-editmode-mcp.txt";
+        string[] groups = { "RestSeatTests", "StaffConfigTests" }; // the scope (see Scope)
 
         var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), resultFile);
         File.WriteAllText(path, "START\n");
         var api = ScriptableObject.CreateInstance<TestRunnerApi>();
         api.RegisterCallbacks(new Cb { Path = path });
         api.Execute(new ExecutionSettings(new Filter {
-            testMode = mode, assemblyNames = new[] { assembly } }));
+            testMode = mode, assemblyNames = new[] { assembly }, groupNames = groups }));
         result.Log("Started; results -> {0}", path);
     }
 }
