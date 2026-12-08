@@ -20,7 +20,7 @@ from hub.teleop.core import (
     RobotError,
     TeleopCore,
 )
-from hub.teleop.pack import CARRY_CLEARANCE_MM, LIFT_TOLERANCE_MM, PackSettings
+from hub.teleop.pack import CARRY_CLEARANCE_MM, LIFT_TOLERANCE_MM, PackSettings, load_points
 from hub.teleop.workspace_map import (
     CEILING_MARGIN_MM,
     REASON_OUTSIDE_BAND,
@@ -215,13 +215,23 @@ def test_pack_with_a_malformed_gem_list_is_a_bad_message(
     assert arm.calls == []
 
 
+def test_two_gem_holes_may_hold_the_same_gem(tmp_path: Path) -> None:
+    path = tmp_path / "points.csv"
+    path.write_text(with_row("gem,7,Ruby Oval,300,0,10,0,1,"), "utf-8")
+
+    assert [p.name for p in load_points(path) if p.kind == "gem"].count("Ruby Oval") == 2
+
+
 def with_row(row: str) -> str:
     return SMALL_POINTS + row + "\n"
 
 
 BAD_FILES = {
     "dup_id": (with_row("gem,1,Other,300,0,10,0,1,"), "row 6: gem id 1 repeats row 2"),
-    "dup_name": (with_row("gem,7,Ruby Oval,300,0,10,0,1,"), "row 6: gem name 'Ruby Oval' repeats"),
+    "dup_name": (
+        with_row("bow,1,Bow A,300,0,10,0,1,\nbow,2,Bow A,300,0,10,0,1,"),
+        "row 7: bow name 'Bow A' repeats",
+    ),
     "digit_name": (with_row("gem,7,42,300,0,10,0,1,"), "row 6: name '42' is all digits"),
     "no_drop": ("".join(SMALL_POINTS.splitlines(True)[:-1]), "exactly one drop point, it has 0"),
     "two_drops": (with_row("drop,,Again,300,0,0,0,,"), "exactly one drop point, it has 2"),

@@ -1,5 +1,5 @@
 {
-  "about": "Example Teleop Bridge messages (ADR-0017, ADR-0024, ADR-0026). Commands go to UDP 9000, one JSON object per packet; Robot Status comes back on UDP 9001. Python tests read this file; Unity tests can read it by this path from the repo root. engage may carry yaw (the Controller's forward flattened onto the floor, in degrees clockwise seen from above: atan2(forward.x, forward.z) in Unity; 0 when missing) and scale (0.1-1, 1 when missing). pump (suck / off / blow) and grip (1 = suck, 0 = off) work only while Engaged; otherwise they are refused with reason 'not engaged'. Status pump is suck, off (holding) or blow; suction is true only while sucking. order (ADR-0045) is the Storefront's paid Order: gems are Tray Hole ids (whole numbers), packed in that order with one Bow, then the conveyor runs for the Exit Time. Status order is null or the latest Order {id, state, reason} (an Order declined busy, while another packs or closes, does not replace it): state packing (its pack runs), closing (the conveyor runs), done, declined or failed (reason says why; nothing resumes). A repeated order_id changes nothing: its first answer stands. Status holes maps each Tray Hole id (as a string) to true when full; {} when the Points File cannot be read.",
+  "about": "Example Teleop Bridge messages (ADR-0017, ADR-0024, ADR-0026). Commands go to UDP 9000, one JSON object per packet; Robot Status comes back on UDP 9001. Python tests read this file; Unity tests can read it by this path from the repo root. engage may carry yaw (the Controller's forward flattened onto the floor, in degrees clockwise seen from above: atan2(forward.x, forward.z) in Unity; 0 when missing) and scale (0.1-1, 1 when missing). pump (suck / off / blow) and grip (1 = suck, 0 = off) work only while Engaged; otherwise they are refused with reason 'not engaged'. Status pump is suck, off (holding) or blow; suction is true only while sucking. order (ADR-0045) is the Storefront's paid Order: gems are Tray Hole ids (whole numbers), packed in that order with one Bow, then the conveyor runs for the Exit Time. Status order is null or the latest Order {id, state, reason} (an Order declined busy, while another packs or closes, does not replace it): state packing (its pack runs), closing (the conveyor runs), done, declined or failed (reason says why; nothing resumes). A repeated order_id changes nothing: its first answer stands. Status holes maps each Tray Hole id (as a string) to true when full; {} when the Points File cannot be read. Status hole_gems maps the same ids to the Gem name text the Points File holds for that hole (\"Round Red\"); the Bridge does not interpret it; {} with holes.",
   "commands": [
     {"name": "engage", "message": {"type": "engage", "x": 0.0, "y": 1.0, "z": 0.3}},
     {"name": "engage_yaw_scale", "message": {"type": "engage", "x": 0.0, "y": 1.0, "z": 0.3, "yaw": 90.0, "scale": 0.5}},
@@ -46,7 +46,8 @@
         "running_preset": null,
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -61,7 +62,8 @@
         "running_preset": null,
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -76,7 +78,8 @@
         "running_preset": null,
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -91,7 +94,8 @@
         "running_preset": null,
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -106,7 +110,8 @@
         "running_preset": null,
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -121,7 +126,8 @@
         "running_preset": null,
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -136,7 +142,8 @@
         "running_preset": null,
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -154,7 +161,8 @@
         "running_preset": {"id": 1, "step": 2, "of": 5},
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -169,7 +177,8 @@
         "running_preset": null,
         "pack": {"phase": "gem", "n": 2, "of": 3},
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -184,7 +193,8 @@
         "running_preset": null,
         "pack": {"phase": "bow"},
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -199,7 +209,8 @@
         "running_preset": null,
         "pack": {"phase": "rod"},
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -214,7 +225,8 @@
         "running_preset": null,
         "pack": null,
         "order": null,
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -229,7 +241,8 @@
         "running_preset": null,
         "pack": {"phase": "gem", "n": 1, "of": 2},
         "order": {"id": "A1", "state": "packing", "reason": ""},
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -244,7 +257,8 @@
         "running_preset": null,
         "pack": null,
         "order": {"id": "A1", "state": "closing", "reason": ""},
-        "holes": {"1": true, "2": true, "3": false, "7": false}
+        "holes": {"1": true, "2": true, "3": false, "7": false},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -259,7 +273,8 @@
         "running_preset": null,
         "pack": null,
         "order": {"id": "B2", "state": "declined", "reason": "gem 3 (row 4) is empty"},
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     },
     {
@@ -274,7 +289,8 @@
         "running_preset": null,
         "pack": null,
         "order": {"id": "A1", "state": "failed", "reason": "stopped"},
-        "holes": {"1": true, "2": true, "3": false, "7": true}
+        "holes": {"1": true, "2": true, "3": false, "7": true},
+        "hole_gems": {"1": "Round Red", "2": "Round Red", "3": "Emerald Red", "7": "Round Blue"}
       }
     }
   ]

@@ -707,6 +707,7 @@ class TeleopCore:
             error_id = self._arm.get_error_id() if mode == "error" else 0
         except (OSError, RobotError):
             mode, error_id = "unknown", 0
+        holes, hole_gems = self._holes()
         x, y, z, r = self._current_robot_pose()
         command, result, reason = self._last_result
         running = self._running
@@ -741,12 +742,13 @@ class TeleopCore:
             },
             "pack": pack_run and _pack_progress(pack_run),
             "order": self._order and self._order.status(),
-            "holes": self._holes(),
+            "holes": holes,
+            "hole_gems": hole_gems,
         }
 
-    def _holes(self) -> dict[str, bool]:
+    def _holes(self) -> tuple[dict[str, bool], dict[str, str]]:
         if self._pack is None:
-            return {}
+            return {}, {}
         # The lock also keeps a write's file swap from failing while this read has it open.
         with pack.POINTS_FILE_LOCK:
             try:
@@ -757,7 +759,8 @@ class TeleopCore:
             is_new, self._holes_reason = reason != self._holes_reason, reason
         if is_new and reason:
             logger.warning("[holes] none reported: %s", reason)
-        return {str(point.id): point.full for point in points if point.kind == "gem"}
+        gems = [point for point in points if point.kind == "gem"]
+        return {str(g.id): g.full for g in gems}, {str(g.id): g.name for g in gems}
 
     def run(self, sleep: Callable[[float], None] = time.sleep) -> None:
         """Tick CONTROL_HZ (streamed: STREAM_HZ) times a second, forever: the move-rate limit."""

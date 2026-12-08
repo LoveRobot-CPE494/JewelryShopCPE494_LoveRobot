@@ -27,15 +27,19 @@ The shape of a Gem. There are only two: Round and Emerald
 _Avoid_: shape, type
 
 **Color**:
-The color of a Gem. The colors that really exist depend on the Gem Pieces available
+The color of a Gem. The colors that really exist depend on the Gem Pieces available: Red, Blue and Green, in both Cuts (grill 2026-12-09)
 _Avoid_: colour, variant
 
 **Display Case**:
-The case in the Storefront holding Gem Models of mixed Cut and Color for the Customer to pick up and examine
+The case in the Storefront holding nine Gem Models of mixed Cut and Color for the Customer to pick up and examine. The nine show the six Gems that have Gem Pieces, so three Gems appear twice ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md), amended 2026-12-09). The older case of nine different Gems is kept switched off as the **Backup Display Case**
 _Avoid_: showcase, shelf
 
+**Backup Display Case**:
+The earlier Display Case of nine different Gems, five of them with no Gem Pieces, kept switched off in the Storefront so the team can bring it back in an emergency. Its Gems with no Tray Hole show Sold out
+_Avoid_: old case, 9-gem case
+
 **Gem Model**:
-The 3D model of a Gem in the Display Case. It is a catalog entry: buying it does not remove it from the case
+The 3D model of a Gem in the Display Case. It is a catalog entry: buying it does not remove it from the case. Two Gem Models of the same Gem share one Price and one Stock Count
 _Avoid_: virtual gem, 3D gem, display item
 
 **Order**:
@@ -387,7 +391,7 @@ The point a far Gem Piece is reached and left through: on the gem's own angle ar
 _Avoid_: waypoint, via point
 
 **Points File**:
-The CSV file on the Robot PC that holds every taught point and whether each Tray Hole and Bow Spot is full. People edit it by hand
+The CSV file on the Robot PC that holds every taught point, whether each Tray Hole and Bow Spot is full, and which Gem (Cut + Color) each Tray Hole holds. People edit it by hand. It is the one place that pairs Gems with Tray Holes ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md), amended 2026-12-09)
 _Avoid_: positions file, teach file
 
 **Pack**:
@@ -399,7 +403,7 @@ One position in the Gem Stock for a single Cut + Color. It carries a label peopl
 _Avoid_: bin, cell, compartment
 
 **Stock Count**:
-The number of Gem Pieces of one Gem the Storefront may sell: how many of its Tray Holes Robot Status reports full, or 0 for a Gem with no Tray Hole. Before any Robot Status it is the catalog's stored number ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md))
+The number of Gem Pieces of one Gem the Storefront may sell: how many of its Tray Holes Robot Status reports full, or 0 for a Gem with no Tray Hole. Before any Robot Status it is the catalog's stored number. The Customer reads it as "In stock" in the Gem Details Panel ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md))
 _Avoid_: quantity, stock level
 
 **Gift Bag**:

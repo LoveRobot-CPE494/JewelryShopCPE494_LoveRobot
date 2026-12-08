@@ -18,6 +18,18 @@ Decided:
 - **The Stock Count comes from the holes.** In the Storefront, a Gem's Stock Count is the number of its Tray Holes that Robot Status reports full. A Gem with no hole has a Stock Count of 0. Until the first Robot Status arrives, the Storefront uses the catalog's stored number, so it can still be demoed alone. `refill` restores the count.
 - **A failure after Approved is the Staff's to fix.** A missed pick, Stop, or an error leaves `state: failed` with a reason. Nothing resumes on its own ([ADR-0041](0041-pack-picks-taught-points-from-a-points-file.md)). The Customer's side does not change. Showing packing progress in the Storefront is left to a later spec.
 
+## Amendment (grill, 2026-12-09): the Points File pairs Gems with Tray Holes
+
+The real Gem Pieces are now settled: Round and Emerald, each in Red, Blue and Green, two of each in the 12 Tray Holes. The reason for keeping Cut and Color out of the Points File is gone. The team also cannot rely on remembering which hole holds which piece, so the pairing must be editable without building a new APK.
+
+- **The Points File names each hole's Gem.** The `name` column of each `gem` row holds its Cut and Color, such as `Round Red` or `Emerald Blue`. People fix a wrong pairing by editing the file and restarting the Bridge.
+- **Robot Status carries each hole's Gem** next to its `full` flag. The Storefront builds the Gem-to-Tray-Hole pairing from it. Until the first Robot Status arrives, it falls back to the catalog's own Tray Hole ids.
+- **The Order still sends Tray Hole ids**, and the Bridge still knows nothing about Cut or Color beyond passing the names on. `pack` is unchanged.
+- **The Display Case shows nine Gem Models of the six real Gems** (three Gems twice), meeting the brief's "9 pieces, mixed Round and Emerald" while every Gem the Customer can buy has Gem Pieces (brief 5b). The case of nine different Gems stays in the Storefront switched off, as the Backup Display Case.
+- **The Customer sees the Stock Count** as an "In stock" line in the Gem Details Panel, not over each Gem Model, since two Gem Models of one Gem would each show the shared count.
+
+Rejected: sending Cut + Color in the Order (more protocol change on demo day), and keeping the pairing only in the catalog assets (every fix needs a new APK).
+
 ## Considered Options
 
 - **A separate Hub program (ADR-0001's picture):** it would fight the Bridge for the one MG400 link and duplicate Stop and Robot Status.
