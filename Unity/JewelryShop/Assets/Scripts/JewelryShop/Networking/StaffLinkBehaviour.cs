@@ -230,6 +230,9 @@ namespace JewelryShop.Networking
 
         private void Start()
         {
+            // The Room Point is the one place to move her: she starts there, link or not.
+            // An unwired point or source leaves her put (Awake already warned).
+            if (_role == LinkRole.Host) NetcodeCheryllSpawner.Warp(_cheryllSource, _cheryllRoomPoint);
             if (_role == LinkRole.Host || _hasHostAddress) _facade.Connect();
         }
 

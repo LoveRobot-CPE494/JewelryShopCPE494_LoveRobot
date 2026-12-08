@@ -16,7 +16,8 @@ namespace JewelryShop.Tests
         static readonly string[] Colors =
             { "Red", "Blue", "Green", "Yellow", "Clear", "Pink", "Purple", "Orange" };
         static readonly string[] Cuts = { "Round", "Emerald" };
-        static readonly string[] RequiredNames = { "Floor", "Directional Light" };
+        // No "Directional Light": MapTaxi lighting (#484) replaced it on purpose.
+        static readonly string[] RequiredNames = { "Floor" };
 
         [TestCaseSource(nameof(Colors))]
         public void GemMaterial_IsUrpLitTransparentAndSmooth(string color)
@@ -40,7 +41,7 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void Storefront_KeepsFloorLightAndMixedGems()
+        public void Storefront_KeepsFloorAndMixedGems()
         {
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
             try
