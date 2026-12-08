@@ -23,6 +23,7 @@ from typing import Any, Protocol
 
 from hub.teleop import pack
 from hub.teleop.workspace_map import (
+    REASON_ABOVE_Z_MAX,
     REASON_DRAG_MODE,
     REASON_OUTSIDE_BAND,
     MeasuredWorkspaceMap,
@@ -52,6 +53,12 @@ PRESET_MAX_WAIT_MS = 60_000
 # its cell size, so this is fixed at half the 5 mm cell of the maps recorded so far.
 MOVE_PATH_MAX_POINTS = 100
 MOVE_PATH_SAMPLE_MM = 2.5
+REASON_BELOW_Z_MIN = "below Z_MIN"
+REASON_OUTSIDE_J1 = "outside J1 limit"
+# The arm reads back a hair off a limit it was sent to: the start pose's Z and reach band get this
+# slack. Targets, points, segments, J1 and the map's other checks get none.
+START_TOLERANCE_MM = 1.0
+PLANNED_PATH_STEP_MM = 20.0  # a Planned Path (ADR-0040) has a point about this far apart
 
 # Safe workspace. The reach band: the reach limit with no Workspace Map, or while the arm's own
 # InverseSolution() check is off (ADR-0036). It is the band probe_reach measured on the real MG400
@@ -69,8 +76,8 @@ def load_bridge_workspace_map(path: Path) -> MeasuredWorkspaceMap:
     return load_workspace_map(path, z_max_mm=Z_MAX_MM)
 
 
-def _is_in_reach_band(x_mm: float, y_mm: float) -> bool:
-    return MIN_REACH_MM <= math.hypot(x_mm, y_mm) <= MAX_REACH_MM
+def _is_in_reach_band(x_mm: float, y_mm: float, slack_mm: float = 0.0) -> bool:
+    return MIN_REACH_MM - slack_mm <= math.hypot(x_mm, y_mm) <= MAX_REACH_MM + slack_mm
 
 
 JOINT_LIMITS_DEG = {
@@ -220,6 +227,49 @@ def _path_points(points: object) -> list[Pose]:
         (_number(pt.get("x")), _number(pt.get("y")), _number(pt.get("z")), _number(pt.get("r")))
         for pt in points
     ]
+
+
+def _format_position_mm(pose: Pose) -> str:
+    return f"({pose[0]:.0f}, {pose[1]:.0f}, {pose[2]:.0f})"
+
+
+def _turns_rad(start: Pose, target: Pose) -> list[float]:
+    # The short way round the base first, then the long way: the short way may cross J1's limit
+    # behind the base (or meet an obstacle) where the long way round the front passes.
+    short_rad = (math.atan2(target[1], target[0]) - math.atan2(start[1], start[0]) + math.pi) % (
+        math.tau
+    ) - math.pi
+    if abs(short_rad) < 1e-9:
+        return [short_rad]  # no turn: the long way would be a full circle
+    return [short_rad, short_rad - math.copysign(math.tau, short_rad)]
+
+
+def _planned_path(start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
+    """Points from `start` (excluded) to `target` (exact) that turn around the base (ADR-0040).
+
+    Angle around the base and distance from it change together; z changes linearly, and so does
+    r, in value and never wrapped (it matches the joint's range).
+    """
+    (x0_mm, y0_mm, z0_mm, r0_deg), (x1_mm, y1_mm, z1_mm, r1_deg) = start, target
+    rho0_mm, rho1_mm = math.hypot(x0_mm, y0_mm), math.hypot(x1_mm, y1_mm)
+    theta0_rad = math.atan2(y0_mm, x0_mm)
+    length_mm = math.hypot((rho0_mm + rho1_mm) / 2 * turn_rad, rho1_mm - rho0_mm, z1_mm - z0_mm)
+    # More points than a move_path may carry: widen the step instead.
+    steps = min(max(1, math.ceil(length_mm / PLANNED_PATH_STEP_MM)), MOVE_PATH_MAX_POINTS)
+    points: list[Pose] = []
+    for step in range(1, steps):
+        fraction = step / steps
+        rho_mm = rho0_mm + (rho1_mm - rho0_mm) * fraction
+        theta_rad = theta0_rad + turn_rad * fraction
+        points.append(
+            (
+                rho_mm * math.cos(theta_rad),
+                rho_mm * math.sin(theta_rad),
+                z0_mm + (z1_mm - z0_mm) * fraction,
+                r0_deg + (r1_deg - r0_deg) * fraction,
+            )
+        )
+    return [*points, target]
 
 
 def _pump_mode(mode: Any) -> str:
@@ -580,7 +630,7 @@ class TeleopCore:
         self._running = _Running(preset, kind=kind, of=of)
         logger.info("[%s] %d %s started", kind, preset.id, preset.name)
 
-    def _point_refusal(self, target: Pose) -> str | None:
+    def _pack_point_refusal(self, target: Pose) -> str | None:
         # A pack point is refused, never clamped (ADR-0041): with no map the reach band, Z and R
         # limits refuse it; with a map the map does, as for a move_to.
         _check_finite(*target)
@@ -624,7 +674,7 @@ class TeleopCore:
         try:
             points = pack.load_points(settings.points_file)
             pack.check_geometry(
-                points, settings.transit_z_mm, self._point_refusal, self._segment_refusal
+                points, settings.transit_z_mm, self._pack_point_refusal, self._segment_refusal
             )
             gems = pack.pick_gems(points, wanted)
             if not self._is_dry_run:
@@ -703,13 +753,13 @@ class TeleopCore:
         _check_finite(x_mm, y_mm, z_mm, r_deg)
         return x_mm, y_mm, z_mm, _clamp_r(r_deg)
 
-    def _map_refusal(self, target: Pose) -> str | None:
+    def _map_refusal(self, target: Pose, slack_mm: float = 0.0) -> str | None:
         # Why the Workspace Map refuses the target; None with no map (the clamps hold it). The
         # reach band still refuses while the arm's solver check is off (ADR-0036); asked on every
         # target, since the adapter can turn that check off mid-session.
         if self._workspace_map is None:
             return None
-        if not self._arm.is_reach_checked and not _is_in_reach_band(*target[:2]):
+        if not self._arm.is_reach_checked and not _is_in_reach_band(*target[:2], slack_mm):
             return REASON_OUTSIDE_BAND
         return self._workspace_map.check(*target)
 
@@ -722,7 +772,7 @@ class TeleopCore:
         return target
 
     def _move_once(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
-        # A Robot Panel move (jog, move_to): ends engage, then one clamped MovJ.
+        # A jog: ends engage, then one clamped MovJ (move_to is a Planned Path, `_move_planned`).
         self._check_can_move()
         target = self._checked_target(x_mm, y_mm, z_mm, r_deg)
         self._check_not_dragging()
@@ -730,6 +780,76 @@ class TeleopCore:
         self._filtered = None
         self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
         self._arm.move_to(*target)
+
+    def _move_planned(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+        # ADR-0040: a Planned Path from where the arm is to the target, checked whole (the start,
+        # every point, then the line between neighbours), then sent as one blended MovL path.
+        self._check_can_move()
+        target = self._bounded(x_mm, y_mm, z_mm, r_deg)
+        start = self._planning_start()
+        if reason := self._point_refusal(start, is_start=True):
+            raise RefusedError(f"start {_format_position_mm(start)}: {reason}; jog out first")
+        first_reason: str | None = None
+        for turn_rad in _turns_rad(start, target):
+            points = _planned_path(start, target, turn_rad)
+            reason = self._path_refusal(start, points)
+            if reason is None:
+                break
+            first_reason = first_reason or reason
+        else:
+            raise RefusedError(first_reason)
+        self._check_not_dragging()
+        self._end_engage()
+        self._filtered = None
+        self._last_sent = target
+        self._arm.move_path(points)
+
+    def _planning_start(self) -> Pose:
+        # Where the arm is. An unreadable pose means an unchecked first leg: refused, except in a
+        # dry run, which has no arm and uses the fallback pose.
+        try:
+            pose = self._arm.get_pose()
+        except (OSError, RobotError):
+            pose = None
+        if pose and len(pose) >= 4:
+            return (pose[0], pose[1], pose[2], pose[3])
+        if getattr(self._arm, "is_dry_run", False):
+            return self._current_robot_pose()
+        raise RefusedError("pose unreadable: the path cannot start from an unknown pose")
+
+    def _point_refusal(self, point: Pose, *, is_start: bool = False) -> str | None:
+        # A Planned Path point: the map's checks, or with no map the reach band and the Z range.
+        # J1 is checked for points the arm will go to, not for where it already stands.
+        slack_mm = START_TOLERANCE_MM if is_start else 0.0
+        if self._workspace_map is not None:
+            reason = self._map_refusal(point, slack_mm)
+        elif not _is_in_reach_band(*point[:2], slack_mm):
+            reason = REASON_OUTSIDE_BAND
+        elif point[2] < Z_MIN_MM - slack_mm:
+            reason = REASON_BELOW_Z_MIN
+        elif point[2] > Z_MAX_MM + slack_mm:
+            reason = REASON_ABOVE_Z_MAX
+        else:
+            reason = None
+        if reason or is_start:
+            return reason
+        j1_min_deg, j1_max_deg = JOINT_LIMITS_DEG["j1"]
+        if not j1_min_deg <= math.degrees(math.atan2(point[1], point[0])) <= j1_max_deg:
+            return REASON_OUTSIDE_J1
+        return None
+
+    def _path_refusal(self, start: Pose, points: list[Pose]) -> str | None:
+        # Every point first, then the lines between neighbours (a point is named as itself).
+        for index, point in enumerate(points):
+            if reason := self._point_refusal(point):
+                return f"point {index} {_format_position_mm(point)}: {reason}"
+        for index, (leg_start, leg_end) in enumerate(pairwise([start, *points])):
+            if reason := self._segment_refusal(leg_start, leg_end):
+                # Numbered as in move_path: segment 0 runs from point 0 to point 1.
+                name = "first leg" if index == 0 else f"segment {index - 1}"
+                ends = f"{_format_position_mm(leg_start)} to {_format_position_mm(leg_end)}"
+                return f"{name} {ends}: {reason}"
+        return None
 
     def _segment_refusal(self, start: Pose, end: Pose) -> str | None:
         # MovL runs the straight line, so it is checked too, ends excluded (the points were).
@@ -856,7 +976,7 @@ class TeleopCore:
         elif kind == "preset":
             self._start_preset(event.get("id"))
         elif kind == "move_to":
-            self._move_once(
+            self._move_planned(
                 float(event["x"]), float(event["y"]), float(event["z"]), float(event["r"])
             )
         elif kind == "pack":

@@ -138,6 +138,7 @@ class DryRunArm:
     def __init__(self) -> None:
         """Start enabled, as the real arm is after start-up."""
         self._mode = "enabled"
+        self.is_dry_run = True  # the core plans from a fallback pose: there is no arm to read
 
     def enable(self) -> None:
         """Log EnableRobot."""
