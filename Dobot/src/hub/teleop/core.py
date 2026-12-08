@@ -95,6 +95,10 @@ JOINT_LIMITS_DEG = {
 
 # Controller to arm mapping. Engage carries the scale; never above 1 (it magnifies tremor).
 MIN_SCALE, MAX_SCALE = 0.25, 1.0
+# The pose the arm reaches at joint angles 0, 0, 0, 0, read from Robot Status on the real MG400
+# on 2026-12-08. Home is a Planned Path here, never a JointMovJ (ADR-0040). Its Z is above the
+# usual Transit Z; the map's Reach Ceiling and Z_MAX_MM refuse it like any point, never clamped.
+HOME_POSE = (284.6, 0.0, 121.2, 0.0)
 DEFAULT_ROBOT_POSE = (300.0, 0.0, 50.0, 0.0)  # used when the arm pose cannot be read (dry-run)
 _DEFAULT_CONTROLLER_ORIGIN_M = (0.0, 1.0, 0.3)
 
@@ -797,7 +801,7 @@ class TeleopCore:
         if step[0] in ("move", "line", "home"):
             self._check_not_dragging()  # tick() ends the Preset on this refusal
         if step[0] == "move":
-            self._arm.move_to(*self._checked_target(*step[1:]))
+            self._arm.move_path(self._plan(self._bounded(*step[1:])))
         elif step[0] == "line":  # a pack leg: a straight MovL, so the checked line is the path
             self._arm.move_path([self._checked_target(*step[1:])])
         elif step[0] == "pump":
@@ -809,8 +813,8 @@ class TeleopCore:
         elif step[0] == "wait":
             run.until = self._clock() + step[1]
             return
-        else:
-            self._arm.move_joints(0, 0, 0, 0)
+        else:  # home
+            self._arm.move_path(self._plan(self._bounded(*HOME_POSE)))
         run.index += 1
         if run.index >= len(run.preset.steps):
             self._end_preset()
@@ -856,6 +860,16 @@ class TeleopCore:
         # every point, then the line between neighbours), then sent as one blended MovL path.
         self._check_can_move()
         target = self._bounded(x_mm, y_mm, z_mm, r_deg)
+        points = self._plan(target)
+        self._check_not_dragging()
+        self._end_engage()
+        self._filtered = None
+        self._last_sent = target
+        self._arm.move_path(points)
+
+    def _plan(self, target: Pose) -> list[Pose]:
+        # The checked Planned Path to the target (RefusedError when none works), also for a Preset
+        # step, which is not a move_to and so skips `_check_can_move`.
         start = self._planning_start()
         if reason := self._point_refusal(start, is_start=True):
             raise RefusedError(f"start {_format_position_mm(start)}: {reason}; jog out first")
@@ -868,11 +882,7 @@ class TeleopCore:
             first_reason = first_reason or reason
         else:
             raise RefusedError(first_reason)
-        self._check_not_dragging()
-        self._end_engage()
-        self._filtered = None
-        self._last_sent = target
-        self._arm.move_path(points)
+        return points
 
     def _path_over_map(self, start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
         if self._workspace_map is None:
@@ -1050,12 +1060,11 @@ class TeleopCore:
                 raise RefusedError("not engaged")
             self._set_pump(mode)
         elif kind == "home":
-            self._check_can_move()
-            self._check_not_dragging()
-            self._end_engage()
-            self._arm.move_joints(0, 0, 0, 0)
+            self._move_planned(*HOME_POSE)
             self._restart_motion()
         elif kind == "joint":
+            # An expert command: JointMovJ sweeps an arc nothing checks (ADR-0040).
+            logger.warning("[joint] UNCHECKED: JointMovJ's path is not planned or checked")
             self._check_can_move()
             self._check_not_dragging()
             self._end_engage()

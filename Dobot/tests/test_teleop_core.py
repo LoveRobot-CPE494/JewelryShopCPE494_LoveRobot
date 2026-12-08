@@ -13,6 +13,7 @@ from hub.teleop.__main__ import DEFAULT_WORKSPACE_MAP, DryRunArm, load_workspace
 from hub.teleop.core import (
     DEFAULT_ROBOT_POSE,
     FLOOR_CLEARANCE_MM,
+    HOME_POSE,
     MAX_REACH_MM,
     MIN_REACH_MM,
     MOVE_PATH_MAX_POINTS,
@@ -377,8 +378,8 @@ def test_home_joint_and_speed_commands(core: TeleopCore, arm: FakeArm) -> None:
     send(core, type="speed", value=40)
     core.tick()
 
-    assert arm.calls_without_outputs == [
-        ("move_joints", 0, 0, 0, 0),
+    assert arm.ends == [HOME_POSE]  # a Planned Path, not a JointMovJ
+    assert [c for c in arm.calls_without_outputs if c[0] != "move_path"] == [
         ("move_joints", 10.0, 20.0, 30.0, 0.0),
         ("set_speed", 40),
     ]
@@ -999,14 +1000,15 @@ def test_a_preset_runs_its_steps_in_order_one_per_tick(arm: FakeArm, clock: Cloc
     for _ in range(3):
         core.tick()
 
-    assert [c for c in arm.calls if c[0] != "set_speed"] == [
+    calls = [("path_to", c[1][-1]) if c[0] == "move_path" else c for c in arm.calls]
+    assert [c for c in calls if c[0] != "set_speed"] == [
         ("set_digital_output", PUMP_SUCK_DO, False),  # a Preset starts with the pump off
         ("set_digital_output", PUMP_BLOW_DO, False),
-        ("move_to", 250, 0, 50, 0),
+        ("path_to", (250, 0, 50, 0)),
         ("set_digital_output", PUMP_BLOW_DO, False),
         ("set_digital_output", PUMP_SUCK_DO, True),
-        ("move_to", 300, 0, 50, 0),
-        ("move_joints", 0, 0, 0, 0),
+        ("path_to", (300, 0, 50, 0)),
+        ("path_to", HOME_POSE),  # home is a Planned Path to the joints-zero pose
         ("set_digital_output", PUMP_SUCK_DO, False),  # the pump is never left on after a Preset
         ("set_digital_output", PUMP_BLOW_DO, False),
     ]
@@ -1026,7 +1028,7 @@ def test_a_wait_step_ends_on_the_clock_not_a_sleep(arm: FakeArm, clock: Clock) -
 
     clock.now = 1.0
     core.tick()
-    assert arm.moves == [(300, 0, 50, 0)]
+    assert arm.ends == [(300, 0, 50, 0)]
     assert core.status()["running_preset"] is None
 
 
@@ -1088,7 +1090,7 @@ def test_stop_or_engage_cancels_a_running_preset_at_once(
     for _ in range(3):
         core.tick()
 
-    assert arm.moves == [(300, 0, 50, 0)]
+    assert arm.ends == [(300, 0, 50, 0)]
     assert core.status()["running_preset"] is None
 
 
@@ -1099,7 +1101,7 @@ def test_stop_cancels_even_before_the_tick_runs(arm: FakeArm, clock: Clock) -> N
 
     assert core.status()["running_preset"] is None
     core.tick()
-    assert arm.moves == [(300, 0, 50, 0)]
+    assert arm.ends == [(300, 0, 50, 0)]
 
 
 @pytest.mark.parametrize(("setting", "capped"), [(80, 30), (100, 30), (10, 10)])
@@ -1133,12 +1135,12 @@ def test_other_motion_is_refused_while_a_preset_runs(arm: FakeArm, clock: Clock)
         send(core, **message)
     robot_pose(core, 300, 0, 50)
 
-    assert arm.moves == [] and ("move_joints", 0, 0, 0, 0) not in arm.calls
+    assert arm.paths == [] and not any(c[0] == "move_joints" for c in arm.calls)
 
 
 def test_an_arm_error_aborts_the_preset_and_is_reported(arm: FakeArm, clock: Clock) -> None:
     core = preset_core(arm, clock, move(), move(310))
-    arm.move_error = RobotError("arm refused MovJ")
+    arm.path_error = RobotError("arm refused MovJ")
     run_preset(core)
 
     status = core.status()
@@ -1889,8 +1891,8 @@ def test_moves_are_sent_again_once_the_mode_leaves_drag(core: TeleopCore, arm: F
     send(core, type="home")
     core.tick()
 
-    assert arm.ends == [(310.0, 0.0, 50.0, 0.0)]
-    assert ("move_joints", 0, 0, 0, 0) in arm.calls
+    assert arm.ends == [(310.0, 0.0, 50.0, 0.0), HOME_POSE]
+
     assert core.status()["result"] == "done"
 
 
@@ -1905,7 +1907,7 @@ def test_a_preset_step_in_drag_mode_sends_nothing_and_ends_the_preset(
     core.tick()
     core.tick()
 
-    assert not any(c[0] in ("move_to", "move_joints") for c in arm.calls)
+    assert not any(c[0] in ("move_to", "move_path", "move_joints") for c in arm.calls)
     status = core.status()
     assert status["running_preset"] is None
     assert (status["last_command"], status["result"], status["reason"]) == (
@@ -2063,7 +2065,7 @@ def test_with_a_map_a_far_preset_step_runs_unclamped(arm: FakeArm, clock: Clock)
     core = far_preset_core(arm, clock)
     run_preset(core)
     core.tick()
-    assert arm.moves == [(FAR_X, 0.0, 0.0, 0.0), (FAR_X, 10.0, 0.0, 0.0)]
+    assert arm.ends == [(FAR_X, 0.0, 0.0, 0.0), (FAR_X, 10.0, 0.0, 0.0)]
 
 
 def test_a_far_preset_step_is_refused_once_the_solver_check_turns_off(
@@ -2073,9 +2075,10 @@ def test_a_far_preset_step_is_refused_once_the_solver_check_turns_off(
     run_preset(core)
     arm.is_reach_checked = False
     core.tick()
-    assert arm.moves == [(FAR_X, 0.0, 0.0, 0.0)]
+    assert arm.ends == [(FAR_X, 0.0, 0.0, 0.0)]
     status = core.status()
-    assert (status["result"], status["reason"]) == ("refused", REASON_OUTSIDE_BAND)
+    assert status["result"] == "refused"
+    assert status["reason"].endswith(REASON_OUTSIDE_BAND)  # named as a point of the path
     assert status["running_preset"] is None
 
 
@@ -2327,7 +2330,7 @@ def test_move_path_is_refused_in_drag_mode_and_while_a_preset_runs(
     arm.mode = "enabled"
     send(core, type="preset", id=1)
     send_path(core, ROW[:2])
-    assert arm.paths == []
+    assert arm.ends == [(250.0, -25.0, 50.0, 0.0)]  # only the Preset's own first step
     assert result_of(core)[:2] == ("move_path", "refused")
 
 
@@ -2750,6 +2753,68 @@ def test_a_lifted_path_never_has_more_points_than_a_move_path_may(
     )
     assert len(path) <= MOVE_PATH_MAX_POINTS
     assert max(z for *_, z, _ in path) >= maps.BOX_TOP + FLOOR_CLEARANCE_MM - 1e-6
+
+
+def test_joint_logs_a_loud_warning_that_its_path_is_not_checked(
+    core: TeleopCore, arm: FakeArm, caplog: pytest.LogCaptureFixture
+) -> None:
+    send(core, type="joint", j1=10, j2=20, j3=30)
+    core.tick()
+
+    assert ("move_joints", 10.0, 20.0, 30.0, 0.0) in arm.calls
+    assert any(r.levelno == logging.WARNING and "UNCHECKED" in r.message for r in caplog.records)
+
+
+def test_home_goes_over_the_map_and_ends_exactly_at_the_joints_zero_pose(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = TeleopCore(arm, clock, [], workspace_map=maps.box_map())
+    send(core, type="home")
+    core.tick()
+
+    assert arm.ends == [HOME_POSE]
+    assert core.status()["result"] == "done"
+    assert not any(c[0] == "move_joints" for c in arm.calls)
+
+
+def test_home_is_refused_with_the_reason_when_the_map_does_not_hold_it(
+    arm: FakeArm, clock: Clock
+) -> None:
+    edge = ((400.0, -50.0), (500.0, -50.0), (500.0, 50.0), (400.0, 50.0))
+    arm.pose = (450.0, 0.0, 50.0, 0.0, 0.0, 0.0)
+    core = TeleopCore(arm, clock, [], workspace_map=maps.build(maps.table(), edge=edge))
+    send(core, type="home")
+    core.tick()
+
+    assert arm.paths == []
+    status = core.status()
+    assert (status["last_command"], status["result"]) == ("home", "refused")
+    assert status["reason"]
+
+
+def test_a_preset_step_with_no_path_ends_the_preset_with_the_pump_off(
+    arm: FakeArm, clock: Clock
+) -> None:
+    steps = steps_of({"type": "pump", "mode": "suck"}, move(300, 0, -10), move(310))
+    core = TeleopCore(arm, clock, [Preset(1, "Dive", steps)], workspace_map=maps.box_map())
+    run_preset(core)
+    core.tick()
+
+    status = core.status()
+    assert (status["result"], status["running_preset"]) == ("refused", None)
+    assert arm.paths == []
+    assert arm.outputs[-2:] == [(PUMP_SUCK_DO, False), (PUMP_BLOW_DO, False)]
+
+
+def test_a_preset_home_step_is_a_planned_path_that_keeps_the_pump(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = preset_core(arm, clock, {"type": "pump", "mode": "suck"}, {"type": "home"}, move(310))
+    run_preset(core)
+    core.tick()
+
+    assert arm.ends == [HOME_POSE]
+    assert (PUMP_SUCK_DO, False) not in arm.outputs[2:]  # a path step never lets go of the gem
 
 
 # The Bridge's UDP receive loop: a full move_path fits, and a bad datagram never deafens it.
