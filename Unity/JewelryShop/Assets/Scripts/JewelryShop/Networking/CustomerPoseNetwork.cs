@@ -46,11 +46,11 @@ namespace JewelryShop.Networking
             if (IsServer) _wire.OnValueChanged += OnWireChanged;
         }
 
-        /// <summary>Stops copying and clears the mailbox so no stale pose is left behind.</summary>
+        /// <summary>Stops copying; the spawner decides when the mailbox is cleared.</summary>
         public override void OnNetworkDespawn()
         {
+            // The mailbox is cleared by the spawner, which knows whether a Staff Call is held.
             _wire.OnValueChanged -= OnWireChanged;
-            if (IsServer) _mailbox?.Clear();
         }
 
         private void OnWireChanged(Wire _, Wire wire)
@@ -86,6 +86,12 @@ namespace JewelryShop.Networking
         private NetworkObject _spawned;
         private readonly CustomerPoseMailbox _mailbox;
         private bool _isWanted;
+        private bool _isHeld;
+
+        /// <summary>
+        /// A held Staff Call keeps the Customer's last pose while unlinked (ADR-0026).
+        /// </summary>
+        public void SetHeld(bool isHeld) => _isHeld = isHeld;
 
         public NetcodeCustomerPoseSpawner(
             NetworkManager manager, GameObject prefab, CustomerPoseMailbox mailbox)
@@ -103,6 +109,8 @@ namespace JewelryShop.Networking
 
         public void Tick()
         {
+            // Here, not in the connection handler: the hold flag is set by a later handler.
+            _mailbox.ClearUnlessLinkedOrHeld(_isWanted, _isHeld);
             if (!_isWanted || _spawned != null) return;
             foreach (var clientId in _manager.ConnectedClientsIds)
             {

@@ -9,8 +9,8 @@ Dispatch one sub-agent to implement one ticket in one **area** (`unity`, `dobot`
 `coder` skill). Adapted from `grab-ticket` in `where-it-went`, cut down to a single repo.
 
 Repo: `LoveRobot-CPE494/JewelryShopCPE494_LoveRobot` (`<REPO>`); the repo root is `<ROOT>`.
-The sub-agent makes **local changes only**; GitHub (assign, comment, commit, branch, PR) stays with
-the human.
+The sub-agent makes **local changes only**; the main session commits, pushes and opens the PR
+(`CLAUDE.md`, GitHub pen), and a human merges.
 
 **Optional `role=<name>`** (`grab-ticket 13 role=general-coder-unity`) dispatches that Role, a
 subagent in `.claude/agents/`. Confirm the file exists; if not, stop and list the Roles that do.
@@ -74,7 +74,7 @@ comment, and any human pen the work will need.
 - **Open questions** → grill them with the `grilling` skill (the primitive behind `grill-me`), one question at a time with your
   recommended answer, until each is settled. Carry every answer into the dispatch prompt as an
   amendment. If an answer changes the ticket's scope, stop and tell the user to update the issue
-  first (the GitHub pen is theirs).
+  first.
 
 Skip the questions only when the user said to dispatch without them; say that you skipped.
 
@@ -98,26 +98,24 @@ adds its own rules on top. The prompt contains:
   2. **Run the tests** for the area and observe the result. Unity: follow
      `Docs/unity/TESTING.md` (Test Runner through `unity-mcp` when the Editor is open, batchmode
      when it is closed).
-  3. `code-review` on the diff — **always**, even for a one-line or `tdd skipped` change. Fix its
-     findings, then re-run the tests; review again if the fixes changed behaviour.
+  3. **No `code-review`.** Self-check the diff; the main session reviews once, later (step 6).
 
-  If a skill is missing, apply its discipline by hand, still run tests and self-review, and mark
+  If a skill is missing, apply its discipline by hand, still run tests and self-check, and mark
   the run degraded. If tests cannot run by any route the area's know-how gives, say **tests NOT run** and why.
 - **Report back, as evidence:** files changed; each acceptance criterion as **met** (tests ran
   green), **implemented, tests not run**, or **needs a human** (editor pen, robot pen: say exactly
-  what to wire or run on hardware); which skills actually ran; the real test outcome; review
-  findings and their fixes; anything uncertain; any safety limit added, loosened or removed.
+  what to wire or run on hardware); which skills actually ran; the real test outcome; anything
+  uncertain; any safety limit added, loosened or removed.
 
 ## 6. Relay the result
 
-Summarise: ticket, area, Role (and whether `role=` or `pick-role` chose it), model, comments and
-grill-check answers that changed the work, files changed, criteria met vs. needing a human, and
-the Handoff (`CLAUDE.md`, GitHub pen) for the human to run. Leave the issue untouched.
+Relay the report to the user and stop. **Run `code-review` once, only after the user says the work
+is okay** (`CLAUDE.md`, stage 5): not after dispatch, not after each small change. Fix its findings
+(re-review only if the fix is a material change), then ship (`CLAUDE.md`, GitHub pen) with the
+tests green; when tests did not run, ask the user before shipping. Then summarise: ticket, area, Role (and whether
+`role=` or `pick-role` chose it), model, comments and grill-check answers that changed the work, files changed, criteria met vs. needing a human, and
+the PR link with what the human must check before merging. Leave the issue untouched.
 
 Call a criterion met only when the evidence shows the full loop ran. A missing `coder: loaded`
 canary, a skipped test run, or `tdd skipped` on a logic change → mark those criteria
 **not yet verified** and say so plainly.
-
-**If the report shows no `code-review` run, run `code-review` yourself** on the working-tree diff
-before relaying (it is read-only), and include its findings. Never relay an unreviewed change as
-done.

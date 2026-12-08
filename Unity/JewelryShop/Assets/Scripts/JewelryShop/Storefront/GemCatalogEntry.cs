@@ -15,7 +15,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private string _clarity;
         [SerializeField] private string _origin;
         [SerializeField] private int _priceBaht;
-        [SerializeField] private int _startingStockCount = 5;
+        [SerializeField] private int _startingStockCount = 2;
 
         [Tooltip("Colored Gems: the color in words, e.g. Royal blue. Leave empty when the Gem "
             + "has a Color Grade.")]
@@ -29,6 +29,11 @@ namespace JewelryShop.Storefront
         [Tooltip("Non-zero seed that places this Gem's Inclusions the same way every time.")]
         [SerializeField] private int _inclusionSeed;
         [SerializeField] private InclusionCount[] _inclusions;
+
+        /// <summary>This entry's facts, as Gem Details and the Certificate read them.</summary>
+        public GemDetails Details => new GemDetails(
+            GemName, Key, Carat, Clarity, PriceBaht, ColorQuality, ColorGrade, CutGrade,
+            ClarityExplanation);
 
         /// <summary>Display name only; code never identifies a Gem by it.</summary>
         public string GemName => _gemName;

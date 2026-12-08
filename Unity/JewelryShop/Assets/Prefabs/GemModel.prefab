@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 751919127905973668}
   - component: {fileID: 3843014433289124097}
   - component: {fileID: 7175709397444650757}
+  - component: {fileID: 3650622993505841287}
   m_Layer: 0
   m_Name: GemModel
   m_TagString: Untagged
@@ -227,6 +228,28 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.GemModel
   _entry: {fileID: 0}
+  _returnDelaySeconds: 3
+  _flightDurationSeconds: 0.5
+  _soldOutTagHeightM: 0.08
+  _soldOutTagFontSize: 0.1
+  _maxLinearVelocityChangeMetersPerSecond: 10
+  _maxAngularVelocityChangeRadiansPerSecond: 20
+  _visuals: {fileID: 0}
+--- !u!114 &3650622993505841287
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1570091640118461951}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de964ce6470832b438f135077760e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.HeldObjectLeashBehaviour
+  _settings:
+    DistanceM: 0.5
+    StuckSeconds: 1
 --- !u!1 &7109474900593336613
 GameObject:
   m_ObjectHideFlags: 0

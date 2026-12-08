@@ -7,10 +7,13 @@ name = "hub"
 version = "0.1.0"
 description = "PC Hub: Quest to MG400 (TCP/IP) and UNO (Serial)"
 requires-python = ">=3.12"
-dependencies = []
+# numpy builds the Workspace Map grid when the Teleop Bridge starts (ADR-0034); no SciPy.
+dependencies = ["numpy>=2"]
 
 [project.optional-dependencies]
 dev = ["ruff==0.17.5", "pytest"]
+# Only the coverage plot (hub.teleop.map_plot) draws; the Teleop Bridge never imports matplotlib.
+map = ["matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -23,7 +26,8 @@ line-length = 100
 target-version = "py312"
 # shortcut: teleop/ is the teammate's original Teleop scripts, kept as-is as a reference now that
 # the Teleop Bridge runs from src/hub/teleop (ADR-0017); delete it once that is proven on the arm.
-extend-exclude = ["teleop"]
+# "./" anchors it to Dobot/teleop: a bare "teleop" also matched src/hub/teleop and hid it.
+extend-exclude = ["./teleop"]
 
 [tool.ruff.lint]
 # E/F/W/I: pycodestyle, pyflakes, import order. N: naming. D: docstrings. ANN: annotations.
@@ -38,3 +42,5 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 # Test names say what they check; one-line docstrings on every test would be noise.
 "tests/**" = ["D"]
+# ANN401: the Bridge's message and map-file parsers take untyped JSON values (Any) and check them.
+"src/hub/teleop/*" = ["ANN401"]

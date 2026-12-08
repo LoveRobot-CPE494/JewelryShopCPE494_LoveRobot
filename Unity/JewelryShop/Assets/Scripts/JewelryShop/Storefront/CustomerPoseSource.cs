@@ -6,8 +6,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 namespace JewelryShop.Storefront
 {
     /// <summary>
-    /// Quest scene: publishes the Customer's head, right controller and held Gem Model to the
-    /// link's pose mailbox, so the Staff Console can show the Customer Avatar. Warns when unwired.
+    /// Quest scene: publishes the Customer's head, right controller, held Gem Model and the
+    /// Payment Card's position (while out of the Card Pocket) to the link's pose mailbox, so the
+    /// Staff Console can show the Customer Avatar and the card marker. Warns when unwired.
     /// </summary>
     public sealed class CustomerPoseSource : MonoBehaviour
     {
@@ -19,6 +20,9 @@ namespace JewelryShop.Storefront
         [SerializeField] private Transform _rightController;
         [Tooltip("The right hand's interactor; its selected Gem Model is shown in the Customer Avatar's hand.")]
         [SerializeField] private XRBaseInteractor _rightInteractor;
+        [Tooltip("The Customer's Payment Card; the Staff Console marks it while it is out of "
+            + "the Card Pocket.")]
+        [SerializeField] private PaymentCard _paymentCard;
 
         private void Start()
         {
@@ -26,6 +30,9 @@ namespace JewelryShop.Storefront
                 Debug.LogWarning("CustomerPoseSource: link not wired; the Staff Console sees no Customer Avatar.", this);
             if (_rightController == null)
                 Debug.LogWarning("CustomerPoseSource: right controller not wired; her hand will not follow.", this);
+            if (_paymentCard == null)
+                Debug.LogWarning("CustomerPoseSource: Payment Card not wired; the Staff Console "
+                    + "shows no card marker.", this);
         }
 
         private void Update()
@@ -63,6 +70,19 @@ namespace JewelryShop.Storefront
                 && _rightInteractor.firstInteractableSelected is Component held
                 && held.GetComponentInParent<GemModel>() is { } gem && gem.TryGetKey(out var key))
                 pose.GemCode = GemKeyCode.Encode(key);
+            // In the pocket it follows the Customer, so its position is left at zero: no resends.
+            if (_paymentCard != null && !_paymentCard.IsHome)
+            {
+                _paymentCard.transform.GetPositionAndRotation(out var card, out var cardRotation);
+                pose.IsCardOut = true;
+                pose.CardX = card.x;
+                pose.CardY = card.y;
+                pose.CardZ = card.z;
+                pose.CardRotX = cardRotation.x;
+                pose.CardRotY = cardRotation.y;
+                pose.CardRotZ = cardRotation.z;
+                pose.CardRotW = cardRotation.w;
+            }
             return true;
         }
     }

@@ -35,12 +35,25 @@ venv/
 .ruff_cache/
 *.egg-info/
 
+# Robot run output (Dobot/): sweep and drag logs, map backups, scratch maps
+Dobot/sweep-*.csv
+Dobot/drag-log-*.csv
+Dobot/config/workspace_map-*.json
+Dobot/config/transit-probe.json
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/
+
 # Arduino (UNO/) build output
 *.hex
 *.elf
 
 # Scratch folder for screenshots and temporary files
 _Temp/
+
+# Background music: not ours to publish, shared outside git (see Assets/Audio/README.md)
+/Unity/JewelryShop/Assets/Audio/Music/
+/Unity/JewelryShop/Assets/Audio/Music.meta
 
 # Secrets and per-machine settings
 .env

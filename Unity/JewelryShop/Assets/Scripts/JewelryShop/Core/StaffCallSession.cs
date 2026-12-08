@@ -42,13 +42,31 @@ namespace JewelryShop.Core
         public bool IsCheryllVisible =>
             State == StaffCallState.StaffComing || State == StaffCallState.InCall;
 
-        /// <summary>Raised with the new state after every change.</summary>
+        /// <summary>
+        /// Staff side: the Customer's link dropped mid-call and the call is held (State stays
+        /// Serving) until it returns or the Staff hangs up. There is no timeout.
+        /// </summary>
+        public bool IsHeld { get; private set; }
+
+        /// <summary>
+        /// Raised with the new state after every change, and also when only IsHeld flips.
+        /// </summary>
         public event Action<StaffCallState> StateChanged;
 
         /// <summary>
         /// Customer side: no Staff Console, no answer in 60 s, or the link dropped mid-call.
         /// </summary>
         public event Action Unavailable;
+
+        /// <summary>
+        /// Customer side: the Staff asked for help (ReturnCard, ShowCertificate) while In call.
+        /// Hand it to <see cref="StaffHelpRule"/>.
+        /// </summary>
+        public event Action<StaffCallMessage> HelpRequested;
+
+        /// <summary>Staff side: the Customer holds no Gem Model, so no Certificate showed.
+        /// </summary>
+        public event Action CertificateNoGem;
 
         // Answered and not yet hung up: Cheryll is serving (or on her way) while this holds.
         private bool IsCallActive => State == StaffCallState.StaffComing
@@ -98,6 +116,35 @@ namespace JewelryShop.Core
             _link.Send(StaffCallMessage.Arrived);
         }
 
+        /// <summary>
+        /// Staff: send the Payment Card back to the Customer's Card Pocket (ADR-0033). False, and
+        /// nothing sent, unless Serving.
+        /// </summary>
+        public bool ReturnCard()
+        {
+            if (_role != StaffCallRole.Staff || State != StaffCallState.Serving) return false;
+            _link.Send(StaffCallMessage.ReturnCard);
+            return true;
+        }
+
+        /// <summary>
+        /// Staff: ask the Customer to show the held Gem's Certificate. False, and nothing sent,
+        /// unless Serving.
+        /// </summary>
+        public bool ShowCertificate()
+        {
+            if (_role != StaffCallRole.Staff || State != StaffCallState.Serving) return false;
+            _link.Send(StaffCallMessage.ShowCertificate);
+            return true;
+        }
+
+        /// <summary>Customer: tell the Staff no Gem is held. Ignored unless In call.</summary>
+        public void ReplyCertificateNoGem()
+        {
+            if (_role == StaffCallRole.Customer && State == StaffCallState.InCall)
+                _link.Send(StaffCallMessage.CertificateNoGem);
+        }
+
         /// <summary>Either side: end the call and Cheryll jumps back to the Staff Room.</summary>
         public void HangUp()
         {
@@ -134,6 +181,18 @@ namespace JewelryShop.Core
                 case StaffCallMessage.Arrived when State == StaffCallState.StaffComing:
                     SetState(StaffCallState.InCall);
                     break;
+                case StaffCallMessage.Resume
+                    when _role == StaffCallRole.Customer && State == StaffCallState.Idle:
+                    SetState(StaffCallState.InCall);
+                    break;
+                case StaffCallMessage.CertificateNoGem
+                    when _role == StaffCallRole.Staff && State == StaffCallState.Serving:
+                    CertificateNoGem?.Invoke();
+                    break;
+                case StaffCallMessage.ReturnCard or StaffCallMessage.ShowCertificate
+                    when _role == StaffCallRole.Customer && State == StaffCallState.InCall:
+                    HelpRequested?.Invoke(message);
+                    break;
                 case StaffCallMessage.HangUp when IsCallActive:
                     End();
                     break;
@@ -142,7 +201,22 @@ namespace JewelryShop.Core
 
         private void OnConnectionChanged(bool isConnected)
         {
-            if (isConnected || State == StaffCallState.Idle) return;
+            if (isConnected)
+            {
+                if (!IsHeld) return;
+                IsHeld = false;
+                _link.Send(StaffCallMessage.Resume);
+                SetState(State); // tell the panel the hold is over
+                return;
+            }
+            if (State == StaffCallState.Idle) return;
+            if (_role == StaffCallRole.Staff && State == StaffCallState.Serving)
+            {
+                // The Customer's headset is in AR Mode (ADR-0026): hold the call, do not warp.
+                IsHeld = true;
+                SetState(State);
+                return;
+            }
             var wasCustomer = _role == StaffCallRole.Customer;
             End();
             if (wasCustomer) Unavailable?.Invoke();
@@ -150,6 +224,7 @@ namespace JewelryShop.Core
 
         private void End()
         {
+            IsHeld = false;
             if (_role == StaffCallRole.Staff) _cheryll.WarpToRoom();
             SetState(StaffCallState.Idle);
         }

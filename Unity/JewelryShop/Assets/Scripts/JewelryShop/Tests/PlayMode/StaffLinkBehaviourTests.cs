@@ -47,6 +47,40 @@ namespace JewelryShop.Tests
             // Any error log (nested-manager, NullReference...) fails the test by default.
         }
 
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator CheryllSpawner_SpawnsOnHost_DisablesReplicaCollider()
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/CheryllNetworked.prefab");
+            var capsule = prefab.GetComponentInChildren<CapsuleCollider>();
+            Assert.That(capsule.enabled, Is.True, "Storefront needs the collider for the Gem Model");
+
+            _linkObject = new GameObject("Staff Link");
+            _linkObject.SetActive(false);
+            var behaviour = _linkObject.AddComponent<StaffLinkBehaviour>();
+            SetField(behaviour, "_role", StaffLinkBehaviour.LinkRole.Host);
+            SetField(behaviour, "_port", (ushort)7794);
+            SetField(behaviour, "_cheryllPrefab", prefab);
+            SetField(behaviour, "_cheryllSource", _linkObject.transform);
+            SetField(behaviour, "_cheryllSpawnPoint", _linkObject.transform);
+            SetField(behaviour, "_cheryllRoomPoint", _linkObject.transform);
+            LogAssert.Expect(LogType.Warning, new Regex("status text"));
+            LogAssert.Expect(LogType.Error, new Regex("Customer pose prefab not wired"));
+            LogAssert.Expect(LogType.Log, new Regex("Staff link"));
+
+            _linkObject.SetActive(true);
+            yield return null;
+            yield return null;
+            behaviour.CheryllSpawner.Spawn();
+
+            var replica = GameObject.Find("CheryllNetworked(Clone)");
+            Assert.That(replica, Is.Not.Null);
+            Assert.That(replica.GetComponentInChildren<CapsuleCollider>().enabled, Is.False,
+                "The host replica overlaps the controlled Staff Avatar");
+        }
+#endif
+
         // With scene management on, a client that connects is told to load the host's scene, so the
         // Quest's Storefront got swapped for the Staff Console. The link must not sync scenes.
         [UnityTest]

@@ -19,6 +19,25 @@ namespace JewelryShop.Core
             return names.Count == 0 ? "No inclusions" : "Inclusions: " + string.Join(", ", names);
         }
 
+        /// <summary>The kind and its description for the Loupe View callout.</summary>
+        internal static (string Title, string Description) Callout(InclusionKind kind)
+        {
+            var name = Name(kind, 1);
+            return (char.ToUpperInvariant(name[0]) + name.Substring(1), PlainLine(kind));
+        }
+
+        private static string PlainLine(InclusionKind kind)
+        {
+            switch (kind)
+            {
+                case InclusionKind.Pinpoint: return "a tiny dot of crystal inside the stone";
+                case InclusionKind.Needle: return "a thin crystal inside the stone";
+                case InclusionKind.Silk: return "fine fibers that give the stone a soft sheen";
+                case InclusionKind.Feather: return "a small crack that looks like a feather";
+                default: return "a hazy patch of tiny specks";
+            }
+        }
+
         // Silk is a mass noun: no plural.
         private static string Name(InclusionKind kind, int count)
         {

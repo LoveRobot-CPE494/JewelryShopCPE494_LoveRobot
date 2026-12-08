@@ -4,6 +4,21 @@ status: accepted
 
 # The Staff Avatar's head and eyes follow a target, with a Staff toggle
 
+## Customer-first Focus amendment (2026-12-05)
+
+- Focus now aims at the **Customer Avatar first** whenever it is shown (a Customer is linked)
+  and in range, even over the surface F picked. This replaces the #174 rule that a picked
+  surface could not be interrupted. Out of range, or with no Customer, F still picks the
+  surface under the camera center, and the head goes back to it when the Customer leaves.
+- The range is **3.0 m** to enter and **3.5 m** to leave (was 3.5 m / 4.0 m).
+- The status is two rows laid out like Idle Lock: a gold key hint (`Look-At Hint` 8,
+  `Focus Hint` F) and its own text (`Look-At Status`, `Focus Status`).
+- **Object Look** (key **E**, a toggle, OFF at every start, never remembered) decides whether
+  Focus may aim at objects. OFF: Focus aims only at the Customer and F picks nothing. ON: F
+  picks the surface under the camera center as before (the Inspector Interest Target counts
+  too). Switching it ON while Focus is ON picks at once; switching it OFF drops the object at
+  once. Its row reads `E   Objects: ON|OFF` under Focus.
+
 ## Staff Console controls amendment (#174)
 
 - **8** toggles Camera Look-At. **F** independently toggles Focus. With no Inspector Interest
@@ -37,7 +52,7 @@ Decided:
 - **During a gesture:** if Look-At is ON, the whole body turns toward the target that is winning **when the gesture starts**, and keeps that target until the gesture ends, even if it moves or Focus changes. The body turn is yaw only: the target's height is ignored. It takes the gesture turn time (config default 0.25 s). The head's look-at weight eases to 0 over the smoothing time so the gesture animation owns the head, and eases back to 1 after the gesture. A gesture that starts before the weight has reached 1 eases it from where it is. The driver knows a gesture starts and ends from the same signal `StaffExpressionDriver` already uses. With Look-At OFF nothing changes.
 - **After a gesture:** the body stays facing where it turned. Cheryll only turns on her own when the Staff walks, so she is not turned back automatically. Turning Look-At OFF in the middle of a gesture stops the body turn where it is, keeps the head weight at 0, and lets the gesture play to its end; the body then stays there.
 - **Reset Look:** key **R** (a one-shot command, not a toggle, not remembered). It turns the body back to face the direction of the Staff Console camera, with the same yaw-only turn and turn time as a gesture turn. It works whether Look-At is ON or OFF, does nothing while a gesture plays, leaves the head and eyes to Look-At, and has no status text. If R is already bound to a gesture, the ticket picks the next free key, trying the digit 9 first and then letters that clash with nothing, and says so.
-- **Status label:** one legacy uGUI `Text` named `Look-At Status`, found by name like `Idle Lock Status`. With Look-At OFF it reads `Look-At: OFF`. With it ON it reads `Look-At: ON · Focus: OFF|ON · Target: <name>`, where the name is `camera` (the Camera), `Customer` or the Interest Target's object name, and Focus ON adds `(no customer)` or `(out of range)` when it has no target. For example `Look-At: ON · Focus: OFF · Target: Display_01`. A missing label only logs a warning.
+- **Status label** (superseded by the 2026-12-05 amendment: two rows, `Look-At Status` and `Focus Status`): one legacy uGUI `Text` named `Look-At Status`, found by name like `Idle Lock Status`. With Look-At OFF it reads `Look-At: OFF`. With it ON it reads `Look-At: ON · Focus: OFF|ON · Target: <name>`, where the name is `camera` (the Camera), `Customer` or the Interest Target's object name, and Focus ON adds `(no customer)` or `(out of range)` when it has no target. For example `Look-At: ON · Focus: OFF · Target: Display_01`. A missing label only logs a warning.
 - **Where the values live:** a data-only `StaffLookAtConfig` asset ([ADR-0018](0018-staff-config-data-only-scriptable-objects.md)): default on/off, yaw and pitch limits, smoothing time, gesture turn time (also the Body Follow turn time), camera front half-angle and its hysteresis, Focus enter and exit distance. Bad values are corrected with a warning: no negative limits or times, and an exit distance never below the enter distance.
 - **Where the rules live:** plain C# in `JewelryShop.Core` (limit clamp, smoothing, target priority, Focus hysteresis, gesture latch, status text), covered by EditMode tests. A thin MonoBehaviour only reads the scene and applies the result to the head, the eyes and the body yaw.
 - **Eyes:** driven in the first version, through the VRM look-at of `Cheryll_3.vrm`, following the same target the head follows. The eye direction is worked out in the Core module with the head's. If the model has no usable eye bones or look-at expressions, the ticket reports it on the issue and ships head only.

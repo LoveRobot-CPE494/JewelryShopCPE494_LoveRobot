@@ -12,6 +12,12 @@ Amended by [ADR-0024](0024-robot-panel-presets-and-robot-status.md): the Teleop 
 
 Amended by [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md): A toggles Engage instead of the Grip-held Deadman, forward follows the head's yaw at Engage, Scale (up to 1×) is sent with Engage, and suction becomes a two-mode `pump` message that works only while Engaged.
 
+Amended (2026-12-04, [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md)): the v1 controls engage with the Trigger and run suction with the Grip; read "Grip" below as the Trigger.
+
+Amended by [ADR-0034](0034-measured-workspace-map-replaces-estimated-clamps.md): a measured Workspace Map replaces the reach band and Z range as the safe workspace; the old values stay only as the fallback when there is no map.
+
+Amended by [ADR-0035](0035-controller-room-map-for-layout-planning.md): an Arm Calibration ties headset space to arm space for the Room Map, which is for viewing only; Teleop still uses relative moves.
+
 A teammate's working Teleop (2026-11-18) is now in the repo. On the Quest, `MG400Teleop.cs` (kept in `Dobot/teleop/unity/` until it is brought into the Unity project with its own Teleop scene) reads the right Controller. It sends the Controller's position and buttons as one JSON message per UDP packet to port 9000 on the PC. `mg400_bridge.py` (`Dobot/teleop/`) maps the position to MG400 coordinates, clamps it to the safe workspace and drives the arm over TCP through `mg400_control.py`. `pc_sender.py` sends the same messages from the PC, so the bridge can be tested without the headset. The test guide is `Docs/teleop/teleop-test-guide-th.pdf`.
 
 Decided:

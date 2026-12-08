@@ -27,6 +27,8 @@ On the left Controller, a stick click shows or hides the left Hand Menu in AR Mo
 - **The pump works only while Engaged.** Whenever Engage ends, leaving AR Mode included, the pump goes to hold: it stops and the Gem Piece stays on. Nothing ever blows on its own. The Teleop Bridge never drives DO9 and DO10 on together.
 - **"Forward" is where the right Controller points at Engage** (amended 2026-12-03, #235; first decided as the head's facing). The Engage message carries the Controller's forward direction flattened onto the floor, as a yaw in degrees, clockwise seen from above, and the Bridge turns the mapping by it about the vertical axis only, so the fixed `HEADSET_YAW_DEG` is no longer needed. The yaw is taken once and held until Engage ends; turning the Controller during Engage does nothing. Without a yaw the Bridge uses 0. The mapping sends that direction to the arm's front (+X), so the HUD reminds the operator to point the Controller the way the arm reaches, not at the arm, when pressing A.
 - **Scale is 0.25×, 0.5× or 1×**, chosen in the Robot Panel, sent with Engage and shown on the HUD. 1× is the default and the Bridge never accepts more than 1×.
+- **Amended (2026-12-04): the index finger moves the arm.** Until the v2 controls above land (#237, PR #328), the Teleop scene still runs the v1 controls, with Trigger and Grip swapped: hold the Trigger (index finger) to move the arm, hold the Grip (middle finger) for suction. The operator wants the arm on the front button. This also replaces the Hold Grip row of ADR-0003 and the Grip wording of ADR-0017 for the v1 controls.
+- **Amended (2026-12-08): the v2 table stands, and lifting the Trigger never blows.** The v2 controls above replace the v1 swap; there is no v1 fallback. The pump follows the buttons held: with Trigger and Grip both held, suck wins. Letting go of the Trigger while the Grip is still held stops the pump and the Gem Piece stays on; it blows only on a fresh Grip press after the Trigger is let go. A Grip pressed while sucking does not count.
 
 ## Hand Menus
 
@@ -39,6 +41,7 @@ On the left Controller, a stick click shows or hides the left Hand Menu in AR Mo
 ## AR and Game Modes
 
 - **AR Mode** is the Teleop scene with the real room shown through the headset cameras (passthrough). **Game Mode** is the Storefront. They are separate scenes: entering AR Mode closes the Storefront and its Staff Link, and returning to Game Mode starts the Storefront afresh.
+- **Amended (2026-12-04): a Staff Call is held, not ended, while the headset is in AR Mode.** The Customer's body is still standing in the shop; only the headset has gone to the Teleop scene. The Staff Link still closes, but when it drops while the Staff is Serving, the Staff Console keeps the call, Cheryll stays where she is (no warp to the Staff Room) and the Customer Avatar stands still at its last pose. When the Storefront reconnects, the Staff Console sends Resume and the Customer goes straight back to In call, with no new Staff Call, no Answer and no warp to the Staff Door. The hold has no time limit: the call stays held until the Staff hangs up, which ends it as before (Cheryll back to the Staff Room). Considered: keeping the Staff Link up through the Teleop scene (voice and Cheryll's copy would need handling in a scene that has no shop).
 - Passthrough is a separate, lower-priority (P2) piece built in parallel with the rest. If it does not work over Quest Link in time, AR Mode is the Teleop scene without passthrough.
 
 ## Teleop Bridge messages
@@ -48,6 +51,18 @@ A new `pump` message with mode `suck`, `off` or `blow`. The old `grip` message s
 ## HUD
 
 An original sci-fi look of floating translucent panels, not a copy of any game's UI. It shows the mode, Engage state, Scale, pump state (sucking, holding, blowing), the Robot PC link, robot mode and error, and the Stop latch. The Controller gives a short haptic pulse whenever Engage starts or ends. Claude makes the rough layout and the human polishes it ([ADR-0014](0014-claude-rough-layout-via-unity-mcp.md)).
+
+**Amended (grill, 2026-12-04, #239):** the look, layout and HUD Boot are settled.
+
+- **Style:** an original look inspired by an Iron Man–style helmet display and Sword Art Online (SAO), borrowing only the feel. No logos, fonts, exact shapes, names or sounds from either. Cyan and white, with amber for warnings and red for errors, because cyan stands out against most rooms in passthrough.
+- **Helmet layout:** the pieces sit at the edges of a slight curve and leave the centre of view clear for the arm. Top left: the mode, robot mode and error, the Robot PC link and the Stop latch. Top right: Engage, Scale and pump state. Lower centre: HUD Notices. The HUD follows the head with a small, smooth lag, never locked rigidly to it. Panels that slide in are polish; labels pinned to real objects (the arm, the Suction Cup) are left for later.
+- **HUD Notice:** a short message for a change ("ENGAGED", "STOP", "ERR 23") that fades on its own. Short labels and codes are in English; hints and sentences are in Thai.
+- **HUD Boot on every entry to AR Mode:** about 2 s, skippable with any Controller button. The view starts black for at most 0.5 s, then the passthrough and the HUD frames flicker on, and the link, robot mode and pump each come online with a tick or a cross (the link from whether Robot Status arrives, the rest from its fields), so the boot is also a pre-flight check. The black is kept short because the arm may be moving when AR Mode is entered.
+- **Engage waits for the HUD Boot.** A does not start Engage until the boot ends or is skipped. Stop (B) works throughout.
+- **Sound:** soft, original chime-like UI sounds for the boot and HUD Notices, with a distinct tone for errors.
+- **Cut order:** readability first. If time runs short, sound goes first, then the animations.
+
+Considered: a HUD locked to the head (tiring, covers the arm), anchored beside the arm or on the wrist (out of view while driving), and an SAO-style "Link Start" tunnel of light (hides the real room next to a moving robot).
 
 ## Considered Options
 

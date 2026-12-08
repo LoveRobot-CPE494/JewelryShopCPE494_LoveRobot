@@ -321,6 +321,8 @@ namespace JewelryShop.Core
     {
         public GestureEntry[] Entries;
         public float BlendSeconds;
+        /// <summary>The "present" gesture of the Certificate key; its clip is optional.</summary>
+        public string PresentStateName;
 
         public static GestureMapSettings Defaults => new GestureMapSettings
         {
@@ -334,6 +336,7 @@ namespace JewelryShop.Core
                 new GestureEntry { Digit = 6, StateName = "Base Layer.Embarrassed" },
             },
             BlendSeconds = 0.08f,
+            PresentStateName = "Base Layer.Present",
         };
 
         /// <summary>A clean copy: bad or duplicate entries dropped, an empty map reset to defaults.</summary>
@@ -365,6 +368,9 @@ namespace JewelryShop.Core
                 Entries = kept.ToArray(),
                 BlendSeconds = ConfigRule.Clamp(nameof(BlendSeconds),
                     BlendSeconds, 0f, 1f, d.BlendSeconds, warnings),
+                // Maps saved before the Certificate have none: use the default silently.
+                PresentStateName = string.IsNullOrWhiteSpace(PresentStateName)
+                    ? d.PresentStateName : PresentStateName,
             };
         }
     }

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -94,11 +95,29 @@ namespace JewelryShop.Editor
         }
 
         // The path is read, not the control's display name: that follows the keyboard layout.
-        private static string Key(string path, bool omitDevice) => string.IsNullOrEmpty(path)
-            ? "(unbound)"
-            : InputControlPath.ToHumanReadableString(path, omitDevice
+        private static string Key(string path, bool omitDevice)
+        {
+            if (string.IsNullOrEmpty(path)) return "(unbound)";
+            var device = s_devicePath.Match(path);
+            if (device.Success && !IsInputSystemDevice(device.Groups["layout"].Value))
+            {
+                var control = device.Groups["control"].Value.Trim('{', '}');
+                if (omitDevice) return control;
+                var usage = device.Groups["usage"].Value;
+                return $"{control} [{(usage.Length > 0 ? usage + " " : "")}{device.Groups["layout"].Value}]";
+            }
+            return InputControlPath.ToHumanReadableString(path, omitDevice
                 ? InputControlPath.HumanReadableStringOptions.OmitDevice
                 : InputControlPath.HumanReadableStringOptions.None);
+        }
+
+        // Plug-in layouts (OpenXR, hands) come and go with the build target and the plug-ins that
+        // are on, so their display names would make the page differ between machines.
+        private static bool IsInputSystemDevice(string layout) =>
+            InputSystem.LoadLayout(layout)?.type?.Assembly == typeof(InputSystem).Assembly;
+
+        private static readonly Regex s_devicePath =
+            new Regex(@"^<(?<layout>[^>]+)>(\{(?<usage>[^}]+)\})?/(?<control>.+)$");
 
         private static string Join(List<string> items) =>
             items.Count == 0 ? Empty : string.Join("<br>", items.Select(Cell));

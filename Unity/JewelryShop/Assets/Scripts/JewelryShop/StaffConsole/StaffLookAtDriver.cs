@@ -1,5 +1,6 @@
 using JewelryShop.Core;
 using JewelryShop.ShortcutConfig;
+using JewelryShop.Storefront;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -8,7 +9,7 @@ using UniVRM10;
 namespace JewelryShop.StaffConsole
 {
     /// <summary>
-    /// Key 8 toggles Camera Look-At, F toggles Focus, and R resets heading (ADR-0020).
+    /// Handles camera Look-At, Focus, Object Look and the Face Customer body turn.
     /// </summary>
     // Run after StaffConsoleMovement.LateUpdate moves the camera, so we read this frame's
     // camera direction, not last frame's (a one-frame lag shakes the head while walking).
@@ -23,6 +24,8 @@ namespace JewelryShop.StaffConsole
         private const float FullTurnDegreesPerSecond = 60f;
         private const float MaxTurnStepWeight = 0.65f;
         private const float FocusRayMeters = 20f;
+        private const float AimTurnDegreesPerSecond = 135f;
+        private const float GestureAimToleranceDegrees = 1f;
         private static readonly RaycastHit[] s_focusHits = new RaycastHit[16];
         private static readonly int s_isMoving = Animator.StringToHash("IsMoving");
         private static readonly int s_isGrounded = Animator.StringToHash("IsGrounded");
@@ -30,12 +33,15 @@ namespace JewelryShop.StaffConsole
         private static readonly int s_turnInPlace =
             Animator.StringToHash("Base Layer.Turn In Place");
         private const string StatusName = "Look-At Status";
+        private const string FocusStatusName = "Focus Status";
+        private const string ObjectLookStatusName = "Object Look Status";
+        private const string FaceCustomerStatusName = "Face Customer Status";
         private const string PrefsKey = "LookAt.On";
 
         [SerializeField] private StaffLookAtConfig _config;
         [SerializeField] private Transform _staffCamera;
-        [Tooltip("Optional. Focus (F) looks at it while it is in range.")]
-        [SerializeField] private Transform _customerAvatar;
+        [Tooltip("Optional. While it is shown and in range, Focus (F) looks at it first.")]
+        [SerializeField] private CustomerAvatarDriver _customerAvatar;
         [Tooltip("Optional. Focus (F) looks at this when no Customer is in range.")]
         [SerializeField] private Transform _interestTarget;
 
@@ -63,7 +69,13 @@ namespace JewelryShop.StaffConsole
         private LookAtSettings _settings;
         private Transform _headBone;
         private Text _status;
+        private Text _focusStatus;
+        private Text _objectLookStatus;
+        private Text _faceCustomerStatus;
         private bool _isOn;
+        private bool _faceCustomer;
+        private float _gestureHeading;
+        private System.Action _pendingGesture;
         private bool _hasTurnAnimation;
         private Transform _selectedTarget;
         private Vector3 _selectedPoint;
@@ -71,6 +83,7 @@ namespace JewelryShop.StaffConsole
         private Transform InterestTarget => _interestTarget != null ? _interestTarget :
             _selectedTarget;
         private bool HasFocus => _movement != null ? _movement.HasFocus : Application.isFocused;
+        private bool HasCustomer => _customerAvatar != null && _customerAvatar.IsVisible;
 
         private void Reset()
         {
@@ -103,10 +116,10 @@ namespace JewelryShop.StaffConsole
             else // we feed the eyes yaw and pitch ourselves
                 _avatar.LookAtTargetType = VRM10ObjectLookAt.LookAtTargetTypes.YawPitchValue;
 
-            var statusObject = GameObject.Find(StatusName);
-            _status = statusObject != null ? statusObject.GetComponent<Text>() : null;
-            if (_status == null)
-                Debug.LogWarning($"No Text named '{StatusName}'; Look-At still works.", this);
+            _status = FindText(StatusName);
+            _focusStatus = FindText(FocusStatusName);
+            _objectLookStatus = FindText(ObjectLookStatusName);
+            _faceCustomerStatus = FindText(FaceCustomerStatusName);
             _hasTurnAnimation = _animator.HasState(0, s_turnInPlace);
             _isOn = LookAt.IsOn(_store, _settings);
             ShowStatus();
@@ -119,6 +132,7 @@ namespace JewelryShop.StaffConsole
         private void OnDisable()
         {
             _shortcuts.Staff.Disable();
+            _pendingGesture = null;
             if (_hasTurnAnimation && _animator != null)
                 _animator.SetFloat(s_turnAmount, 0f);
         }
@@ -129,29 +143,60 @@ namespace JewelryShop.StaffConsole
             var staff = _shortcuts.Staff;
             var isLookTogglePressed = staff.LookAt.WasPressedThisFrame();
             var isFocusTogglePressed = staff.Focus.WasPressedThisFrame();
+            var isObjectLookPressed = staff.ObjectLook.WasPressedThisFrame();
+            var isFaceCustomerPressed = staff.FaceCustomer.WasPressedThisFrame();
+            if (isFaceCustomerPressed) _faceCustomer = !_faceCustomer;
             if (isLookTogglePressed)
                 _isOn = LookAt.Toggle(_store, _settings);
 
-            var hasCustomer = _customerAvatar != null;
+            var hasCustomer = HasCustomer;
             var distance = 0f;
             if (hasCustomer)
             {
-                var offset = _customerAvatar.position - transform.position;
+                var offset = _customerAvatar.transform.position - transform.position;
                 distance = new Vector2(offset.x, offset.z).magnitude;
             }
             var previousTarget = CurrentTarget();
             _focus.Tick(isFocusTogglePressed, hasCustomer, distance, _settings);
-            if (isFocusTogglePressed)
+            if (isObjectLookPressed) _focus.ToggleObjectLook();
+            if (isFocusTogglePressed || isObjectLookPressed)
             {
                 _selectedTarget = null;
-                if (_focus.IsOn && _interestTarget == null)
+                if (_focus.AimsAtObjects && _interestTarget == null)
                     SelectInterestPoint();
             }
-            if (isLookTogglePressed || isFocusTogglePressed || previousTarget != CurrentTarget() ||
+            if (isFaceCustomerPressed || isLookTogglePressed || isFocusTogglePressed ||
+                isObjectLookPressed)
+                _pendingGesture = null;
+            if (isFaceCustomerPressed || isLookTogglePressed || isFocusTogglePressed ||
+                previousTarget != CurrentTarget() ||
                 staff.LookHold.IsPressed())
                 _gesture.ResumeBodyFollow();
-            if (staff.ResetLook.WasPressedThisFrame()) _gesture.RequestReset();
+            if (staff.ResetLook.WasPressedThisFrame())
+            {
+                _pendingGesture = null;
+                _gesture.RequestReset();
+            }
             ShowStatus();
+        }
+
+        internal void PlayGestureWhenAimed(System.Action play)
+        {
+            var target = CurrentTarget();
+            if (!isActiveAndEnabled || (!_isOn && target == LookAtTarget.Camera &&
+                !(_faceCustomer && HasCustomer)))
+            {
+                _pendingGesture = null;
+                play();
+                return;
+            }
+
+            var yaw = _faceCustomer && HasCustomer ? CustomerYaw() :
+                target == LookAtTarget.Camera ? CameraHeadingYaw() : Raw(target).Yaw;
+            _gestureHeading = transform.eulerAngles.y + yaw;
+            _gesture.CancelReset();
+            _gesture.ResumeBodyFollow();
+            _pendingGesture = play;
         }
 
         // After the Animator has posed the head: turn the body past the limit, then the head.
@@ -160,7 +205,7 @@ namespace JewelryShop.StaffConsole
             var elapsedSeconds = Time.deltaTime;
             var isMoving = _animator.GetBool(s_isMoving) ||
                 (_movement != null && _movement.HasMovementInput);
-            var canTurn = HasFocus && !isMoving && _animator.GetBool(s_isGrounded) &&
+            var canTurn = (HasFocus || _faceCustomer) && !isMoving && _animator.GetBool(s_isGrounded) &&
                 !IsPlayingTag(JumpTag);
             _gesture.Tick(IsPlayingTag(GestureTag));
             if (!canTurn && _gesture.Resetting)
@@ -169,32 +214,54 @@ namespace JewelryShop.StaffConsole
                 _gesture.ResumeBodyFollow();
             }
             if (isMoving) _gesture.ResumeBodyFollow();
+            if ((_movement != null && _movement.HasMovementInput) || !HasFocus ||
+                _animator.GetBool(CertificatePresentationPose.HoldingCertificate))
+                _pendingGesture = null;
 
             var target = CurrentTarget();
             var isAiming = _isOn || target != LookAtTarget.Camera;
             var (rawYaw, rawPitch) = Raw(target);
             var stepDegrees = 0f;
+            System.Action readyGesture = null;
             if (canTurn && _gesture.Resetting)
             {
-                var face = transform.InverseTransformDirection(_staffCamera.forward);
-                var cameraYawDegrees = LookAt.RawAngles(face.x, 0f, face.z).Yaw;
-                stepDegrees = _gesture.Step(cameraYawDegrees, elapsedSeconds, _settings);
+                stepDegrees = _gesture.Step(CameraHeadingYaw(), elapsedSeconds, _settings);
             }
-            else if (canTurn && isAiming && !_gesture.IsBodyFollowPaused && !_gesture.InGesture)
+            else if (canTurn && _pendingGesture != null)
             {
-                stepDegrees = LookAt.BodyStep(LookAt.ExcessYaw(rawYaw, _settings),
-                    elapsedSeconds, _settings);
+                var remaining = Mathf.DeltaAngle(transform.eulerAngles.y, _gestureHeading);
+                stepDegrees = Mathf.MoveTowards(0f, remaining,
+                    AimTurnDegreesPerSecond * elapsedSeconds);
+                if (Mathf.Abs(remaining - stepDegrees) <= GestureAimToleranceDegrees)
+                {
+                    stepDegrees = remaining;
+                    readyGesture = _pendingGesture;
+                    _pendingGesture = null;
+                }
+            }
+            else if (canTurn && !_gesture.InGesture)
+            {
+                if (_faceCustomer && HasCustomer)
+                    stepDegrees = Mathf.MoveTowards(0f, CustomerYaw(),
+                        AimTurnDegreesPerSecond * elapsedSeconds);
+                else if (_isOn && target == LookAtTarget.Camera)
+                    stepDegrees = Mathf.MoveTowards(0f, CameraHeadingYaw(),
+                        AimTurnDegreesPerSecond * elapsedSeconds);
+                else if (isAiming && !_gesture.IsBodyFollowPaused)
+                    stepDegrees = LookAt.BodyStep(LookAt.ExcessYaw(rawYaw, _settings),
+                        elapsedSeconds, _settings);
             }
             if (stepDegrees != 0f)
             {
                 transform.Rotate(0f, stepDegrees, 0f, Space.World);
                 (rawYaw, rawPitch) = Raw(target);
             }
-            AnimateTurn(elapsedSeconds > 0f ? stepDegrees / elapsedSeconds : 0f);
+            AnimateTurn(readyGesture == null && elapsedSeconds > 0f ? stepDegrees / elapsedSeconds : 0f);
+            readyGesture?.Invoke();
 
             var (yaw, pitch) = LookAt.Clamp(rawYaw, rawPitch, _settings);
             var pose = _head.Tick(elapsedSeconds, isAiming, yaw, pitch, _settings,
-                _gesture.InGesture);
+                _gesture.InGesture || readyGesture != null);
             if (_avatar != null)
             {
                 var (eyeYaw, eyePitch) = LookAt.EyeAngles(rawYaw, rawPitch, pose);
@@ -208,11 +275,22 @@ namespace JewelryShop.StaffConsole
             _headBone.rotation = body * offset * Quaternion.Inverse(body) * _headBone.rotation;
         }
 
+        private float CameraHeadingYaw() => BodyYawTo(_staffCamera.forward);
+
+        private float CustomerYaw() => BodyYawTo(_customerAvatar.transform.position - transform.position);
+
+        private float BodyYawTo(Vector3 direction)
+        {
+            var local = transform.InverseTransformDirection(direction);
+            return LookAt.RawAngles(local.x, 0f, local.z).Yaw;
+        }
+
         // Unclamped body-local yaw and pitch to a target; one destroyed since Update falls back
         // to the camera for this frame.
         private (float Yaw, float Pitch) Raw(LookAtTarget target)
         {
-            var aimed = target == LookAtTarget.Customer ? _customerAvatar : InterestTarget;
+            var aimed = target != LookAtTarget.Customer ? InterestTarget :
+                _customerAvatar != null ? _customerAvatar.LookPoint : null;
             if (target == LookAtTarget.Camera || aimed == null)
             {
                 var to = transform.InverseTransformDirection(
@@ -263,16 +341,30 @@ namespace JewelryShop.StaffConsole
             _animator.GetCurrentAnimatorStateInfo(0).IsTag(tag) ||
             _animator.GetNextAnimatorStateInfo(0).IsTag(tag);
 
+        // A Customer in range wins over the picked object; out of range it is back (ADR-0020).
         private LookAtTarget CurrentTarget() =>
-            _selectedTarget != null ? LookAtTarget.Interest :
-                LookAt.PickTarget(_focus.InRange, _focus.IsOn && InterestTarget != null);
+            LookAt.PickTarget(_focus.InRange, _focus.AimsAtObjects && InterestTarget != null);
+
+        private Text FindText(string objectName)
+        {
+            var found = GameObject.Find(objectName);
+            var text = found != null ? found.GetComponent<Text>() : null;
+            if (text == null)
+                Debug.LogWarning($"No Text named '{objectName}'; Look-At still works.", this);
+            return text;
+        }
 
         private void ShowStatus()
         {
-            if (_status == null) return;
-            _status.text = "      " + LookAt.StatusText(_isOn, _focus, _customerAvatar != null,
-                CurrentTarget(), InterestTarget != null ? InterestTarget.name : "",
-                _shortcuts.Staff.Focus.EnglishKeyName());
+            if (_status != null) _status.text = LookAt.LookAtStatusText(_isOn);
+            if (_focusStatus != null)
+                _focusStatus.text = LookAt.FocusStatusText(_focus, HasCustomer, CurrentTarget(),
+                    InterestTarget != null ? InterestTarget.name : "");
+            if (_objectLookStatus != null)
+                _objectLookStatus.text = LookAt.ObjectLookStatusText(_focus.IsObjectLookOn);
+            if (_faceCustomerStatus != null)
+                _faceCustomerStatus.text = "Face Customer: " +
+                    (_faceCustomer ? (HasCustomer ? "ON" : "ON · No customer") : "OFF");
         }
     }
 }

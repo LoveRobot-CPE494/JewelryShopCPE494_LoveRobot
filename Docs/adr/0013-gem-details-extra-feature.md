@@ -4,6 +4,8 @@ status: accepted
 
 # The Gem Details Panel is the extra feature, opened with A on a held Gem Model
 
+Amended by [ADR-0031](0031-viewing-zone-opens-gem-details.md): the panel opens when the held Gem Model is brought into the Viewing Zone, not with A; letting go still closes it.
+
 Brief item 4a.iv awards 5 points, all or nothing, for one extra feature that increases sales or improves the Customer's experience. Ours is the Gem Details Panel: while holding a Gem Model, the Customer presses A on the Controller to open it beside the Gem, and presses A again or lets go of the Gem Model to close it. It opens with a "wow" effect and a one-time hint, so the examiners notice it during the 9 Dec demo; the details belong to the 004 spec.
 
 ## Considered Options

@@ -60,12 +60,20 @@ namespace JewelryShop.StaffConsole
         private Quaternion _handRotation = Quaternion.identity;
         private float _ikWeight;
         private bool _isVisible = true;
+        private Transform _head;
+
+        /// <summary>Shown: a Customer is linked and their pose is arriving.</summary>
+        public bool IsVisible => _isVisible;
+
+        /// <summary>Where to look at the Customer: the head bone, else the root.</summary>
+        public Transform LookPoint => _head != null ? _head : transform;
 
         private void Awake()
         {
             _animator = GetComponent<Animator>();
             _renderers = GetComponentsInChildren<Renderer>(true);
             _hand = _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
+            _head = _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
             _palm = _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.RightMiddleProximal) : null;
             _animator.applyRootMotion = false;
             // Cached once on purpose: the controller is fixed on the prefab and never swapped at runtime.

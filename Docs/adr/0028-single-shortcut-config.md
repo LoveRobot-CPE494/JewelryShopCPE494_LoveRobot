@@ -32,3 +32,10 @@ Decided:
 - `MG400Teleop` reads Quest buttons through actions instead of `CommonUsages`. That path must be re-checked on a real Quest and MG400 (Robot pen, with `--dry-run` first).
 - Teleop controls v2 ([ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md), spec 019) adds its inputs as Shortcut Config bindings, not direct reads.
 - The XRI sample assets stay in `Samples/` but nothing references them.
+
+## Amended (2026-12-05): the Trigger grabs
+
+Users found it natural to grab with the index finger. On both Quest Controllers, the copied XRI Interaction maps now differ from the sample in one place: **Select / Select Value are on the Trigger**, and **Activate / Activate Value are on the Grip**. UI Press stays on the Trigger, so one finger grabs and clicks UI. Hand tracking and the other devices keep the sample's bindings. Grab Move and Teleport Mode Cancel stay on the Grip (Grab Move is off in every scene). The copy test allows exactly this swap.
+
+- Every grabbable, Gem Model or not, is now picked up by the Trigger, so the Gem Model's own Trigger pickup (#355, `GemPickupInput`) is gone. What stays: a Gem Model stays with the first Controller that holds it, and a Trigger press on a Gem Model never clicks UI behind it (`GemUiPressGate`).
+- Teleop was already on the index finger (ADR-0026, amended 2026-12-04): the `Trigger` action (T, Trigger) engages the arm and the `Grip` action (G, Grip) runs the suction.

@@ -6,6 +6,8 @@ status: accepted
 
 Amended (2026-11-25, [ADR-0027](0027-three-pcs-quest-staff-robot.md) and [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md)): the wiring is conveyor DO1 and Bag Sensor DI2 (ADR-0027); the pump is wired to DO9 (suck) and DO10 (blow) (ADR-0026), not DO1. The Teleop code still drives DO1 until ADR-0026 is built.
 
+Amended (2026-12-06, [ADR-0041](0041-pack-picks-taught-points-from-a-points-file.md)): the Bag Closer is a squeezer the conveyor carries the bag through; the UNO is no longer used.
+
 Supersedes [ADR-0004](0004-arduino-owns-conveyor-and-packaging.md).
 
 The real wiring (2026-11-18) is different from ADR-0004. The duties are now split like this:

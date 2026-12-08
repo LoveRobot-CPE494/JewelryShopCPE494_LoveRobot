@@ -51,6 +51,13 @@ namespace JewelryShop.Networking
                 : null;
         }
 
+        public override void OnNetworkDespawn()
+        {
+            if (StaffAvatarSpot.Root != transform) return;
+            StaffAvatarSpot.Root = null;
+            StaffAvatarSpot.Hand = null;
+        }
+
         public override void OnNetworkSpawn()
         {
             _animator = GetComponent<Animator>();
@@ -60,6 +67,10 @@ namespace JewelryShop.Networking
                 _head = _animator != null && _animator.isHuman
                     ? _animator.GetBoneTransform(HumanBodyBones.Head)
                     : null;
+                StaffAvatarSpot.Root = transform;
+                StaffAvatarSpot.Hand = _animator != null && _animator.isHuman
+                    ? _animator.GetBoneTransform(HumanBodyBones.RightHand)
+                    : null;
                 if (_avatar != null)
                     _avatar.LookAtTargetType = VRM10ObjectLookAt.LookAtTargetTypes.YawPitchValue;
                 return;
@@ -68,6 +79,8 @@ namespace JewelryShop.Networking
             // Keep animating while hidden, or the Quest would get a frozen pose.
             if (_animator != null) _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             foreach (var renderer in GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
+            // The host replica overlaps the Staff Avatar. Only the Storefront copy needs collision.
+            foreach (var collider in GetComponentsInChildren<Collider>(true)) collider.enabled = false;
             CaptureFace();
         }
 

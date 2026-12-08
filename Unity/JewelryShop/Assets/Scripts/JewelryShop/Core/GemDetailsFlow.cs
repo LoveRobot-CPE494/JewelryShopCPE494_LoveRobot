@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
 
 namespace JewelryShop.Core
 {
@@ -11,11 +9,11 @@ namespace JewelryShop.Core
         /// <summary>Copies one Gem Catalog Entry's facts. The quality texts are empty when the
         /// Gem has none (a colored Gem has no Color Grade or Cut Grade).</summary>
         public GemDetails(
-            string name, GemKey key, float carat, string clarity, string origin, int priceBaht,
+            string name, GemKey key, float carat, string clarity, int priceBaht,
             string colorQuality = "", string colorGrade = "", string cutGrade = "",
             string clarityExplanation = "")
         {
-            Name = name; Key = key; Carat = carat; Clarity = clarity; Origin = origin;
+            Name = name; Key = key; Carat = carat; Clarity = clarity ?? "";
             PriceBaht = priceBaht;
             ColorQuality = colorQuality ?? ""; ColorGrade = colorGrade ?? "";
             CutGrade = cutGrade ?? ""; ClarityExplanation = clarityExplanation ?? "";
@@ -33,9 +31,6 @@ namespace JewelryShop.Core
         /// <summary>Clarity grade, e.g. "VS1".</summary>
         public string Clarity { get; }
 
-        /// <summary>Where the gem comes from.</summary>
-        public string Origin { get; }
-
         /// <summary>Price of one Gem in baht.</summary>
         public int PriceBaht { get; }
 
@@ -50,34 +45,11 @@ namespace JewelryShop.Core
 
         /// <summary>Plain words after the Clarity; empty when there are none.</summary>
         public string ClarityExplanation { get; }
-
-        /// <summary>Panel text: the name as heading, the facts and quality lines, the Price
-        /// last. A quality line with no data is left out.</summary>
-        public string[] Lines()
-        {
-            var lines = new List<string>
-            {
-                Name,
-                "Cut: " + Key.Cut,
-                "Color: " + Key.Color,
-            };
-            if (ColorGrade.Length > 0)
-                lines.Add("Color Grade: " + ColorGrade + " ("
-                    + ColorGradeScale.Group(ColorGrade) + ")");
-            else if (ColorQuality.Length > 0) lines.Add("Color quality: " + ColorQuality);
-            if (CutGrade.Length > 0) lines.Add("Cut Grade: " + CutGrade);
-            lines.Add("Carat: " + Carat.ToString("0.##", CultureInfo.InvariantCulture));
-            lines.Add(ClarityExplanation.Length > 0
-                ? "Clarity: " + Clarity + " (" + ClarityExplanation + ")"
-                : "Clarity: " + Clarity);
-            lines.Add("Origin: " + Origin);
-            lines.Add(OrderPanelText.FormatBaht(PriceBaht));
-            return lines.ToArray();
-        }
     }
 
-    /// <summary>When the Gem Details Panel is open: A toggles it while a Gem Model is held;
-    /// letting go closes it. <see cref="Opened"/> is the hook for the opening effects.</summary>
+    /// <summary>When the Gem Details Panel is open: the held Gem Model entering the Viewing Zone
+    /// opens it, leaving closes it (ADR-0031); letting go closes it too. <see cref="Opened"/>
+    /// is the hook for the opening effects.</summary>
     public sealed class GemDetailsFlow
     {
         private GemDetails? _held;
@@ -92,8 +64,8 @@ namespace JewelryShop.Core
         /// <summary>The entry on show; meaningful while <see cref="IsOpen"/>.</summary>
         public GemDetails Shown { get; private set; }
 
-        /// <summary>Whether the "Press A for details" hint belongs on screen: a Gem Model is held
-        /// and the panel has never been opened this session (004-03).</summary>
+        /// <summary>Whether the "Bring the Gem up to your eyes" hint belongs on screen: a Gem
+        /// Model is held and the panel has never been opened this session (004-03).</summary>
         public bool ShowsHint => _held != null && !_hasOpened;
 
         /// <summary>A Gem Model was grabbed; the panel starts closed for it.</summary>
@@ -110,10 +82,24 @@ namespace JewelryShop.Core
             IsOpen = false;
         }
 
-        /// <summary>A toggles the panel while a Gem Model is held; otherwise does nothing.</summary>
-        public void APressed()
+        /// <summary>The Simulator stand-in (F): toggles the panel while a Gem Model is held;
+        /// otherwise does nothing.</summary>
+        public void Toggle()
         {
             if (IsOpen) { IsOpen = false; return; }
+            Open();
+        }
+
+        /// <summary>The held Gem Model entered the Viewing Zone (an edge, not a level): opens.
+        /// </summary>
+        public void ZoneEntered() { if (!IsOpen) Open(); }
+
+        /// <summary>The held Gem Model left the Viewing Zone (an edge, not a level): closes.
+        /// </summary>
+        public void ZoneLeft() => IsOpen = false;
+
+        private void Open()
+        {
             if (_held == null) return;
             Shown = _held.Value;
             IsOpen = true;

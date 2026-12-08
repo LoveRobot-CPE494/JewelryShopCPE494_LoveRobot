@@ -163,16 +163,46 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void KeysPressedWhileShownOnItsOwn_TakeEffectWhenTheReasonEnds()
+        public void Link_Lost_XHidesTheHeader()
+        {
+            _panels.ToggleHeader();
+            _panels.SetLinkConnected(true);
+            _panels.SetLinkConnected(false);
+            _panels.ToggleHeader();
+            Assert.That(_panels.IsHeaderVisible, Is.False);
+            _panels.SetLinkConnected(false);
+            Assert.That(_panels.IsHeaderVisible, Is.False, "still lost: stays hidden");
+        }
+
+        [Test]
+        public void Link_Lost_ChosenHeader_XHidesIt()
         {
             _panels.SetLinkConnected(true);
             _panels.SetLinkConnected(false);
-            _panels.SetIncoming(true);
             _panels.ToggleHeader();
-            _panels.ToggleAll();
+            Assert.That(_panels.IsHeaderVisible, Is.False);
+            _panels.ToggleHeader();
             Assert.That(_panels.IsHeaderVisible, Is.True);
-            Assert.That(_panels.IsCallPanelVisible, Is.True);
+        }
+
+        [Test]
+        public void Link_LostAgainAfterX_HeaderShowsAgain()
+        {
+            _panels.ToggleHeader();
             _panels.SetLinkConnected(true);
+            _panels.SetLinkConnected(false);
+            _panels.ToggleHeader();
+            _panels.SetLinkConnected(true);
+            _panels.SetLinkConnected(false);
+            Assert.That(_panels.IsHeaderVisible, Is.True);
+        }
+
+        [Test]
+        public void CallPanelKeysPressedWhileIncoming_TakeEffectWhenTheCallEnds()
+        {
+            _panels.SetIncoming(true);
+            _panels.ToggleAll();
+            Assert.That(_panels.IsCallPanelVisible, Is.True);
             _panels.SetIncoming(false);
             AssertShown(false, false, false, false);
         }

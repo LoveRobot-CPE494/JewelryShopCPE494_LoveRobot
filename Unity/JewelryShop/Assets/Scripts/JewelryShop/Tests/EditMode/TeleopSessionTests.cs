@@ -337,6 +337,63 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void Tick_GripPressedWhileTriggerHeld_KeepsSucking()
+        {
+            Press(Button.Engage);
+            Hold(Button.Trigger);
+            _sent.Clear();
+
+            Hold(Button.Grip);
+
+            Assert.That(Pumps(), Is.Empty, "with both held, suck wins");
+            Assert.That(_session.Pump, Is.EqualTo(PumpMode.Suck));
+        }
+
+        [Test]
+        public void Tick_TriggerReleasedWhileGripStillHeld_HoldsUntilFreshGripPress()
+        {
+            Press(Button.Engage);
+            Hold(Button.Grip);
+            Hold(Button.Trigger);
+            _sent.Clear();
+
+            Let(Button.Trigger);
+
+            Assert.That(Pumps(), Is.EqualTo(new[] { s_pumpOff }), "lifting the Trigger never drops the Gem Piece");
+            Let(Button.Grip);
+            Hold(Button.Grip);
+            Assert.That(Pumps(), Is.EqualTo(new[] { s_pumpOff, s_blow }), "a fresh Grip press blows");
+        }
+
+        [Test]
+        public void Tick_TriggerReleasedAndGripPressedInOneFrame_HoldsInsteadOfBlowing()
+        {
+            Press(Button.Engage);
+            Hold(Button.Trigger);
+            _sent.Clear();
+
+            _frame.IsTriggerHeld = false;
+            _frame.IsGripHeld = true;
+            Tick();
+
+            Assert.That(Pumps(), Is.EqualTo(new[] { s_pumpOff }), "blowing needs a Grip press after the Trigger is let go");
+        }
+
+        [Test]
+        public void Tick_GripPressedDuringSuck_DoesNotBlowAfterTriggerRelease()
+        {
+            Press(Button.Engage);
+            Hold(Button.Trigger);
+            Hold(Button.Grip);
+            _sent.Clear();
+
+            Let(Button.Trigger);
+
+            Assert.That(Pumps(), Is.EqualTo(new[] { s_pumpOff }));
+            Assert.That(_session.Pump, Is.EqualTo(PumpMode.Off));
+        }
+
+        [Test]
         public void Tick_EndWhileTriggerHeld_HoldsThePumpBeforeReleasingNeverBlows()
         {
             Press(Button.Engage);

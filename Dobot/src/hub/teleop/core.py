@@ -1,6 +1,13 @@
 """Teleop Bridge core: messages and the clock in, `Arm` calls out; no sockets, no threads.
 
-The only safety point for Teleop (ADR-0017): every move is clamped and filtered here.
+The only safety point for Teleop (ADR-0017): every move is clamped and filtered here. With a
+Workspace Map (ADR-0034), an Engage, jog, move_to, move_path or Preset target is checked with it
+instead of the reach and Z clamps: a refused target is not sent, and its reason goes into Robot
+Status. R is clamped either way. A move_path is sent whole or not at all (ADR-0038).
+
+With a map, the Reach Edge is the reach limit and the arm's own `InverseSolution()`, run before
+every MovJ, caps it (ADR-0036). The estimated reach band applies only while the arm reports that
+check off (`Arm.is_reach_checked`), and always with no map.
 """
 
 import json
@@ -10,8 +17,19 @@ import time
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any, Protocol
+
+from hub.teleop import pack
+from hub.teleop.workspace_map import (
+    REASON_ABOVE_Z_MAX,
+    REASON_DRAG_MODE,
+    REASON_OUTSIDE_BAND,
+    MeasuredWorkspaceMap,
+    WorkspaceMap,
+    load_workspace_map,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,15 +48,44 @@ PUMP_MODES = ("suck", "off", "blow")  # off = holding: the Gem Piece stays on by
 JOG_STEPS_MM = (1, 10, 50)
 PRESET_MAX_SPEED_PCT = 30  # a Preset never moves faster, whatever the speed setting (ADR-0024)
 PRESET_MAX_WAIT_MS = 60_000
+# move_path (ADR-0038): more points is a malformed message. Segments between neighbours are
+# checked against the Workspace Map every MOVE_PATH_SAMPLE_MM: the map's protocol does not expose
+# its cell size, so this is fixed at half the 5 mm cell of the maps recorded so far.
+MOVE_PATH_MAX_POINTS = 100
+MOVE_PATH_SAMPLE_MM = 2.5
+REASON_BELOW_Z_MIN = "below Z_MIN"
+REASON_OUTSIDE_J1 = "outside J1 limit"
+# The arm reads back a hair off a limit it was sent to: the start pose's Z and reach band get this
+# slack. Targets, points, segments, J1 and the map's other checks get none.
+START_TOLERANCE_MM = 1.0
+PLANNED_PATH_STEP_MM = 20.0  # a Planned Path (ADR-0040) has a point about this far apart
+FLOOR_CLEARANCE_MM = 10.0  # a Planned Path lifts this far over the Floor Surface (ADR-0040)
+REASON_BELOW_CLEARANCE = (
+    "too close to a raised Floor Surface to climb over at 45 deg"
+    f" (under it + {FLOOR_CLEARANCE_MM:g} mm); jog away first"
+)
+_HEIGHT_TOLERANCE_MM = 1e-6  # float noise only, in the lift and its clearance check
 
-# Safe workspace. The one reach limit for Teleop. Reach is the band probe_reach measured on the
-# real MG400 on y = 0 (2026-11-27: 215-375 mm at every Z from 0 to 150) less a 10 mm margin.
+# Safe workspace. The reach band: the reach limit with no Workspace Map, or while the arm's own
+# InverseSolution() check is off (ADR-0036). It is the band probe_reach measured on the real MG400
+# on y = 0 (2026-11-27: 215-375 mm at every Z from 0 to 150) less a 10 mm margin.
 MIN_REACH_MM = 225.0
 MAX_REACH_MM = 365.0
 # TODO(#49): calibrate Z_MIN_MM on the real arm so the Suction Cup clears the table.
 # Provisional 0 mm until then: a guess on the safe side, not a measured value.
 Z_MIN_MM, Z_MAX_MM = 0.0, 150.0
 R_MIN_DEG, R_MAX_DEG = -170.0, 170.0
+
+
+def load_bridge_workspace_map(path: Path) -> MeasuredWorkspaceMap:
+    """Build the Workspace Map with the Bridge's Z_MAX and no reach band (also used by the plot)."""
+    return load_workspace_map(path, z_max_mm=Z_MAX_MM)
+
+
+def _is_in_reach_band(x_mm: float, y_mm: float, slack_mm: float = 0.0) -> bool:
+    return MIN_REACH_MM - slack_mm <= math.hypot(x_mm, y_mm) <= MAX_REACH_MM + slack_mm
+
+
 JOINT_LIMITS_DEG = {
     "j1": (-160.0, 160.0),
     "j2": (-25.0, 85.0),
@@ -48,6 +95,10 @@ JOINT_LIMITS_DEG = {
 
 # Controller to arm mapping. Engage carries the scale; never above 1 (it magnifies tremor).
 MIN_SCALE, MAX_SCALE = 0.25, 1.0
+# The pose the arm reaches at joint angles 0, 0, 0, 0, read from Robot Status on the real MG400
+# on 2026-12-08. Home is a Planned Path here, never a JointMovJ (ADR-0040). Its Z is above the
+# usual Transit Z; the map's Reach Ceiling and Z_MAX_MM refuse it like any point, never clamped.
+HOME_POSE = (284.6, 0.0, 121.2, 0.0)
 DEFAULT_ROBOT_POSE = (300.0, 0.0, 50.0, 0.0)  # used when the arm pose cannot be read (dry-run)
 _DEFAULT_CONTROLLER_ORIGIN_M = (0.0, 1.0, 0.3)
 
@@ -73,6 +124,14 @@ class Arm(Protocol):
     def move_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
         """Move to a pose (MovJ) and return when it is done."""
 
+    def move_path(self, points: Sequence[Pose]) -> None:
+        """Move through every pose as one blended linear move; return at the last.
+
+        Raises:
+            ArmRefusedError: the arm's own check refused a pose ("point <index>: <reason>");
+                nothing was sent.
+        """
+
     def move_joints(self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) -> None:
         """Move to joint angles (JointMovJ) and return when it is done."""
 
@@ -89,10 +148,23 @@ class Arm(Protocol):
         """Clear the arm's alarm."""
 
     def get_mode(self) -> str:
-        """Return "enabled", "disabled", "error" or "unknown"."""
+        """Return "enabled", "disabled", "drag", "error" or "unknown"."""
+
+    def start_drag(self) -> None:
+        """Enter drag mode (StartDrag): the arm is moved by hand; mode becomes "drag"."""
+
+    def stop_drag(self) -> None:
+        """Leave drag mode (StopDrag)."""
 
     def get_error_id(self) -> int:
         """Return the arm's error id, 0 when none."""
+
+    @property
+    def is_reach_checked(self) -> bool:
+        """True while the arm's own solver checks every move; False (the band applies) if unsure."""
+
+    def check_reach(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
+        """Return why the arm's own solver refuses the pose, or None (also while it is off)."""
 
 
 @dataclass(frozen=True)
@@ -112,11 +184,17 @@ class Preset:
 class _Running:
     preset: Preset
     index: int = 0  # the step being run
+    kind: str = "preset"  # "pack": a Preset made from a Points File, with `of` gems
+    of: int = 0
     until: float | None = None  # clock time a wait step ends
 
 
 class RefusedError(Exception):
-    """The core refused a command (Stop latched, motors disabled); nothing was sent."""
+    """The core or the arm's own check refused it; nothing was sent."""
+
+
+class ArmRefusedError(RefusedError):
+    """The arm's own pre-send check (its solver, joint limits, reach band) refused a move."""
 
 
 def clamp_workspace(x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
@@ -127,17 +205,20 @@ def clamp_workspace(x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose
     target_mm = min(max(reach_mm, MIN_REACH_MM), MAX_REACH_MM)
     if target_mm != reach_mm:
         x_mm, y_mm = x_mm * target_mm / reach_mm, y_mm * target_mm / reach_mm
-    return (
-        x_mm,
-        y_mm,
-        min(max(z_mm, Z_MIN_MM), Z_MAX_MM),
-        min(max(r_deg, R_MIN_DEG), R_MAX_DEG),
-    )
+    return x_mm, y_mm, min(max(z_mm, Z_MIN_MM), Z_MAX_MM), _clamp_r(r_deg)
+
+
+def _clamp_r(r_deg: float) -> float:
+    return min(max(r_deg, R_MIN_DEG), R_MAX_DEG)
+
+
+def _check_finite(*values: float) -> None:
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("non-finite coordinate")  # NaN slips through min/max clamps
 
 
 def _safe_target(x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
-    if not all(math.isfinite(v) for v in (x_mm, y_mm, z_mm, r_deg)):
-        raise ValueError("non-finite coordinate")  # NaN slips through min/max clamps
+    _check_finite(x_mm, y_mm, z_mm, r_deg)
     return clamp_workspace(x_mm, y_mm, z_mm, r_deg)
 
 
@@ -145,6 +226,124 @@ def _number(value: Any) -> float:
     if type(value) not in (int, float) or not math.isfinite(value):
         raise ValueError(f"not a finite number: {value!r}")
     return float(value)
+
+
+def _path_points(points: object) -> list[Pose]:
+    if not isinstance(points, list) or not 1 <= len(points) <= MOVE_PATH_MAX_POINTS:
+        raise ValueError(f"points must be a list of 1-{MOVE_PATH_MAX_POINTS} poses")
+    if not all(isinstance(pt, dict) for pt in points):
+        raise ValueError("each point must be an object with x, y, z and r")
+    return [
+        (_number(pt.get("x")), _number(pt.get("y")), _number(pt.get("z")), _number(pt.get("r")))
+        for pt in points
+    ]
+
+
+def _format_position_mm(pose: Pose) -> str:
+    return f"({pose[0]:.0f}, {pose[1]:.0f}, {pose[2]:.0f})"
+
+
+def _turns_rad(start: Pose, target: Pose) -> list[float]:
+    # The short way round the base first, then the long way: the short way may cross J1's limit
+    # behind the base (or meet an obstacle) where the long way round the front passes.
+    short_rad = (math.atan2(target[1], target[0]) - math.atan2(start[1], start[0]) + math.pi) % (
+        math.tau
+    ) - math.pi
+    if abs(short_rad) < 1e-9:
+        return [short_rad]  # no turn: the long way would be a full circle
+    return [short_rad, short_rad - math.copysign(math.tau, short_rad)]
+
+
+def _around_base(start: Pose, target: Pose, turn_rad: float, fraction: float) -> Pose:
+    # Angle around the base and distance from it change together; z changes linearly, and so
+    # does r, in value and never wrapped (it matches the joint's range).
+    (x0_mm, y0_mm, z0_mm, r0_deg), (x1_mm, y1_mm, z1_mm, r1_deg) = start, target
+    rho0_mm, rho1_mm = math.hypot(x0_mm, y0_mm), math.hypot(x1_mm, y1_mm)
+    rho_mm = rho0_mm + (rho1_mm - rho0_mm) * fraction
+    theta_rad = math.atan2(y0_mm, x0_mm) + turn_rad * fraction
+    return (
+        rho_mm * math.cos(theta_rad),
+        rho_mm * math.sin(theta_rad),
+        z0_mm + (z1_mm - z0_mm) * fraction,
+        r0_deg + (r1_deg - r0_deg) * fraction,
+    )
+
+
+def _planned_path(start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
+    """Points from `start` (excluded) to `target` (exact) that turn around the base (ADR-0040)."""
+    rho0_mm, rho1_mm = math.hypot(*start[:2]), math.hypot(*target[:2])
+    length_mm = math.hypot(
+        (rho0_mm + rho1_mm) / 2 * turn_rad, rho1_mm - rho0_mm, target[2] - start[2]
+    )
+    # More points than a move_path may carry: widen the step instead.
+    steps = min(max(1, math.ceil(length_mm / PLANNED_PATH_STEP_MM)), MOVE_PATH_MAX_POINTS)
+    points = [_around_base(start, target, turn_rad, step / steps) for step in range(1, steps)]
+    return [*points, target]
+
+
+def _along_mm(path: Sequence[Pose]) -> list[float]:
+    return [0.0, *accumulate(math.dist(a[:2], b[:2]) for a, b in pairwise(path))]
+
+
+def _lifted_path(
+    start: Pose, target: Pose, turn_rad: float, floor_at: Callable[[float, float], float | None]
+) -> list[Pose]:
+    # `_planned_path`, lifted wherever the Floor Surface + FLOOR_CLEARANCE_MM is above it
+    # (ADR-0040). The lift rises and falls on 45 deg ramps (1 mm up per mm along the floor) and
+    # never moves either end: out of a low start, or into a low target, it ramps at 45 deg from
+    # that end, so it may run under the clearance there. With nothing above it the path is
+    # unchanged.
+    path = _planned_path(start, target, turn_rad)
+    rho0_mm, rho1_mm = math.hypot(*start[:2]), math.hypot(*target[:2])
+    # Samples at most MOVE_PATH_SAMPLE_MM apart on the floor, so no block is stepped over.
+    widest_mm = math.hypot(max(rho0_mm, rho1_mm) * turn_rad, rho1_mm - rho0_mm)
+    count = max(1, math.ceil(widest_mm / MOVE_PATH_SAMPLE_MM))
+    line = [_around_base(start, target, turn_rad, i / count) for i in range(count)] + [target]
+    along_mm = _along_mm(line)
+    need_mm = [
+        -math.inf if (floor_mm := floor_at(x, y)) is None else floor_mm + FLOOR_CLEARANCE_MM
+        for x, y, *_ in line
+    ]
+    # The 45 deg ramps: each need also holds, 1 mm lower per mm away, on both sides of it.
+    for i in range(1, len(need_mm)):
+        need_mm[i] = max(need_mm[i], need_mm[i - 1] - (along_mm[i] - along_mm[i - 1]))
+    for i in reversed(range(len(need_mm) - 1)):
+        need_mm[i] = max(need_mm[i], need_mm[i + 1] - (along_mm[i + 1] - along_mm[i]))
+    end_mm = along_mm[-1]
+    lift_mm = [
+        min(need, start[2] + at_mm, target[2] + end_mm - at_mm)  # the ramps from both ends
+        for need, at_mm in zip(need_mm, along_mm, strict=True)
+    ]
+    if all(lift <= point[2] for lift, point in zip(lift_mm, line, strict=True)):
+        return path
+    profile = [(x, y, max(z, lift), r) for (x, y, z, r), lift in zip(line, lift_mm, strict=True)]
+    return _fewest_corners(profile, window=math.ceil(count / len(path)))
+
+
+def _fewest_corners(profile: list[Pose], window: int) -> list[Pose]:
+    # The fewest profile samples (the first is the start, left out) whose straight lines never
+    # pass under the profile, at most `window` samples apart so the path still curves round the
+    # base like `_planned_path`. The last sample is the target, exact.
+    kept: list[Pose] = []
+    from_index, last_index = 0, len(profile) - 1
+    while from_index < last_index:
+        to_index = min(from_index + window, last_index)
+        while to_index > from_index + 1 and not _chord_clears_profile(
+            profile, from_index, to_index
+        ):
+            to_index -= 1
+        kept.append(profile[to_index])
+        from_index = to_index
+    return kept
+
+
+def _chord_clears_profile(profile: list[Pose], start: int, end: int) -> bool:
+    z0_mm, z1_mm = profile[start][2], profile[end][2]
+    return all(
+        z0_mm + (z1_mm - z0_mm) * (i - start) / (end - start)
+        >= profile[i][2] - _HEIGHT_TOLERANCE_MM
+        for i in range(start + 1, end)
+    )
 
 
 def _pump_mode(mode: Any) -> str:
@@ -165,11 +364,18 @@ def _engage_scale(value: Any) -> float:
     return min(max(float(value), MIN_SCALE), MAX_SCALE)
 
 
-def _parse_step(step: Any) -> tuple[Any, ...]:
+def _parse_step(
+    step: Any,
+    workspace_map: WorkspaceMap | None = None,
+    number: int = 0,
+    *,
+    is_reach_checked: bool = False,
+) -> tuple[Any, ...]:
     kind = step.get("type") if isinstance(step, dict) else None
     if kind == "move":
         x, y, z, r = (_number(step.get(axis)) for axis in "xyzr")
-        if not MIN_REACH_MM <= math.hypot(x, y) <= MAX_REACH_MM:
+        has_band = workspace_map is None or not is_reach_checked  # ADR-0036
+        if has_band and not _is_in_reach_band(x, y):
             raise ValueError(
                 f"move x={x:g} y={y:g} is outside reach {MIN_REACH_MM:g}-{MAX_REACH_MM:g} mm"
             )
@@ -177,6 +383,11 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
             raise ValueError(f"move z={z:g} is outside {Z_MIN_MM:g} to {Z_MAX_MM:g} mm")
         if not R_MIN_DEG <= r <= R_MAX_DEG:
             raise ValueError(f"move r={r:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg")
+        if workspace_map is not None and (why := workspace_map.check(x, y, z, r)):
+            raise ValueError(
+                f"step {number}: move x={x:g} y={y:g} z={z:g} r={r:g} "
+                f"refused by the Workspace Map: {why}"
+            )
         return ("move", x, y, z, r)
     if kind == "pump":
         return ("pump", _pump_mode(step.get("mode")))
@@ -194,8 +405,14 @@ def _parse_step(step: Any) -> tuple[Any, ...]:
     raise ValueError(f"unknown step: {step!r}")
 
 
-def load_presets(path: Path) -> list[Preset]:
+def load_presets(
+    path: Path, workspace_map: WorkspaceMap | None = None, *, is_reach_checked: bool = False
+) -> list[Preset]:
     """Read the Presets file; a bad Preset is kept with a reason, never clamped or run.
+
+    With a `workspace_map`, each move step must also pass `workspace_map.check`, and the Z and R
+    checks stay. The reach band check stays too unless `is_reach_checked` (the arm's own solver
+    checks every move, `Arm.is_reach_checked`): then the Reach Edge replaces it (ADR-0036).
 
     A missing or unreadable file gives an empty list and a logged reason. A repeated id rejects
     that id. An entry whose id is not 1-9 is only logged: it has no button to grey out.
@@ -224,7 +441,11 @@ def load_presets(path: Path) -> list[Preset]:
                 raise ValueError("name must be a non-empty string")
             if not isinstance(steps, list) or not steps:
                 raise ValueError("steps must be a non-empty list")
-            presets[preset_id] = Preset(preset_id, name, tuple(_parse_step(s) for s in steps))
+            parsed = tuple(
+                _parse_step(s, workspace_map, n, is_reach_checked=is_reach_checked)
+                for n, s in enumerate(steps, 1)
+            )
+            presets[preset_id] = Preset(preset_id, name, parsed)
         except ValueError as error:
             logger.warning("[presets] %d rejected: %s", preset_id, error)
             shown = name if isinstance(name, str) else ""
@@ -243,18 +464,28 @@ class TeleopCore:
         speed_percent: int = PRESET_MAX_SPEED_PCT,
         suck_do: int = PUMP_SUCK_DO,
         blow_do: int = PUMP_BLOW_DO,
+        workspace_map: WorkspaceMap | None = None,
+        pack_settings: pack.PackSettings | None = None,
+        dry_run: bool = False,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
         `speed_percent` is the arm's current speed setting, so a Preset can cap it and restore it.
         `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
+        `workspace_map`, when given, replaces the reach and Z clamps for every move, Presets
+        included; the reach band still refuses while `arm.is_reach_checked` is False.
+        `pack_settings` names the CSV Points File `pack` reads, Transit Z and the waits (ADR-0041).
+        A dry run never writes the file, and may pack from an unknown arm pose.
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
         self._arm = arm
         self._clock = clock
+        self._workspace_map = workspace_map
         self._presets = {p.id: p for p in presets}
         self._speed = speed_percent
+        self._pack = pack_settings
+        self._is_dry_run = dry_run
         self._running: _Running | None = None  # one Preset at a time
         self._is_speed_capped = False
         # receive() runs on the shell's UDP thread, tick() on its control loop: deque appends
@@ -308,10 +539,13 @@ class TeleopCore:
             )
         pose = self._latest_pose
         if pose and self._clock() - pose[1] < STALE_S:
-            self._safe(self._follow, pose[0])
+            reason = self._safe(self._follow, pose[0])
+            if reason == REASON_DRAG_MODE:  # the other refusals of a pose are not reported
+                self._last_result = ("pose", "refused", reason)
+        name = self._running.kind if self._running else "preset"
         reason = self._safe(self._step_preset, {"type": "preset"})
         if reason is not None:
-            self._last_result = ("preset", "refused", reason)
+            self._last_result = (name, "refused", reason)
             self._safe(lambda _: self._end_preset(), {"type": "pump"})
         if self._is_speed_capped and self._running is None:  # a stop cancels from the UDP thread
             self._is_speed_capped = False
@@ -327,6 +561,8 @@ class TeleopCore:
         x, y, z, r = self._current_robot_pose()
         command, result, reason = self._last_result
         running = self._running
+        preset_run = running if running and running.kind == "preset" else None
+        pack_run = running if running and running.kind == "pack" else None
         return {
             "type": "status",
             "mode": mode,
@@ -346,11 +582,17 @@ class TeleopCore:
                 {"id": p.id, "name": p.name, "valid": not p.reason, "reason": p.reason}
                 for _, p in sorted(self._presets.items())
             ],
-            "running_preset": running
+            "running_preset": preset_run
             and {
-                "id": running.preset.id,
-                "step": running.index + 1,
-                "of": len(running.preset.steps),
+                "id": preset_run.preset.id,
+                "step": preset_run.index + 1,
+                "of": len(preset_run.preset.steps),
+            },
+            "pack": pack_run
+            and {
+                "phase": "gem",
+                "n": sum(step[0] == "gem" for step in pack_run.preset.steps[: pack_run.index + 1]),
+                "of": pack_run.of,
             },
         }
 
@@ -415,13 +657,22 @@ class TeleopCore:
     def _restart_motion(self) -> None:
         self._last_sent = self._filtered = None
 
+    def _check_not_dragging(self) -> None:
+        # Asked right before every move goes to the arm: a move sent during a drag would wait 30 s
+        # and then ResetRobot. Never a cached mode.
+        if self._arm.get_mode() == "drag":
+            raise RefusedError(REASON_DRAG_MODE)
+
     def _check_can_move(self) -> None:
         if self._is_stopped:
             raise RefusedError("stop latched")
         if self._is_disabled:
             raise RefusedError("disabled")
+        self._check_not_running()
+
+    def _check_not_running(self) -> None:
         if self._running:
-            raise RefusedError("preset running")
+            raise RefusedError(f"{self._running.kind} running")
 
     def _start_preset(self, preset_id: Any) -> None:
         preset = self._presets.get(preset_id) if type(preset_id) is int else None
@@ -429,8 +680,12 @@ class TeleopCore:
             raise RefusedError(f"unknown preset {preset_id!r}")
         if preset.reason:
             raise RefusedError(f"preset rejected: {preset.reason}")
-        if self._running:
-            raise RefusedError("preset running")
+        self._check_can_start()
+        self._start_run(preset)
+
+    def _check_can_start(self) -> None:
+        # The run conditions of a Preset and of a pack (ADR-0041).
+        self._check_not_running()
         if self._is_stopped:
             raise RefusedError("stop latched")
         if self._is_engaged:
@@ -440,12 +695,93 @@ class TeleopCore:
         mode = self._arm.get_mode()
         if mode != "enabled":
             raise RefusedError(f"arm not enabled ({mode})")
+
+    def _start_run(self, preset: Preset, kind: str = "preset", of: int = 0) -> None:
         self._restart_motion()
         self._is_speed_capped = True  # set first: tick() restores the setting if the cap fails
-        self._arm.set_speed(min(self._speed, PRESET_MAX_SPEED_PCT))  # a failure means no Preset
-        self._set_pump("off")  # the Preset's own steps may turn it on
-        self._running = _Running(preset)
-        logger.info("[preset] %d %s started", preset.id, preset.name)
+        self._arm.set_speed(min(self._speed, PRESET_MAX_SPEED_PCT))  # a failure means no run
+        self._set_pump("off")  # the run's own steps may turn it on
+        self._running = _Running(preset, kind=kind, of=of)
+        logger.info("[%s] %d %s started", kind, preset.id, preset.name)
+
+    def _pack_point_refusal(self, target: Pose) -> str | None:
+        # A pack point is refused, never clamped (ADR-0041): with no map the reach band, Z and R
+        # limits refuse it; with a map the map does, as for a move_to.
+        _check_finite(*target)
+        if not R_MIN_DEG <= target[3] <= R_MAX_DEG:  # with a map too: a move clamps R
+            return f"r={target[3]:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg"
+        if self._workspace_map is None:
+            if not Z_MIN_MM <= target[2] <= Z_MAX_MM:
+                return f"z={target[2]:g} is outside {Z_MIN_MM:g} to {Z_MAX_MM:g} mm"
+            if not _is_in_reach_band(*target[:2]):
+                return REASON_OUTSIDE_BAND
+        return self._map_refusal(target)
+
+    def _pack_start_pose(self) -> Pose:
+        # The first leg is checked from where the arm really is; a dry run has no pose.
+        try:
+            pose = self._arm.get_pose()
+        except (OSError, RobotError):
+            pose = None
+        if pose and len(pose) >= 4:
+            return (pose[0], pose[1], pose[2], pose[3])
+        if self._is_dry_run:
+            return self._current_robot_pose()
+        raise RefusedError("pose unreadable")
+
+    def _start_pack(self, event: dict[str, Any]) -> None:
+        wanted, bow = event.get("gems"), event.get("bow", False)
+        if (
+            not isinstance(wanted, list)
+            or not wanted
+            or not all(type(g) is int or (isinstance(g, str) and g) for g in wanted)
+        ):
+            raise ValueError("gems must be a list of Tray Hole ids or names")
+        if type(bow) is not bool:
+            raise ValueError("bow must be true or false")
+        if bow:
+            raise RefusedError("bow is not supported yet")  # #456
+        self._check_can_start()
+        settings = self._pack
+        if settings is None:
+            raise RefusedError("no points file")
+        try:
+            points = pack.load_points(settings.points_file)
+            pack.check_geometry(
+                points, settings.transit_z_mm, self._pack_point_refusal, self._segment_refusal
+            )
+            gems = pack.pick_gems(points, wanted)
+            if not self._is_dry_run:
+                pack.check_writable(settings.points_file)  # before any motion
+        except pack.PackError as error:
+            raise RefusedError(str(error)) from None
+        first_stop = gems[0].at(settings.transit_z_mm)
+        if reason := self._segment_refusal(self._pack_start_pose(), first_stop):
+            raise RefusedError(f"first leg: {reason}")
+        steps = pack.build_steps(points, gems, settings)
+        self._start_run(Preset(0, "pack", steps), kind="pack", of=len(gems))
+
+    def _mark_empty(self, gem_id: int) -> None:
+        # Written before the lift: a miss cannot be sensed, so the file must never say "full" for
+        # a hole the arm has left. If the write fails nothing lifts: the run ends, the pump goes
+        # off and the gem falls back into its own hole.
+        self._write_full(False, ("gem", gem_id))
+
+    def _refill(self) -> None:
+        self._check_not_running()
+        if self._pack is None:
+            raise RefusedError("no points file")
+        self._write_full(True)
+
+    def _write_full(self, full: bool, only: tuple[str, int] | None = None) -> None:
+        if self._pack is None:
+            raise RefusedError("no points file")
+        if self._is_dry_run:
+            return  # a dry run never marks the real file
+        try:
+            pack.write_full(self._pack.points_file, full, only)
+        except pack.PackError as error:
+            raise RefusedError(str(error)) from None
 
     def _step_preset(self, _: dict[str, Any]) -> None:
         # One step per tick; a wait ends on the clock, never a sleep.
@@ -462,27 +798,217 @@ class TeleopCore:
         step = run.preset.steps[run.index]
         if self._is_stopped:  # a stop may land from the UDP thread between ticks
             return
+        if step[0] in ("move", "line", "home"):
+            self._check_not_dragging()  # tick() ends the Preset on this refusal
         if step[0] == "move":
-            self._arm.move_to(*_safe_target(*step[1:]))
+            self._arm.move_path(self._plan(self._bounded(*step[1:])))
+        elif step[0] == "line":  # a pack leg: a straight MovL, so the checked line is the path
+            self._arm.move_path([self._checked_target(*step[1:])])
         elif step[0] == "pump":
             self._set_pump(step[1])
+        elif step[0] == "empty":
+            self._mark_empty(step[1])
+        elif step[0] == "gem":
+            pass  # a pack's progress marker
         elif step[0] == "wait":
             run.until = self._clock() + step[1]
             return
-        else:
-            self._arm.move_joints(0, 0, 0, 0)
+        else:  # home
+            self._arm.move_path(self._plan(self._bounded(*HOME_POSE)))
         run.index += 1
         if run.index >= len(run.preset.steps):
             self._end_preset()
 
+    def _bounded(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
+        # No map: today's reach and Z clamps. With a map only R is clamped here, and
+        # `_map_refusal` refuses (never clamps) the rest.
+        if self._workspace_map is None:
+            return _safe_target(x_mm, y_mm, z_mm, r_deg)
+        _check_finite(x_mm, y_mm, z_mm, r_deg)
+        return x_mm, y_mm, z_mm, _clamp_r(r_deg)
+
+    def _map_refusal(self, target: Pose, slack_mm: float = 0.0) -> str | None:
+        # Why the Workspace Map refuses the target; None with no map (the clamps hold it). The
+        # reach band still refuses while the arm's solver check is off (ADR-0036); asked on every
+        # target, since the adapter can turn that check off mid-session.
+        if self._workspace_map is None:
+            return None
+        if not self._arm.is_reach_checked and not _is_in_reach_band(*target[:2], slack_mm):
+            return REASON_OUTSIDE_BAND
+        return self._workspace_map.check(*target)
+
+    def _checked_target(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> Pose:
+        # One move's target, clamped with no map, else refused (RefusedError) when the map does.
+        target = self._bounded(x_mm, y_mm, z_mm, r_deg)
+        reason = self._map_refusal(target)
+        if reason:
+            raise RefusedError(reason)
+        return target
+
     def _move_once(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
-        # A Robot Panel move (jog, move_to): ends engage, then one clamped MovJ.
+        # A jog: ends engage, then one clamped MovJ (move_to is a Planned Path, `_move_planned`).
         self._check_can_move()
-        target = _safe_target(x_mm, y_mm, z_mm, r_deg)
+        target = self._checked_target(x_mm, y_mm, z_mm, r_deg)
+        self._check_not_dragging()
         self._end_engage()
         self._filtered = None
         self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
         self._arm.move_to(*target)
+
+    def _move_planned(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+        # ADR-0040: a Planned Path from where the arm is to the target, checked whole (the start,
+        # every point, then the line between neighbours), then sent as one blended MovL path.
+        self._check_can_move()
+        target = self._bounded(x_mm, y_mm, z_mm, r_deg)
+        points = self._plan(target)
+        self._check_not_dragging()
+        self._end_engage()
+        self._filtered = None
+        self._last_sent = target
+        self._arm.move_path(points)
+
+    def _plan(self, target: Pose) -> list[Pose]:
+        # The checked Planned Path to the target (RefusedError when none works), also for a Preset
+        # step, which is not a move_to and so skips `_check_can_move`.
+        start = self._planning_start()
+        if reason := self._point_refusal(start, is_start=True):
+            raise RefusedError(f"start {_format_position_mm(start)}: {reason}; jog out first")
+        first_reason: str | None = None
+        for turn_rad in _turns_rad(start, target):
+            points = self._path_over_map(start, target, turn_rad)
+            reason = self._path_refusal(start, points) or self._clearance_refusal(start, points)
+            if reason is None:
+                break
+            first_reason = first_reason or reason
+        else:
+            raise RefusedError(first_reason)
+        return points
+
+    def _path_over_map(self, start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
+        if self._workspace_map is None:
+            return _planned_path(start, target, turn_rad)
+        return _lifted_path(start, target, turn_rad, self._workspace_map.floor_height)
+
+    def _clearance_refusal(self, start: Pose, points: list[Pose]) -> str | None:
+        # No point under the Floor Surface + clearance, except on the climb out of a start, or
+        # the descent into a target, that is itself under it (ADR-0040): the points from that end
+        # on or over its 45 deg ramp. A lift too close to a clear end to rise over the Floor
+        # Surface + clearance at 45 deg ends up here, when the map's own check lets it pass.
+        if self._workspace_map is None:
+            return None
+        floor_at = self._workspace_map.floor_height
+        path = [start, *points]
+        low_flags = [
+            (floor_mm := floor_at(x, y)) is not None
+            and z < floor_mm + FLOOR_CLEARANCE_MM - _HEIGHT_TOLERANCE_MM
+            for x, y, z, _ in path
+        ]
+        along_mm = _along_mm(path)
+        climb_end_index, descent_start_index = 0, len(path)
+        while (
+            low_flags[0]
+            and climb_end_index < descent_start_index
+            and path[climb_end_index][2]
+            >= start[2] + along_mm[climb_end_index] - _HEIGHT_TOLERANCE_MM
+        ):
+            climb_end_index += 1
+        end_mm = along_mm[-1]
+        while (
+            low_flags[-1]
+            and descent_start_index > climb_end_index
+            and path[descent_start_index - 1][2]
+            >= path[-1][2] + end_mm - along_mm[descent_start_index - 1] - _HEIGHT_TOLERANCE_MM
+        ):
+            descent_start_index -= 1
+        for index in range(climb_end_index, descent_start_index):
+            if low_flags[index]:  # path index 0 is the start, never refused here
+                point = path[index]
+                return f"point {index - 1} {_format_position_mm(point)}: {REASON_BELOW_CLEARANCE}"
+        return None
+
+    def _planning_start(self) -> Pose:
+        # Where the arm is. An unreadable pose means an unchecked first leg: refused, except in a
+        # dry run, which has no arm and uses the fallback pose.
+        try:
+            pose = self._arm.get_pose()
+        except (OSError, RobotError):
+            pose = None
+        if pose and len(pose) >= 4:
+            return (pose[0], pose[1], pose[2], pose[3])
+        if getattr(self._arm, "is_dry_run", False):
+            return self._current_robot_pose()
+        raise RefusedError("pose unreadable: the path cannot start from an unknown pose")
+
+    def _point_refusal(self, point: Pose, *, is_start: bool = False) -> str | None:
+        # A Planned Path point: the map's checks, or with no map the reach band and the Z range.
+        # J1 is checked for points the arm will go to, not for where it already stands.
+        slack_mm = START_TOLERANCE_MM if is_start else 0.0
+        if self._workspace_map is not None:
+            reason = self._map_refusal(point, slack_mm)
+        elif not _is_in_reach_band(*point[:2], slack_mm):
+            reason = REASON_OUTSIDE_BAND
+        elif point[2] < Z_MIN_MM - slack_mm:
+            reason = REASON_BELOW_Z_MIN
+        elif point[2] > Z_MAX_MM + slack_mm:
+            reason = REASON_ABOVE_Z_MAX
+        else:
+            reason = None
+        if reason or is_start:
+            return reason
+        j1_min_deg, j1_max_deg = JOINT_LIMITS_DEG["j1"]
+        if not j1_min_deg <= math.degrees(math.atan2(point[1], point[0])) <= j1_max_deg:
+            return REASON_OUTSIDE_J1
+        return None
+
+    def _path_refusal(self, start: Pose, points: list[Pose]) -> str | None:
+        # Every point first, then the lines between neighbours (a point is named as itself).
+        # A lift over a rough Floor Surface can need more points than one path may carry.
+        if len(points) > MOVE_PATH_MAX_POINTS:
+            return f"{len(points)} points, over the {MOVE_PATH_MAX_POINTS} a path may carry"
+        for index, point in enumerate(points):
+            if reason := self._point_refusal(point):
+                return f"point {index} {_format_position_mm(point)}: {reason}"
+        for index, (leg_start, leg_end) in enumerate(pairwise([start, *points])):
+            if reason := self._segment_refusal(leg_start, leg_end):
+                # Numbered as in move_path: segment 0 runs from point 0 to point 1.
+                name = "first leg" if index == 0 else f"segment {index - 1}"
+                ends = f"{_format_position_mm(leg_start)} to {_format_position_mm(leg_end)}"
+                return f"{name} {ends}: {reason}"
+        return None
+
+    def _segment_refusal(self, start: Pose, end: Pose) -> str | None:
+        # MovL runs the straight line, so it is checked too, ends excluded (the points were).
+        # With no map the points were clamped into the reach band, but a line between two of
+        # them can still cut inside its inner circle.
+        steps = math.ceil(math.dist(start[:3], end[:3]) / MOVE_PATH_SAMPLE_MM)
+        for step in range(1, steps):
+            fraction = step / steps
+            x, y, z, r = (s + (e - s) * fraction for s, e in zip(start, end, strict=True))
+            if self._workspace_map is None:
+                if not _is_in_reach_band(x, y):
+                    return REASON_OUTSIDE_BAND
+            elif reason := self._map_refusal((x, y, z, r)):
+                return reason
+        return None
+
+    def _move_path(self, points: list[Pose]) -> None:
+        # ADR-0038: every point, then the line between neighbours, passes the checks a move_to
+        # target passes before anything is sent. Points go first, so a refused point is named as
+        # itself, not as the segment leading into it. The arm then checks every point with its
+        # own solver before it moves.
+        self._check_can_move()
+        targets = [self._bounded(*p) for p in points]
+        for index, target in enumerate(targets):
+            if reason := self._map_refusal(target):
+                raise RefusedError(f"point {index}: {reason}")
+        for index, (start, end) in enumerate(pairwise(targets)):
+            if reason := self._segment_refusal(start, end):
+                raise RefusedError(f"segment {index}: {reason}")
+        self._check_not_dragging()
+        self._end_engage()
+        self._filtered = None
+        self._last_sent = targets[-1]  # as in _move_once: a jog builds on it if the pose is unknown
+        self._arm.move_path(targets)
 
     def _start_following(
         self, event: dict[str, Any], robot_origin_mm: tuple[float, float, float]
@@ -534,12 +1060,13 @@ class TeleopCore:
                 raise RefusedError("not engaged")
             self._set_pump(mode)
         elif kind == "home":
-            self._check_can_move()
-            self._end_engage()
-            self._arm.move_joints(0, 0, 0, 0)
+            self._move_planned(*HOME_POSE)
             self._restart_motion()
         elif kind == "joint":
+            # An expert command: JointMovJ sweeps an arc nothing checks (ADR-0040).
+            logger.warning("[joint] UNCHECKED: JointMovJ's path is not planned or checked")
             self._check_can_move()
+            self._check_not_dragging()
             self._end_engage()
             self._arm.move_joints(
                 float(event["j1"]),
@@ -573,9 +1100,15 @@ class TeleopCore:
         elif kind == "preset":
             self._start_preset(event.get("id"))
         elif kind == "move_to":
-            self._move_once(
+            self._move_planned(
                 float(event["x"]), float(event["y"]), float(event["z"]), float(event["r"])
             )
+        elif kind == "pack":
+            self._start_pack(event)
+        elif kind == "refill":
+            self._refill()
+        elif kind == "move_path":
+            self._move_path(_path_points(event.get("points")))
         else:
             raise ValueError(f"unknown type: {kind}")
 
@@ -622,27 +1155,43 @@ class TeleopCore:
         else:
             x, y, z = float(message["x"]), float(message["y"]), float(message["z"])
             r = float(message.get("r", 0))
-        target = _safe_target(x, y, z, r)
+        target = self._bounded(x, y, z, r)
 
-        if self._filtered is None:
-            self._filtered = target
-        else:
-            previous = self._filtered
-            self._filtered = (
-                SMOOTHING * previous[0] + (1 - SMOOTHING) * target[0],
-                SMOOTHING * previous[1] + (1 - SMOOTHING) * target[1],
-                SMOOTHING * previous[2] + (1 - SMOOTHING) * target[2],
-                SMOOTHING * previous[3] + (1 - SMOOTHING) * target[3],
+        previous = self._filtered
+        filtered = (
+            target
+            if previous is None
+            else tuple(
+                SMOOTHING * p + (1 - SMOOTHING) * t for p, t in zip(previous, target, strict=True)
             )
-
-        last = self._last_sent
-        if (
-            last is None
-            or math.dist(self._filtered[:3], last[:3]) > DEADBAND_MM
-            or abs(self._filtered[3] - last[3]) > R_DEADBAND_DEG
-        ):
-            self._last_sent = self._filtered  # set first: a target that errors is not resent
-            self._arm.move_to(*self._filtered)
+        )
+        # The map checks the filtered pose, the one that would be sent. A refused one is
+        # skipped, and the filter stays where it was, so it never drifts toward it.
+        reason = self._map_refusal(filtered)
+        if reason:
+            if self._last_result != ("pose", "refused", reason):
+                logger.warning("[refused] pose: %s", reason)
+            self._last_result = ("pose", "refused", reason)
+        else:
+            self._filtered = filtered
+            if self._last_result[:2] == ("pose", "refused"):
+                self._last_result = ("pose", "done", "")
+            last = self._last_sent
+            if (
+                last is None
+                or math.dist(filtered[:3], last[:3]) > DEADBAND_MM
+                or abs(filtered[3] - last[3]) > R_DEADBAND_DEG
+            ):
+                try:
+                    self._check_not_dragging()
+                except RefusedError:
+                    # The arm was moved by hand, so the Engage mapping no longer matches it: end
+                    # Engage (a new one reads the pose) rather than jump back when the drag ends.
+                    self._end_engage()
+                    self._restart_motion()
+                    raise
+                self._last_sent = filtered  # set first: a target that errors is not resent
+                self._arm.move_to(*filtered)
 
         if "grip" in message and self._is_engaged:  # the pump works only while Engaged
             self._set_pump(_on_off_mode(_number(message["grip"])))

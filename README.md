@@ -126,16 +126,16 @@ Branch names: `feat/…` new work, `fix/…` bug fixes, `docs/…` documentation
 | 2. Write the spec | `/to-spec` | An `NNN spec: …` issue on GitHub |
 | 3. Split into tickets | `/to-tickets` | `NNN-MM ticket: …` issues labeled `ready-for-agent` + `area:unity/dobot/uno` |
 | 4. Implement | `/grab-ticket <issue number>` | Claude summarizes its understanding of the ticket for you to confirm (asking more if unclear), then dispatches the Role for that area to write code + tests (tdd) |
-| 5. Review | `/code-review` | Review after every change, however small (`grab-ticket` already runs it, but work you edit yourself needs you to run it) |
+| 5. Confirm the PR | `/code-review` | Run once after the user says the work is okay, before confirming/updating the PR |
 
-- For small or chore work (typo fixes, changing a constant) you may skip stages 1-3, but **never skip stage 5**
+- For small or chore work (typo fixes, changing a constant) you may skip stages 1-3. Stage 5 happens once, after you say the work is okay.
 - `/clear` between tickets so each one starts clean
 - Unity work must pass the Test Runner in both EditMode and PlayMode before opening a PR (see [`Docs/unity/TESTING.md`](Docs/unity/TESTING.md))
-- Claude only edits local files; anything that needs a human (wiring in the Inspector, running against a real MG400/Arduino) Claude hands back as a task for you
+- Say "use MCP" and Claude wires the Inspector through Unity MCP; for models and other Editor work it asks first who does it. Claude saves the scene it changed; you check it, and run the real MG400/Arduino yourself
 
 ### 3. Handing off the work
 
-Once `code-review` passes, Claude ends the work with a **Handoff** block: it writes the commit message to `.git/COMMIT_MSG` and the PR body (skill `pr`) to `.git/PR_BODY.md`, then prints one PowerShell command set (`git switch -c` → `git add` file by file → `git commit -F` → `git push -u` → `gh pr create --label … --body-file`) for a human to check, copy and run. Claude does not commit or push itself (full rules are in `CLAUDE.md`, section GitHub pen)
+After the user says the work is okay and `code-review` passes, Claude commits, pushes and updates or opens the PR, then gives you the link. **A human checks the PR and presses merge** (full rules are in `CLAUDE.md`, section GitHub pen)
 
 - Files Unity often changes by itself and that you should **not** commit unless you meant to: `Unity/JewelryShop/.vscode/` (the root `.vscode/tasks.json` holds the shared Robot tasks), `ProjectSettings/*.asset`, `Assets/Settings/*.asset`, `Assets/InitTestScene*.unity`
 - In a PR: have a teammate look before merging; if a conflict appears, run `git pull origin main` in your own branch and fix it first
@@ -150,7 +150,7 @@ git branch -d <branch name>
 
 ## Working with Claude Code
 
-The full workflow is in [`CLAUDE.md`](CLAUDE.md): `grill-with-docs` / `grill-me` → `to-spec` → `to-tickets` → `grab-ticket` → `code-review` (run after every change, however small)
+The full workflow is in [`CLAUDE.md`](CLAUDE.md): `grill-with-docs` / `grill-me` → `to-spec` → `to-tickets` → `grab-ticket` → user confirmation → `code-review` (once, before PR confirmation)
 
 | Skill | Use when |
 |---|---|
@@ -159,11 +159,11 @@ The full workflow is in [`CLAUDE.md`](CLAUDE.md): `grill-with-docs` / `grill-me`
 | `grab-ticket` | Grill-check understanding of a ticket, then dispatch a Role sub-agent to do it |
 | `pick-role` | Recommends a Role + model for a ticket (`grab-ticket` calls it automatically) |
 | `coder` | Standing rules for writing code in each folder (the Role loads it itself) |
-| `code-review` | Reviews the diff every round |
+| `code-review` | Reviews the accumulated PR diff once at confirmation time |
 | `domain-modeling` | Records ADRs into `Docs/adr/` |
 
 Roles (per-area sub-agents) live in [`.claude/agents/`](.claude/agents/): `general-coder-unity`, `general-coder-dobot`, `general-coder-uno`
 
 Unity tests: see [`Docs/unity/TESTING.md`](Docs/unity/TESTING.md) (Test Runner: EditMode + PlayMode)
 
-**Rules:** humans hold the **GitHub pen** (commit / push / PR / merge, never push directly to `main`), the **editor pen** (Inspector, laying out scenes) and the **robot pen** (running code against the real MG400 / Arduino)
+**Rules** (full text in `CLAUDE.md`): Claude commits, pushes and opens PRs, humans check and **merge** (never push directly to `main`); Claude wires the Editor through MCP when told to and saves the scene, humans check it; humans alone hold the **robot pen** (running code against the real MG400 / Arduino)

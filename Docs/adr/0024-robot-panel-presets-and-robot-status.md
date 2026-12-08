@@ -4,11 +4,15 @@ status: accepted
 
 # Robot Panel: button commands and Preset Actions over the Teleop link, with Robot Status sent back
 
+Amended by [ADR-0038](0038-move-path-runs-a-checked-row-without-stopping.md): the Bridge also takes `move_path`, a checked list of points run without stopping, sent by the grid sweep on the PC.
+
 Amended (2026-11-27): reach narrowed to the measured 225–365 mm (`probe_reach`, #49).
 
 Amended (2026-11-25, [ADR-0027](0027-three-pcs-quest-staff-robot.md)): the Robot PC also runs the Hub, and the Staff Console runs on its own Staff PC, apart from the Quest PC that runs the Storefront.
 
 Amended by [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md): the Robot Panel is the left Hand Menu (radial, picked with the left stick) instead of a ray-pressed wrist panel. Jog and typed move-to are dropped, Scale is added, and Robot Status shows on the HUD.
+
+Amended (2026-12-04, [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md)): the v1 controls engage with the Trigger, not the Grip; read "Grip engage" below as "Trigger engage".
 
 Decided (grill, 2026-11-25). The Maintenance Operator can drive the arm only with the right Controller (Teleop, [ADR-0017](0017-teleop-udp-bridge-relative-mapping.md)). Checking the arm before a demo, clearing an error, or trying a short move needs buttons, and the Quest cannot tell whether the arm is enabled, in error or where it is, because UDP 9000 is one-way.
 

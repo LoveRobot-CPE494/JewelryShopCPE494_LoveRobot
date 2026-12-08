@@ -56,6 +56,12 @@ cd .. && git switch main && git pull
 
 **ก่อนกลับไปใช้แขนจริง** ตั้ง Robot Address หรือ Automatic IP in LAN กลับเป็นค่าเดิม
 
+### ซ้อมแบบ dry run บน Robot PC ผ่านรีโมต
+
+เปิด VS Code ที่ repo root แล้วรัน **Robot: Dry Run (remote)** จาก **Tasks: Run Task** งานนี้หา Robot PC และ SSH ไปเปิด Bridge ด้วย `--dry-run` โดยไม่ต่อแขนจริง จากนั้นรัน **Robot: Sender** เพื่อส่งคำสั่งทดสอบจากเครื่องนี้ได้ ถ้าต้องการใช้แว่น ให้ตั้ง Robot Address เป็น IP ของ Robot PC หรือเปิด Automatic IP in LAN ตามปกติ
+
+หยุด Bridge ด้วย **Robot: Stop** จากอีก task; Ctrl+C ใน terminal ของ SSH ใช้หยุด Bridge ไม่ได้
+
 ## 4. ทำเหมือนกันโดยไม่ใช้ VS Code
 
 รันที่ repo root (`R` คือคำสั่งด้านล่าง):

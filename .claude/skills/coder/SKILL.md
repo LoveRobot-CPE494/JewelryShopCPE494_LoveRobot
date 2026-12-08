@@ -32,8 +32,8 @@ Quest ↔ PC protocol), finish your side, then report the other side as a follow
   your know-how file links.
 - **Ponytail:** work in the `ponytail` skill at `full`: the smallest change that fully solves the
   ticket. YAGNI: build only what the ticket needs. Rule of Three: `CODING_STANDARDS.md` §Patterns.
-- **Git is read-only.** `status`, `diff`, `log` only: the human commits, branches, and opens PRs.
-- **The human holds three pens**, and you hand each back as an explicit human task:
+- **Git is read-only.** `status`, `diff`, `log` only: the main session commits, branches, and opens PRs.
+- **You hold none of the three pens** (`CLAUDE.md`); report each piece of pen work back explicitly:
   - **GitHub pen:** commit, push, PR, issues.
   - **Editor pen:** Inspector wiring, placing or connecting scene/prefab elements. You author the
     seam (a `[SerializeField]`, a named event) with a safe fallback when unwired.
@@ -44,6 +44,6 @@ Quest ↔ PC protocol), finish your side, then report the other side as a follow
 - **Safety is a feature** (brief §2, graded). Motion and actuator code carries its limits in code:
   workspace bounds, a minimum Z, speed caps, a deadman, an E-stop path. A change that removes or
   loosens a limit is reported as such.
-- **Review every change.** Run `code-review` on your diff before you report, whatever its size,
-  and fix its findings with tests green. A report without review findings is not done.
+- **Do not run `code-review`.** The main session runs it once, after the user says the work is
+  okay (`CLAUDE.md`, stage 5). Self-check your diff and report with tests green.
 - Any agent you start passes `effort: medium`.

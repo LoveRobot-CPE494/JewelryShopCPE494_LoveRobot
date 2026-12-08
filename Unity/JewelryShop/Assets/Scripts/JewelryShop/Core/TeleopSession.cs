@@ -68,6 +68,8 @@ namespace JewelryShop.Core
         private bool _isMenuOpen;
         private float _yawDeg;
         private float _zOffset;
+        private bool _isTriggerLive;   // pressed during this Engage and still held
+        private bool _isGripLive;
         private double _nextPoseTime;
         private int _releasesLeft;
         private double? _nextReleaseTime;   // null = timed from the next Tick
@@ -239,6 +241,7 @@ namespace JewelryShop.Core
             if (_releasesLeft > 0) Send(TeleopMessages.Release);
             _releasesLeft = 0;
             _zOffset = 0f;
+            _isTriggerLive = _isGripLive = false;
             _nextPoseTime = frame.Time;
             Send(TeleopMessages.Engage(frame.X, frame.Y, frame.Z, _yawDeg, Scale));
             IsEngaged = true;
@@ -261,21 +264,25 @@ namespace JewelryShop.Core
             if (Pump != PumpMode.Off) SetPump(PumpMode.Off);
         }
 
-        // Edges only: a button held across Engage start does nothing until pressed again, and
-        // letting go of one button never stops the mode the other one started.
+        // The pump follows the buttons held now: Trigger sucks, else Grip blows, else it holds
+        // (decided 2026-12-08). Both held: suck wins, as blowing drops the Gem Piece. A button
+        // counts only once pressed during this Engage while tracked: one held across Engage start
+        // or pressed blind in the grace waits for a fresh press. A release always counts. A Grip
+        // held while sucking is dropped, so lifting the Trigger holds and never blows: blowing
+        // needs a fresh Grip press after the Trigger is let go.
         private void FollowPump(TeleopFrame frame)
         {
-            // Both pressed in one frame: suck wins, as blowing drops the Gem Piece. While the
-            // Controller is untracked (the grace) a press starts nothing; a release still holds.
             if (frame.IsTracked)
             {
-                if (Pressed(frame.IsTriggerHeld, _last.IsTriggerHeld)) SetPump(PumpMode.Suck);
-                else if (Pressed(frame.IsGripHeld, _last.IsGripHeld)) SetPump(PumpMode.Blow);
+                _isTriggerLive |= Pressed(frame.IsTriggerHeld, _last.IsTriggerHeld);
+                _isGripLive |= Pressed(frame.IsGripHeld, _last.IsGripHeld) && !_last.IsTriggerHeld;
             }
-            if (!frame.IsTriggerHeld && _last.IsTriggerHeld && Pump == PumpMode.Suck)
-                SetPump(PumpMode.Off);
-            if (!frame.IsGripHeld && _last.IsGripHeld && Pump == PumpMode.Blow)
-                SetPump(PumpMode.Off);
+            _isTriggerLive &= frame.IsTriggerHeld;
+            _isGripLive &= frame.IsGripHeld && !_isTriggerLive;
+            var mode = _isTriggerLive ? PumpMode.Suck
+                : _isGripLive ? PumpMode.Blow
+                : PumpMode.Off;
+            if (mode != Pump) SetPump(mode);
         }
 
         private void SetPump(PumpMode mode)

@@ -1,4 +1,5 @@
 using JewelryShop.Core;
+using JewelryShop.HandMenus;
 using JewelryShop.ShortcutConfig;
 using TMPro;
 using UnityEngine;
@@ -9,31 +10,42 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace JewelryShop.Storefront
 {
-    /// <summary>Press A on the right Controller while holding a Gem Model to open the Gem
-    /// Details Panel beside it (#98, ADR-0013). Glue between the XR interactor, the A action
-    /// and <see cref="GemDetailsFlow"/>; the panel floats to the Customer's left of the Gem,
-    /// faces the head and follows with damped smoothing.</summary>
+    /// <summary>Shows and positions Gem Details for the held Gem Model (ADR-0031).</summary>
     public class GemDetailsBehaviour : MonoBehaviour
     {
+        private const float GemClearanceM = 0.07f;
+        private const float SideFadeSeconds = 0.1f;
+
         [SerializeField] private XRBaseInteractor _interactor;
         [Tooltip("World-space panel root, not this GameObject; toggled active. "
             + "Its TMP font asset must contain the baht sign (NotoSansThai SDF).")]
         [SerializeField] private GameObject _panel;
+        [Tooltip("The panel's look; unwired = the plain text below is used instead.")]
+        [SerializeField] private GemDetailsView _view;
+        [Tooltip("Fallback for panels without a tile view.")]
         [SerializeField] private TMP_Text _text;
         [Tooltip("Customer head; empty = Camera.main.")]
         [SerializeField] private Transform _head;
-        [Tooltip("Metres to the Customer's left of the Gem.")]
+        [Tooltip("Minimum offset from the centre of the held Gem, in metres.")]
         [SerializeField] private float _sideOffsetM = 0.15f;
+        [Tooltip("The Viewing Zone near eye level: distances, height, outer scale, "
+            + "side switch distance.")]
+        [SerializeField] private ViewingZoneSettings _zone = ViewingZoneSettings.Defaults;
         [Tooltip("Farthest the panel sits from the head (m): a Gem held by the ray can be far "
             + "away, behind the Staff Link HUD or the Order Panel. Keep under the HUD's 1.15 m.")]
-        [SerializeField] private float _maxHeadDistanceM = 0.6f;
-        [Tooltip("Follow speed; higher is snappier.")]
-        [SerializeField] private float _smoothing = 12f;
+        [SerializeField, Min(0.01f)] private float _maxHeadDistanceM = 0.6f;
 
         private readonly GemDetailsFlow _flow = new GemDetailsFlow();
         private Shortcuts _shortcuts;
         private GemModel _gem;
         private bool _isPanelShown;
+        private ViewingZoneState _zoneState;
+        private Vector3 _panelRight;
+        private bool _isPanelOnRight;
+        private bool _isRequestedRight;
+        private bool _isStickCentered = true;
+        private RightHandMenuBehaviour _handMenu;
+        private CanvasGroup _panelFade;
 
         /// <summary>The rules; subscribe to its Opened event (004-02, 004-03).</summary>
         public GemDetailsFlow Flow => _flow;
@@ -41,14 +53,7 @@ namespace JewelryShop.Storefront
         /// <summary>The held Gem Model's transform, or null when nothing is held.</summary>
         public Transform HeldGem => _gem != null ? _gem.transform : null;
 
-        /// <summary>The panel's transform, or null when unwired; the Loupe View sits beside it.
-        /// </summary>
-        public Transform Panel => _panel != null ? _panel.transform : null;
-
-        /// <summary>The Gem Details action; the hint reads its binding name.</summary>
-        public InputAction DetailsAction => _shortcuts?.Storefront.GemDetails;
-
-        private bool IsWired => _interactor != null && _panel != null && _text != null;
+        private bool IsWired => _interactor != null && _panel != null;
 
         private void Awake() => _shortcuts = new Shortcuts();
 
@@ -59,14 +64,20 @@ namespace JewelryShop.Storefront
             if (!IsWired)
             {
                 Debug.LogWarning(
-                    "GemDetailsBehaviour: interactor, panel or text is unwired; "
+                    "GemDetailsBehaviour: interactor or panel is unwired; "
                     + "panel stays closed.", this);
                 return;
             }
+            if (_view == null && _text == null)
+                Debug.LogWarning("GemDetailsBehaviour: view and text are unwired; no text.", this);
             _interactor.selectEntered.AddListener(OnGrabbed);
             _interactor.selectExited.AddListener(OnReleased);
-            _shortcuts.Storefront.GemDetails.performed += OnA;
+            _shortcuts.Storefront.GemDetails.performed += OnToggle;
             _shortcuts.Storefront.GemDetails.Enable();
+            _shortcuts.Storefront.HandMenuStick.Enable();
+            _handMenu = FindFirstObjectByType<RightHandMenuBehaviour>();
+            if (_view != null && !_view.TryGetComponent(out _panelFade))
+                _panelFade = _view.gameObject.AddComponent<CanvasGroup>();
             _panel.SetActive(false);
             if (_interactor.hasSelection) Hold(_interactor.interactablesSelected[0]);
         }
@@ -76,8 +87,10 @@ namespace JewelryShop.Storefront
             if (!IsWired) return;
             _interactor.selectEntered.RemoveListener(OnGrabbed);
             _interactor.selectExited.RemoveListener(OnReleased);
-            _shortcuts.Storefront.GemDetails.performed -= OnA;
+            _shortcuts.Storefront.GemDetails.performed -= OnToggle;
             _shortcuts.Storefront.GemDetails.Disable();
+            _shortcuts.Storefront.HandMenuStick.Disable();
+            _isStickCentered = true;
             LetGo();
         }
 
@@ -99,55 +112,120 @@ namespace JewelryShop.Storefront
                 return;
             }
             _gem = gem;
-            _flow.Grabbed(new GemDetails(
-                entry.GemName, entry.Key, entry.Carat, entry.Clarity, entry.Origin, entry.PriceBaht,
-                entry.ColorQuality, entry.ColorGrade, entry.CutGrade, entry.ClarityExplanation));
+            _zoneState = default;
+            _flow.Grabbed(entry.Details);
+        }
+
+        private void ShowContent(GemDetailsContent content)
+        {
+            if (_view != null) _view.Show(content);
+            else if (_text != null) _text.text = content.ToPlainText();
         }
 
         private void LetGo()
         {
             _gem = null;
+            _zoneState = default;
             _flow.Released();
         }
 
-        private void OnA(InputAction.CallbackContext _) => _flow.APressed();
+        private void OnToggle(InputAction.CallbackContext _) => _flow.Toggle();
 
         private void LateUpdate()
         {
             if (!IsWired) return;
+            var head = Head();
+            FeedZone(head);
             bool isOpen = _flow.IsOpen && _gem != null;
-            var panelTransform = _panel.transform;
-            if (isOpen && !_isPanelShown)
+            bool isAlreadyShown = _isPanelShown;
+            ReadSideGesture(isOpen && isAlreadyShown);
+            if (isOpen && !isAlreadyShown)
             {
-                _text.text = string.Join("\n", _flow.Shown.Lines());
+                ShowContent(GemDetailsContent.Build(_flow.Shown));
+                _panelRight = head != null ? Vector3.Cross(Vector3.up, LevelForward(head))
+                    : Vector3.right;
+                _isPanelOnRight = _zoneState.IsPanelOnRight;
+                _isRequestedRight = _isPanelOnRight;
+                if (_panelFade != null) _panelFade.alpha = 1f;
                 _panel.SetActive(true);
-                panelTransform.position = Target(); // snap, no fly-in
             }
-            else if (!isOpen && _isPanelShown) _panel.SetActive(false);
+            else if (!isOpen && isAlreadyShown) _panel.SetActive(false);
             _isPanelShown = isOpen;
             if (!isOpen) return;
+            UpdateSideFade();
 
-            float blend = 1f - Mathf.Exp(-_smoothing * Time.deltaTime);
-            panelTransform.position = Vector3.Lerp(panelTransform.position, Target(), blend);
-            var head = Head();
-            var toPanel = head != null ? panelTransform.position - head.position : Vector3.zero;
-            if (toPanel != Vector3.zero) panelTransform.rotation = Quaternion.LookRotation(toPanel);
+            var anchor = _gem.transform.position;
+            if (head != null)
+            {
+                var toGem = anchor - head.position;
+                // Bring a ray-held Gem's panel nearer than the Staff Link HUD (#302).
+                anchor = head.position + Vector3.ClampMagnitude(toGem, _maxHeadDistanceM);
+            }
+            float offsetM = _view != null
+                ? Mathf.Max(_sideOffsetM, _view.WidthM * 0.5f + GemClearanceM)
+                : _sideOffsetM;
+            float sideM = _isPanelOnRight ? offsetM : -offsetM;
+            var panel = _panel.transform;
+            panel.position = anchor + _panelRight * sideM;
+            if (head == null) return;
+            var toPanel = panel.position - head.position;
+            if (toPanel != Vector3.zero) panel.rotation = Quaternion.LookRotation(toPanel);
+        }
+
+        private void ReadSideGesture(bool canSwitchSide)
+        {
+            var stick = _shortcuts.Storefront.HandMenuStick.ReadValue<Vector2>();
+            if (stick.sqrMagnitude <= 0.25f * 0.25f)
+            {
+                _isStickCentered = true;
+                return;
+            }
+            if (!_isStickCentered || Mathf.Abs(stick.x) < 0.65f
+                || Mathf.Abs(stick.x) <= Mathf.Abs(stick.y)) return;
+            _isStickCentered = false;
+            if (canSwitchSide && _handMenu?.Menu?.IsOpen != true)
+                _isRequestedRight = stick.x > 0f;
+        }
+
+        private void UpdateSideFade()
+        {
+            if (_panelFade == null)
+            {
+                _isPanelOnRight = _isRequestedRight;
+                return;
+            }
+            bool isChangingSide = _isPanelOnRight != _isRequestedRight;
+            _panelFade.alpha = Mathf.MoveTowards(_panelFade.alpha, isChangingSide ? 0f : 1f,
+                Time.unscaledDeltaTime / SideFadeSeconds);
+            // Change position at zero opacity so the panel never sweeps across the Gem.
+            if (_panelFade.alpha == 0f) _isPanelOnRight = _isRequestedRight;
+        }
+
+        // The flow acts on zone edges only, so an F-opened panel stays until the next change.
+        private void FeedZone(Transform head)
+        {
+            if (_gem == null || head == null) return;
+            var forward = LevelForward(head);
+            var right = Vector3.Cross(Vector3.up, forward);
+            var toGem = _gem.transform.position - head.position;
+            var next = ViewingZone.Next(Vector3.Dot(toGem, right), toGem.y,
+                Vector3.Dot(toGem, forward), _zoneState, _zone);
+            if (next.IsInZone != _zoneState.IsInZone)
+            {
+                if (next.IsInZone) _flow.ZoneEntered();
+                else _flow.ZoneLeft();
+            }
+            _zoneState = next;
         }
 
         private Transform Head() =>
             _head != null ? _head : (Camera.main != null ? Camera.main.transform : null);
 
-        private Vector3 Target()
+        private static Vector3 LevelForward(Transform head)
         {
-            var head = Head();
-            var left = head != null
-                ? -Vector3.ProjectOnPlane(head.right, Vector3.up).normalized
-                : Vector3.left;
-            var anchor = _gem.transform.position;
-            if (head != null) // pulled towards the head along the line of sight (#302)
-                anchor = head.position
-                    + Vector3.ClampMagnitude(anchor - head.position, _maxHeadDistanceM);
-            return anchor + left * _sideOffsetM;
+            var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+            return forward != Vector3.zero ? forward
+                : Vector3.Cross(head.right, Vector3.up).normalized;
         }
     }
 }

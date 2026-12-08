@@ -60,6 +60,7 @@ namespace JewelryShop.Networking
         [SerializeField] private GameObject _customerPosePrefab;
 
         private StaffLinkFacade _facade;
+        private NetcodeStaffLink _netcodeLink;
         private NetcodeCustomerPoseSpawner _customerPoseSpawner;
         private GameObject _managerObject;
         private NetworkManager _networkManager;
@@ -84,6 +85,15 @@ namespace JewelryShop.Networking
             _facade?.Disconnect();
         }
 
+        /// <summary>True when the Facade exists and the link is connected.</summary>
+        public bool IsConnected => _facade != null && _facade.IsConnected;
+
+        /// <summary>
+        /// Host: while a Staff Call is held the Customer Avatar keeps standing at its last pose
+        /// after the link drops. No-op on the Client or without the pose prefab.
+        /// </summary>
+        public void SetCustomerPoseHeld(bool isHeld) => _customerPoseSpawner?.SetHeld(isHeld);
+
         /// <summary>True once Netcode is fully stopped (also true if it never started).</summary>
         public bool IsShutDown => _networkManager == null
             || (!_networkManager.IsListening && !_networkManager.ShutdownInProgress);
@@ -98,6 +108,10 @@ namespace JewelryShop.Networking
 
         /// <summary>True on the Staff Console.</summary>
         public bool IsHost => _role == LinkRole.Host;
+
+        public event System.Action<string> CertificateReceived;
+
+        public void SendCertificate(string text) => _netcodeLink?.SendCertificate(text);
 
         /// <summary>The IPv4 the Host announces; null on the Client or if none found.</summary>
         public string LocalAddress => _beacon?.LocalAddress;
@@ -169,7 +183,7 @@ namespace JewelryShop.Networking
             var serverAddress = _role == LinkRole.Client ? ResolveHostAddress() : null;
             _hasHostAddress = serverAddress != null;
             _connectedAddress = serverAddress;
-            var link = new NetcodeStaffLink(networkManager, transport, new StaffLinkSettings
+            var link = _netcodeLink = new NetcodeStaffLink(networkManager, transport, new StaffLinkSettings
             {
                 IsHost = _role == LinkRole.Host,
                 ServerAddress = serverAddress,
@@ -179,6 +193,7 @@ namespace JewelryShop.Networking
                 ConnectTimeoutMilliseconds = _connectTimeoutMilliseconds,
             });
             _voice = link;
+            link.CertificateReceived += OnCertificateReceived;
             link.Failed += OnFailed;
             var attemptBudgetSeconds = _connectTimeoutMilliseconds * _maxConnectAttempts / 1000.0;
             var reconnectSeconds = _hostAddressConfig != null ? _hostAddressConfig.ReconnectSeconds
@@ -253,6 +268,7 @@ namespace JewelryShop.Networking
 
         private void OnDestroy()
         {
+            if (_netcodeLink != null) _netcodeLink.CertificateReceived -= OnCertificateReceived;
             if (_discovery != null) _discovery.Changed -= OnHostAddressChanged;
             _discovery?.Dispose();
             _beacon?.Dispose();
@@ -263,6 +279,8 @@ namespace JewelryShop.Networking
             _facade.Disconnect();
             Destroy(_managerObject); // it is a scene root, so it would outlive this object
         }
+
+        private void OnCertificateReceived(string text) => CertificateReceived?.Invoke(text);
 
         private void OnFailed(string message)
         {

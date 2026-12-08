@@ -6,6 +6,7 @@
 //   A            = Engage on; press again to end it
 //   Trigger ค้าง = pump sucks, ปล่อย = pump holds   (only while Engaged)
 //   Grip ค้าง    = pump blows, ปล่อย = pump holds    (only while Engaged)
+//   Trigger + Grip ค้างพร้อมกัน = pump sucks (suck wins)
 //   B            = Stop (sent 3 times) and Engage ends
 //   Thumbstick   = nudge Z up/down while Engaged
 //   Right Hand Menu: opening it ends Engage; its Home slot sends the arm Home
