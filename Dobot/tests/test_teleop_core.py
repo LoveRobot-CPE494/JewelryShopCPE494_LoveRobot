@@ -757,6 +757,7 @@ def test_status_carries_mode_pose_suction_and_last_result(clock: Clock) -> None:
         "pack": None,
         "order": None,
         "holes": {},
+        "hole_gems": {},
     }
 
 
@@ -3812,6 +3813,17 @@ def test_holes_follow_a_pack_and_a_refill(core: TeleopCore, clock: Clock) -> Non
     core.tick()
 
     assert all(core.status()["holes"].values())
+
+
+def test_status_reports_each_holes_gem_name_beside_holes(core: TeleopCore) -> None:
+    status = core.status()
+
+    assert status["hole_gems"].keys() == status["holes"].keys()
+    assert status["hole_gems"]["7"] == "Diamond Round"
+
+
+def test_hole_gems_are_empty_with_no_points_file(arm: FakeArm, clock: Clock) -> None:
+    assert TeleopCore(arm, clock).status()["hole_gems"] == {}
 
 
 def test_holes_are_empty_with_no_points_file(arm: FakeArm, clock: Clock) -> None:

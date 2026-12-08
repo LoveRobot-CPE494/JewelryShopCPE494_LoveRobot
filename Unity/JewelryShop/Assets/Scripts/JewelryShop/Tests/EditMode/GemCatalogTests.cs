@@ -6,12 +6,12 @@ using UnityEditor;
 
 namespace JewelryShop.Tests
 {
-    // Gem catalog (#76): the 9 entries exist, are distinct by Cut + Color, and match #74's table.
+    // Gem catalog (#76): the 11 entries exist, are distinct by Cut + Color, and match #74's table.
     [TestFixture]
     public class GemCatalogTests
     {
         private const string Folder = "Assets/Data/GemCatalog";
-        private const int CatalogSize = 9;
+        private const int CatalogSize = 11;
 
         private static GemCatalogEntry[] Entries() =>
             AssetDatabase.FindAssets("t:GemCatalogEntry", new[] { Folder })
@@ -20,7 +20,7 @@ namespace JewelryShop.Tests
                 .ToArray();
 
         [Test]
-        public void Catalog_Loaded_HasNineEntriesDistinctByCutAndColor()
+        public void Catalog_Loaded_HasElevenEntriesDistinctByCutAndColor()
         {
             var keys = Entries().Select(e => e.Key).ToArray();
             Assert.That(keys.Length, Is.EqualTo(CatalogSize));
@@ -41,6 +41,10 @@ namespace JewelryShop.Tests
         [TestCase(GemCut.Emerald, GemColor.Blue, "London Blue Topaz", 3.00f, "Eye-clean",
             "Brazil", 4500)]
         [TestCase(GemCut.Emerald, GemColor.Orange, "Citrine", 2.40f, "Eye-clean", "Brazil", 2900)]
+        [TestCase(GemCut.Round, GemColor.Green, "Tsavorite", 0.85f, "Eye-clean", "Tsavo, Kenya",
+            69000)]
+        [TestCase(GemCut.Emerald, GemColor.Red, "Red Spinel", 1.10f, "Eye-clean",
+            "Mogok, Myanmar", 58000)]
         public void Catalog_EntryForCutAndColor_MatchesTable(GemCut cut, GemColor color,
             string name, float carat, string clarity, string origin, int priceBaht)
         {
@@ -75,6 +79,8 @@ namespace JewelryShop.Tests
             "3:3,4:1")]
         [TestCase(GemCut.Emerald, GemColor.Orange, "Golden orange", "", "", NoneVisible, "0:1")]
         [TestCase(GemCut.Round, GemColor.Purple, "Deep purple", "", "", NoneVisible, "0:2")]
+        [TestCase(GemCut.Round, GemColor.Green, "Vivid green", "", "", NoneVisible, "0:2")]
+        [TestCase(GemCut.Emerald, GemColor.Red, "Vivid red", "", "", NoneVisible, "0:1")]
         public void Catalog_EntryForCutAndColor_MatchesQualityTable(GemCut cut, GemColor color,
             string colorQuality, string colorGrade, string cutGrade, string explanation,
             string inclusions)
@@ -99,6 +105,8 @@ namespace JewelryShop.Tests
         [TestCase(GemCut.Emerald, GemColor.Blue, "Topaz", "8", "Irradiated, then heated")]
         [TestCase(GemCut.Emerald, GemColor.Orange, "Quartz", "7", "Heated")]
         [TestCase(GemCut.Round, GemColor.Purple, "Quartz", "7", "No known treatment")]
+        [TestCase(GemCut.Round, GemColor.Green, "Garnet (grossular)", "7–7.5", "None")]
+        [TestCase(GemCut.Emerald, GemColor.Red, "Spinel", "8", "None")]
         public void Catalog_EntryForCutAndColor_MatchesSpeciesMohsTreatment(GemCut cut,
             GemColor color, string species, string mohs, string treatment)
         {
@@ -116,6 +124,25 @@ namespace JewelryShop.Tests
             Assert.That(graded.Select(e => e.GemName), Is.EqualTo(new[] { "Diamond" }));
             Assert.That(entries.Select(e => e.InclusionSeed).Distinct().Count(),
                 Is.EqualTo(CatalogSize));
+        }
+
+        // Fallback pairing (ADR-0045 amendment): used until Robot Status names the holes.
+        [TestCase(GemCut.Round, GemColor.Red, "1,2")]
+        [TestCase(GemCut.Emerald, GemColor.Red, "3,4")]
+        [TestCase(GemCut.Emerald, GemColor.Blue, "6,5")]
+        [TestCase(GemCut.Round, GemColor.Blue, "8,7")]
+        [TestCase(GemCut.Round, GemColor.Green, "9,10")]
+        [TestCase(GemCut.Emerald, GemColor.Green, "11,12")]
+        [TestCase(GemCut.Round, GemColor.Clear, "")]
+        [TestCase(GemCut.Round, GemColor.Pink, "")]
+        [TestCase(GemCut.Round, GemColor.Purple, "")]
+        [TestCase(GemCut.Emerald, GemColor.Orange, "")]
+        [TestCase(GemCut.Emerald, GemColor.Yellow, "")]
+        public void Catalog_EntryForCutAndColor_HasTheFallbackTrayHoles(GemCut cut, GemColor color,
+            string holes)
+        {
+            var e = Entries().Single(x => x.Key.Equals(new GemKey(cut, color)));
+            Assert.That(string.Join(",", e.TrayHoleIds), Is.EqualTo(holes));
         }
 
         [Test]

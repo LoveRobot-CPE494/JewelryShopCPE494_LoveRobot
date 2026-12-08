@@ -142,7 +142,8 @@ def load_points(path: Path) -> list[Point]:
     seen: dict[tuple[str, str, Any], int] = {}
     for point in points:
         for field, value in (("id", point.id), ("name", point.name)):
-            if point.kind in _TRAYS:
+            # Two holes may hold the same Gem, so gem names repeat; a name picks the first such hole.
+            if point.kind in _TRAYS and not (point.kind == "gem" and field == "name"):
                 if (earlier := seen.setdefault((point.kind, field, value), point.row)) != point.row:
                     raise PackError(
                         f"row {point.row}: {point.kind} {field} {value!r} repeats row {earlier}"

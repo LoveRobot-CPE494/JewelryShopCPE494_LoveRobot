@@ -20,8 +20,7 @@ MonoBehaviour:
   _origin: Madagascar
   _priceBaht: 21900
   _startingStockCount: 2
-  _trayHoleIds:
-  - 4
+  _trayHoleIds: []
   _colorQuality: Vivid pink
   _colorGrade: 
   _cutGrade: 

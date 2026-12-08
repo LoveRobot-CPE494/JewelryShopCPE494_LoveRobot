@@ -20,8 +20,7 @@ MonoBehaviour:
   _origin: Brazil
   _priceBaht: 3900
   _startingStockCount: 2
-  _trayHoleIds:
-  - 5
+  _trayHoleIds: []
   _colorQuality: Deep purple
   _colorGrade: 
   _cutGrade: 

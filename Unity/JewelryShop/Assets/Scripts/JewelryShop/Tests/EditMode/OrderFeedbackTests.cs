@@ -24,5 +24,13 @@ namespace JewelryShop.Tests
         [TestCase(5, false)]
         public void ShowsSoldOutTag_OnlyWhenStockCountIsZero(int stock, bool expected) =>
             Assert.That(OrderFeedback.ShowsSoldOutTag(stock), Is.EqualTo(expected));
+
+        [TestCase(2, "In stock: 2")]
+        [TestCase(0, "In stock: 0")]
+        [TestCase(-1, "In stock: 0")]
+        public void InStockText_ShowsTheCountNeverBelowZero(int count, string text)
+        {
+            Assert.That(OrderFeedback.InStockText(count), Is.EqualTo(text));
+        }
     }
 }
