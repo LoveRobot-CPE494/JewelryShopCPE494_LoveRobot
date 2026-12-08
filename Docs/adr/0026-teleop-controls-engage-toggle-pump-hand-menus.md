@@ -4,6 +4,8 @@ status: accepted
 
 # Teleop controls v2: A toggles Engage, a two-mode pump, a Hand Menu on each hand, AR and Game Modes
 
+Amended by [ADR-0044](0044-customers-belongings-receipt-pocket-belongings-menu.md): in Game Mode, left X opens the Belongings Menu at the left Controller.
+
 Decided (grill, 2026-11-25). Holding Grip for the whole of a Teleop session tires the hand, and the real pump has two modes (suck and blow) that one on/off DO cannot express. The right Controller is remapped, the Robot Panel becomes a radial Hand Menu, and the headset switches between the Teleop scene and the Storefront from a menu.
 
 Amends [ADR-0002](0002-suction-cup-end-effector.md), [ADR-0003](0003-quest-controllers-for-teleoperation.md), [ADR-0017](0017-teleop-udp-bridge-relative-mapping.md) and [ADR-0024](0024-robot-panel-presets-and-robot-status.md). ADR-0025 is reserved for the three-PC LAN (#228).
