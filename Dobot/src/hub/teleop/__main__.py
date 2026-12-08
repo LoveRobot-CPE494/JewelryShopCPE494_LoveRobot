@@ -52,7 +52,9 @@ MOTION_PORT = 30003
 DEFAULT_PRESETS = Path(__file__).parents[3] / "presets.json"  # Dobot/presets.json
 DEFAULT_POINTS = Path(__file__).parents[3] / "points.csv"  # Dobot/points.csv
 DEFAULT_WORKSPACE_MAP = Path(__file__).parents[3] / "config" / "workspace_map.json"
-_DATAGRAM_BYTES = 4096
+# The UDP maximum: a 100-point move_path is ~8 KB of JSON, and on Windows a datagram larger than
+# the buffer raises instead of being cut short.
+_DATAGRAM_BYTES = 65535
 
 
 def start_map_plot(
@@ -213,7 +215,14 @@ class DryRunArm:
 def _receive_forever(sock: socket.socket, core: TeleopCore, last_sender: list[str]) -> None:
     senders: set[str] = set()
     while True:
-        data, address = sock.recvfrom(_DATAGRAM_BYTES)
+        try:
+            data, address = sock.recvfrom(_DATAGRAM_BYTES)
+        except OSError as error:
+            if sock.fileno() == -1:
+                return  # the socket was closed: nothing more can arrive
+            # One bad datagram must not leave the Bridge deaf to stop and disable.
+            logger.warning("[UDP] datagram dropped: %s", error)
+            continue
         if address[0] not in senders:
             senders.add(address[0])
             logger.info("[UDP] receiving from %s", address[0])

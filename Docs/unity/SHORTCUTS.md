@@ -46,6 +46,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | HandMenuToggle | B [Keyboard] | Primary2DAxisClick [RightHand XR Controller] |
 | HandMenuStick | Keys (Numpad 8, Numpad 2, Numpad 4, Numpad 6) | Primary2DAxis [RightHand XR Controller] |
 | Warp | - | Primary2DAxisClick [LeftHand XR Controller] |
+| NewTurn | - | secondaryButton [LeftHand XR Controller] |
 | DevReturnCard | U [Keyboard] | - |
 | DevCertificate | O [Keyboard] | - |
 

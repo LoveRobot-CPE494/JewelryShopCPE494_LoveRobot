@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ea51c1baaaa45e5a4d7445d938471b2, type: 3}
+  m_Name: Callouts_Round
+  m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.CutCallouts
+  _cut: 0
+  _parts:
+  - Name: Table
+    Line: the flat top that lets light in
+    Point: {x: 0, y: 0.5, z: 0}
+  - Name: Crown
+    Line: the sloped facets above the widest edge
+    Point: {x: 0.3, y: 0.3, z: 0}
+  - Name: Girdle
+    Line: the thin edge around the widest part
+    Point: {x: 0.5, y: 0.05, z: 0}
+  - Name: Pavilion
+    Line: the cone below that bounces light back up
+    Point: {x: 0.25, y: -0.3, z: 0}
+  - Name: Culet
+    Line: the tiny point at the bottom
+    Point: {x: 0, y: -0.5, z: 0}
