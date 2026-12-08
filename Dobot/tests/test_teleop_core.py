@@ -2900,7 +2900,7 @@ def test_a_datagram_error_is_logged_and_the_bridge_keeps_listening(
     assert "[UDP] datagram dropped" in caplog.text
 
 
-# --- Conveyor (DO1): on and off, with the Bridge's own safety ---
+# --- Conveyor (DO2): on and off, with the Bridge's own safety ---
 
 
 def conveyor_writes(arm: FakeArm, index: int = CONVEYOR_DO) -> list[bool]:

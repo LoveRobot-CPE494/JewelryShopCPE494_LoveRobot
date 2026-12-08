@@ -46,7 +46,7 @@ PUMP_SUCK_DO = 9
 PUMP_BLOW_DO = 10
 # The conveyor motor (ADR-0016, ADR-0027): plain on/off on one MG400 output; only the Bridge
 # writes it.
-CONVEYOR_DO = 1
+CONVEYOR_DO = 2  # measured on the real wiring 2026-12-08, not DO1 as ADR-0027 first said
 CONVEYOR_MAX_S = 30.0  # the conveyor goes off this long after the last accepted On
 CONVEYOR_CHECK_S = 1.0  # while on, the arm's mode is read at most this often
 PUMP_MODES = ("suck", "off", "blow")  # off = holding: the Gem Piece stays on by vacuum
