@@ -145,7 +145,7 @@ namespace JewelryShop.Core
                 _link.Send(StaffCallMessage.CertificateNoGem);
         }
 
-        /// <summary>Either side: end the call and Cheryll jumps back to the Staff Room.</summary>
+        /// <summary>Either side: end the call and Cheryll runs back to the Staff Rest Area.</summary>
         public void HangUp()
         {
             if (!IsCallActive) return;

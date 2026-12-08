@@ -39,7 +39,7 @@ namespace JewelryShop.Core
         /// <summary>Answer: get to the Serving Spot (run, stay or warp, see CheryllGoTo).</summary>
         void GoToServingSpot();
 
-        /// <summary>Hang-up: warp back to the Staff Rest Area.</summary>
+        /// <summary>Hang-up: run back out through the Staff Door to the Staff Rest Area (warps if no route).</summary>
         void GoToStaffRestArea();
     }
 
