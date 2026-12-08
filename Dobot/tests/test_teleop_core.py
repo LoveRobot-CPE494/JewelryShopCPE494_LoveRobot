@@ -1,6 +1,8 @@
 import json
 import logging
 import math
+import socket
+import threading
 from collections.abc import Callable, Iterator, Sequence
 from itertools import pairwise
 from pathlib import Path
@@ -2309,3 +2311,78 @@ def test_dry_run_logs_a_path_and_reports_done(
 
     assert result_of(core) == ("move_path", "done", "")
     assert "move_path" in caplog.text
+
+
+# The Bridge's UDP receive loop: a full move_path fits, and a bad datagram never deafens it.
+
+
+class _Inbox:
+    """Stands in for TeleopCore: keeps every datagram it is given."""
+
+    def __init__(self) -> None:
+        self.received: list[bytes] = []
+        self.arrived = threading.Event()
+
+    def receive(self, data: bytes) -> None:
+        self.received.append(data)
+        self.arrived.set()
+
+
+def test_the_bridge_receives_a_full_100_point_move_path() -> None:
+    import hub.teleop.__main__ as shell
+
+    points = [
+        {"x": -131.44123456789, "y": 210.8912345678, "z": -142.5012345678, "r": 101.97}
+    ] * MOVE_PATH_MAX_POINTS
+    message = json.dumps({"type": "move_path", "points": points}).encode("utf-8")
+    assert len(message) > 4096  # the old buffer, which a sweep stretch overflowed
+    inbox = _Inbox()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        thread = threading.Thread(
+            target=shell._receive_forever, args=(listener, inbox, []), daemon=True
+        )
+        thread.start()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            sender.sendto(message, listener.getsockname())
+        assert inbox.arrived.wait(5.0)
+
+    assert inbox.received == [message]
+
+
+class _FlakySocket:
+    """recvfrom raises once, then gives one datagram, then reports itself closed."""
+
+    def __init__(self) -> None:
+        self._replies: list[object] = [
+            OSError(10040, "datagram larger than the buffer"),
+            (b'{"type":"stop"}', ("127.0.0.1", 5000)),
+        ]
+        self._closed = False
+
+    def recvfrom(self, _size: int) -> tuple[bytes, tuple[str, int]]:
+        if not self._replies:
+            self._closed = True
+            raise OSError(10038, "not a socket")
+        reply = self._replies.pop(0)
+        if isinstance(reply, OSError):
+            raise reply
+        return reply  # type: ignore[return-value]
+
+    def fileno(self) -> int:
+        return -1 if self._closed else 3
+
+
+def test_a_datagram_error_is_logged_and_the_bridge_keeps_listening(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import hub.teleop.__main__ as shell
+
+    inbox = _Inbox()
+    last_sender: list[str] = []
+    with caplog.at_level(logging.WARNING):
+        shell._receive_forever(_FlakySocket(), inbox, last_sender)  # type: ignore[arg-type]
+
+    assert inbox.received == [b'{"type":"stop"}']  # the stop after the bad datagram still lands
+    assert last_sender == ["127.0.0.1"]
+    assert "[UDP] datagram dropped" in caplog.text
