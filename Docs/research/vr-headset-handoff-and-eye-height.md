@@ -49,6 +49,8 @@ Meta แนะนำให้ผู้เล่นเลือกท่านั
 
 ## สิ่งที่ต้องทดสอบบน Quest Link
 
+สำหรับ [#386](https://github.com/LoveRobot-CPE494/JewelryShopCPE494_LoveRobot/issues/386) ให้ผู้เล่นคนใหม่สวมแว่น จัดท่านั่งหรือยืนที่จะใช้จริง แล้วกด **B บนจอยขวา** ค้างท่ามองตรงไว้จนข้อความหาย เพื่อปรับระดับสายตาเป็น 1.6 เมตรและจัดทิศให้ตรงกับจุดเริ่มในตำแหน่งเดิม ถ้าจะเริ่มรอบที่จุดเกิด ให้กดสติ๊กซ้ายต่อหลังปรับเสร็จ ลองขั้นตอนนี้โดยไม่ใช้ Meta Reset View ด้วย เนื่องจาก Storefront ปรับ XR Origin ในแอปได้โดยตรง ผลของ Meta Reset View บน Quest Link ยังรอทดสอบตามรายการด้านล่าง
+
 ใช้ build เดียวกับเดโม ทดสอบเริ่มเกมโดยสวมแว่นเทียบกับวางแว่นบนโต๊ะ แล้วส่งต่อโดยเปิด Storefront ต่อเนื่อง ทดสอบคู่คนสูง–เตี้ยทั้งสองลำดับ รวมทั้งยืน→นั่งและนั่ง→ยืน ให้คนเดิมถอดแล้วใส่กลับขณะเอนเพื่อเช็กว่าการ resume ไม่ได้ตั้งความสูงใหม่เอง ทดสอบ `Reset View` ซ้ำและ warp กลับจุดเริ่มโดยดูว่า offset ไม่สะสม [ADR 0015](../adr/0015-storefront-headset-locomotion.md) · [Unity OpenXR Input](https://docs.unity3d.com/Packages/com.unity.xr.openxr@1.19/manual/input.html)
 
 ให้คนเดิมและคนใหม่หันคนละด้าน เช่น ซ้ายกับขวา แล้วเทียบผลของ System Reset View, reset กลับจุดเกิด และปรับมุมในตำแหน่งเดิม ลองยืนยันขณะแหงนหรือก้มจนเกือบแนวตั้ง แล้วเงยหรือก้มเล็กน้อยและเอียงศีรษะเพื่อเช็กว่า pitch/roll ยังตามการเคลื่อนไหว ลองอีกครั้งในตำแหน่ง X/Z เยื้องจากจุดอ้างอิง แล้ววัดว่าการปรับมุมในที่เดิมรักษา X/Z ของกล้อง ส่วนการกลับจุดเกิดไปจบที่ตำแหน่งและ yaw ที่ตั้งไว้ [Unity XROrigin API](https://docs.unity3d.com/Packages/com.unity.xr.core-utils@2.6/api/Unity.XR.CoreUtils.XROrigin.html#Unity_XR_CoreUtils_XROrigin_MatchOriginUpCameraForward_UnityEngine_Vector3_UnityEngine_Vector3_) · [WarpToStartBehaviour](../../Unity/JewelryShop/Assets/Scripts/JewelryShop/Storefront/WarpToStartBehaviour.cs)

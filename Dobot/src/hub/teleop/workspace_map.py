@@ -151,12 +151,19 @@ class WorkspaceMap(Protocol):
     def coverage(self) -> Coverage:
         """Return the grid, Floor Surface heights, measured and filled masks, Reach Edge."""
 
+    def floor_height(self, x_mm: float, y_mm: float) -> float | None:
+        """Return the Floor Surface height (mm) at the spot, or None when it has none."""
+
 
 class PlaceholderWorkspaceMap:
     """Allows everything, with no reach band: for tests only, never the Bridge."""
 
     def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return None: every pose is allowed."""
+        return None
+
+    def floor_height(self, x_mm: float, y_mm: float) -> float | None:
+        """Return None: there is no Floor Surface, so nothing is lifted over."""
         return None
 
     def coverage(self) -> Coverage:
@@ -403,6 +410,19 @@ class MeasuredWorkspaceMap:
                 return None
             spans.append(slice(first, last + 1))
         return spans[0], spans[1]
+
+
+# One triangle of the Floor Surface: three (x, y, z) corners, mm.
+Triangle = tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]
+
+
+def floor_triangles(content: MapFile) -> list[Triangle]:
+    """Return the triangles the Floor Surface is built from, as three (x, y, z) corners each."""
+    floor = _highest_per_xy(content.floor)
+    return [
+        tuple((float(x), float(y), float(z)) for x, y, z in floor[list(corners)])  # type: ignore[misc]
+        for corners in _delaunay(floor[:, :2])
+    ]
 
 
 def _highest_per_xy(floor: tuple[tuple[float, float, float], ...]) -> np.ndarray:

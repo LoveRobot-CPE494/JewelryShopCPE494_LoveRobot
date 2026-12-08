@@ -319,6 +319,29 @@ namespace JewelryShop.Tests
             Assert.That(afterMeters, Is.LessThan(0.1f), "at the Controller");
         }
 
+        // #379: the Loupe and the Payment Card are pulled to the Controller the same way.
+        [UnityTest]
+        public IEnumerator RayGrab_LoupeOrPaymentCard_ReachesTheController(
+            [Values("Loupe", "Card")] string kind)
+        {
+            var (hand, ray) = NewRay("Right");
+            var item = Child(kind);
+            item.SetActive(false);
+            item.transform.position = new Vector3(0f, 0f, 1.5f);
+            item.AddComponent<BoxCollider>().size = Vector3.one * 0.1f;
+            var grab = item.AddComponent<XRGrabInteractable>();
+            if (kind == "Loupe") item.AddComponent<PocketItem>();
+            else item.AddComponent<PaymentCard>();
+            item.SetActive(true);
+            yield return Aim(ray, grab);
+
+            Press(hand, "triggerButton", 1f);
+            yield return new WaitForSeconds(1f);
+
+            Assert.That(ray.IsSelecting(grab), Is.True, "held");
+            Assert.That(GemToControllerMeters(ray, grab), Is.LessThan(0.1f), "at the Controller");
+        }
+
         [UnityTest]
         public IEnumerator RayGrab_GemModelBroughtUpToTheEyes_OpensGemDetails()
         {

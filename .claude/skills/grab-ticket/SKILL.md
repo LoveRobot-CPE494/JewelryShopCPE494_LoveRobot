@@ -98,27 +98,24 @@ adds its own rules on top. The prompt contains:
   2. **Run the tests** for the area and observe the result. Unity: follow
      `Docs/unity/TESTING.md` (Test Runner through `unity-mcp` when the Editor is open, batchmode
      when it is closed).
-  3. `code-review` on the diff — **always**, even for a one-line or `tdd skipped` change. Fix its
-     findings, then re-run the tests; review again if the fixes changed behaviour.
+  3. **No `code-review`.** Self-check the diff; the main session reviews once, later (step 6).
 
-  If a skill is missing, apply its discipline by hand, still run tests and self-review, and mark
+  If a skill is missing, apply its discipline by hand, still run tests and self-check, and mark
   the run degraded. If tests cannot run by any route the area's know-how gives, say **tests NOT run** and why.
 - **Report back, as evidence:** files changed; each acceptance criterion as **met** (tests ran
   green), **implemented, tests not run**, or **needs a human** (editor pen, robot pen: say exactly
-  what to wire or run on hardware); which skills actually ran; the real test outcome; review
-  findings and their fixes; anything uncertain; any safety limit added, loosened or removed.
+  what to wire or run on hardware); which skills actually ran; the real test outcome; anything
+  uncertain; any safety limit added, loosened or removed.
 
 ## 6. Relay the result
 
-Ship the change (`CLAUDE.md`, GitHub pen) once `code-review` is clean and the tests ran green; when
-tests did not run, ask the user before shipping. Then summarise: ticket, area, Role (and whether
+Relay the report to the user and stop. **Run `code-review` once, only after the user says the work
+is okay** (`CLAUDE.md`, stage 5): not after dispatch, not after each small change. Fix its findings
+(re-review only if the fix is a material change), then ship (`CLAUDE.md`, GitHub pen) with the
+tests green; when tests did not run, ask the user before shipping. Then summarise: ticket, area, Role (and whether
 `role=` or `pick-role` chose it), model, comments and grill-check answers that changed the work, files changed, criteria met vs. needing a human, and
 the PR link with what the human must check before merging. Leave the issue untouched.
 
 Call a criterion met only when the evidence shows the full loop ran. A missing `coder: loaded`
 canary, a skipped test run, or `tdd skipped` on a logic change → mark those criteria
 **not yet verified** and say so plainly.
-
-**If the report shows no `code-review` run, run `code-review` yourself** on the working-tree diff
-before relaying (it is read-only), and include its findings. Never relay an unreviewed change as
-done.

@@ -41,6 +41,7 @@ from hub.teleop.core import (
     load_presets,
 )
 from hub.teleop.mg400_arm import MG400Arm
+from hub.teleop.pack import DEFAULT_TRANSIT_Z_MM, DEFAULT_WAIT_MS, PackSettings
 from hub.teleop.record_map import MapRecorder, run_keys
 from hub.teleop.workspace_map import WorkspaceMap, WorkspaceMapError, load_map_file
 
@@ -49,8 +50,11 @@ logger = logging.getLogger("hub.teleop")
 DASHBOARD_PORT = 29999
 MOTION_PORT = 30003
 DEFAULT_PRESETS = Path(__file__).parents[3] / "presets.json"  # Dobot/presets.json
+DEFAULT_POINTS = Path(__file__).parents[3] / "points.csv"  # Dobot/points.csv
 DEFAULT_WORKSPACE_MAP = Path(__file__).parents[3] / "config" / "workspace_map.json"
-_DATAGRAM_BYTES = 4096
+# The UDP maximum: a 100-point move_path is ~8 KB of JSON, and on Windows a datagram larger than
+# the buffer raises instead of being cut short.
+_DATAGRAM_BYTES = 65535
 
 
 def start_map_plot(
@@ -134,6 +138,7 @@ class DryRunArm:
     def __init__(self) -> None:
         """Start enabled, as the real arm is after start-up."""
         self._mode = "enabled"
+        self.is_dry_run = True  # the core plans from a fallback pose: there is no arm to read
 
     def enable(self) -> None:
         """Log EnableRobot."""
@@ -210,7 +215,14 @@ class DryRunArm:
 def _receive_forever(sock: socket.socket, core: TeleopCore, last_sender: list[str]) -> None:
     senders: set[str] = set()
     while True:
-        data, address = sock.recvfrom(_DATAGRAM_BYTES)
+        try:
+            data, address = sock.recvfrom(_DATAGRAM_BYTES)
+        except OSError as error:
+            if sock.fileno() == -1:
+                return  # the socket was closed: nothing more can arrive
+            # One bad datagram must not leave the Bridge deaf to stop and disable.
+            logger.warning("[UDP] datagram dropped: %s", error)
+            continue
         if address[0] not in senders:
             senders.add(address[0])
             logger.info("[UDP] receiving from %s", address[0])
@@ -245,6 +257,27 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--presets", type=Path, default=DEFAULT_PRESETS, help="Preset Actions file (JSON)"
     )
     parser.add_argument(
+        "--points", type=Path, default=DEFAULT_POINTS, help="Points File for pack (CSV)"
+    )
+    parser.add_argument(
+        "--transit-z",
+        type=float,
+        default=DEFAULT_TRANSIT_Z_MM,
+        help="pack's Transit Z, the height it travels at (mm)",
+    )
+    parser.add_argument(
+        "--suck-wait-ms",
+        type=float,
+        default=DEFAULT_WAIT_MS,
+        help="pack waits this long after sucking",
+    )
+    parser.add_argument(
+        "--blow-wait-ms",
+        type=float,
+        default=DEFAULT_WAIT_MS,
+        help="pack waits this long after blowing",
+    )
+    parser.add_argument(
         "--workspace-map",
         type=Path,
         default=DEFAULT_WORKSPACE_MAP,
@@ -272,6 +305,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.suck_do == args.blow_do:
         parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
+    if not (args.suck_wait_ms >= 0 and args.blow_wait_ms >= 0):  # NaN fails too
+        parser.error("--suck-wait-ms and --blow-wait-ms must be 0 or more")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.record_map and args.record_map.exists():
         try:
@@ -304,6 +339,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         suck_do=args.suck_do,
         blow_do=args.blow_do,
         workspace_map=workspace_map,
+        pack_settings=PackSettings(
+            args.points, args.transit_z, args.suck_wait_ms, args.blow_wait_ms
+        ),
+        dry_run=args.dry_run,
     )
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
