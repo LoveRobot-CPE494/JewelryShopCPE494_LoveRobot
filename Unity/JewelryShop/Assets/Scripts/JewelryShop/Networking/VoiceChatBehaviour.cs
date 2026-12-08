@@ -30,6 +30,8 @@ namespace JewelryShop.Networking
         [SerializeField] private VoiceConfig _config;
         [Tooltip("Staff Console only: Cheryll's face. The Quest finds her networked copy itself.")]
         [SerializeField] private Vrm10Instance _staffAvatar;
+        [Tooltip("Staff Console only: Alice's face; her mouth follows the Customer's voice.")]
+        [SerializeField] private Vrm10Instance _customerAvatar;
 
         [Header("Staff Console only, optional")]
         [Tooltip("Shows the Mic Toggle key.")]
@@ -60,6 +62,7 @@ namespace JewelryShop.Networking
         private volatile float _playbackLoudness; // written on the audio thread
         private float _microphoneLoudness;
         private float _mouth;
+        private float _aliceMouth;
         private float _nextFindSeconds;
         private CheryllNetworkAvatar _copy;
         private Vrm10Instance _copyAvatar;
@@ -96,6 +99,9 @@ namespace JewelryShop.Networking
             if (_role == StaffCallRole.Staff && _staffAvatar == null)
                 Debug.LogWarning("VoiceChatBehaviour: Staff avatar not wired; "
                     + "her mouth will not move.", this);
+            if (_role == StaffCallRole.Staff && _customerAvatar == null)
+                Debug.LogWarning("VoiceChatBehaviour: Customer avatar not wired; "
+                    + "Alice's mouth will not move.", this);
             _encoder = new OpusVoiceCodec();
             _decoder = new OpusVoiceCodec();
             const int sampleRate = OpusVoiceCodec.SampleRate;
@@ -143,7 +149,9 @@ namespace JewelryShop.Networking
             Unsubscribe();
             if (_isLive) SetLive(false);
             _mouth = 0f;
-            WriteMouth(_role == StaffCallRole.Staff ? _staffAvatar : _copyAvatar);
+            WriteMouth(_role == StaffCallRole.Staff ? _staffAvatar : _copyAvatar, 0f);
+            _aliceMouth = 0f;
+            if (_role == StaffCallRole.Staff) WriteMouth(_customerAvatar, 0f);
         }
 
         private void OnDestroy()
@@ -420,6 +428,16 @@ namespace JewelryShop.Networking
             _mouth = Mathf.MoveTowards(
                 _mouth, target, _settings.MouthSpeedPerSecond * Time.deltaTime);
 
+            if (_role == StaffCallRole.Staff)
+            {
+                // Alice's mouth follows the Customer's voice, smoothed apart from Cheryll's.
+                var aliceTarget = VoiceMath.MouthOpen(_isLive ? _playbackLoudness : 0f,
+                    _settings.MouthSilenceLoudness, _settings.MouthFullLoudness);
+                _aliceMouth = Mathf.MoveTowards(
+                    _aliceMouth, aliceTarget, _settings.MouthSpeedPerSecond * Time.deltaTime);
+                WriteMouth(_customerAvatar, _aliceMouth);
+            }
+
             var avatar = _staffAvatar;
             if (_role == StaffCallRole.Customer)
             {
@@ -434,14 +452,14 @@ namespace JewelryShop.Networking
                 }
                 avatar = _copyAvatar;
             }
-            WriteMouth(avatar);
+            WriteMouth(avatar, _mouth);
         }
 
         // Only aa: StaffExpressionDriver owns happy, relaxed, angry, sad and blink.
-        private void WriteMouth(Vrm10Instance avatar)
+        private static void WriteMouth(Vrm10Instance avatar, float weight)
         {
             if (avatar != null && avatar.Runtime != null)
-                avatar.Runtime.Expression.SetWeight(ExpressionKey.Aa, _mouth);
+                avatar.Runtime.Expression.SetWeight(ExpressionKey.Aa, weight);
         }
     }
 }
