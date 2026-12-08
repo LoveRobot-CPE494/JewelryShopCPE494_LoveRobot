@@ -17,11 +17,17 @@ from typing import Any
 
 DEFAULT_SUCK_WAIT_MS = 750.0  # sucking at the hole; then the pump goes off and the vacuum holds
 DEFAULT_BLOW_WAIT_MS = 300.0  # blowing at the Drop Point
+DEFAULT_BOW_SUCK_WAIT_MS = 1000.0  # sucking at a Bow Spot; then the pump goes off, vacuum holds
+DEFAULT_BOW_WAIT_MS = 500.0  # at the Bow Point, while the magnet on the Gift Bag takes the bow
 HOVER_MM = 50.0  # every gem pick goes straight down from here and straight back up
 CARRY_CLEARANCE_MM = 30.0  # a Planned Path carrying a gem keeps this far over the Floor Surface
+BOW_CLEARANCE_MM = 50.0  # carrying the Bow Rod: the bow is about 30 mm tall, plus 20 mm
 LIFT_TOLERANCE_MM = 0.5  # a gem's lift height is found to within this, on the safe side
 COLUMNS = ("kind", "id", "name", "x", "y", "z", "r", "full")
 KINDS = ("gem", "bow", "drop", "standby", "bowpoint", "bin")
+GEM_MARKER, BOW_MARKER, ROD_MARKER = "gem", "bow", "rod"  # steps that only mark a pack phase
+PROGRESS_MARKERS = (GEM_MARKER, BOW_MARKER, ROD_MARKER)
+_NO_HOVER = ("drop", "standby", "bowpoint", "bin")  # reached as taught, no hover over them
 _TRAYS = ("gem", "bow")  # the kinds that have many rows, an id, a name and a `full` flag
 
 Pose = tuple[float, float, float, float]
@@ -41,11 +47,13 @@ class PackError(Exception):
 
 @dataclass(frozen=True)
 class PackSettings:
-    """The Bridge's pack settings: the Points File and the two waits."""
+    """The Bridge's pack settings: the Points File and the waits."""
 
     points_file: Path
     suck_wait_ms: float = DEFAULT_SUCK_WAIT_MS
     blow_wait_ms: float = DEFAULT_BLOW_WAIT_MS
+    bow_suck_wait_ms: float = DEFAULT_BOW_SUCK_WAIT_MS
+    bow_wait_ms: float = DEFAULT_BOW_WAIT_MS
 
 
 @dataclass(frozen=True)
@@ -142,11 +150,11 @@ def load_points(path: Path) -> list[Point]:
 def check_geometry(
     points: Sequence[Point], point_refusal: Refusal, leg_refusal: LegRefusal
 ) -> None:
-    """Check every point, and every hover and vertical leg but the Drop Point's; raise PackError."""
+    """Check every point, and the hover and vertical leg of each gem and bow; raise PackError."""
     for point in points:
         if why := point_refusal(point.at(point.z)):
             raise PackError(f"row {point.row}: point {why}")
-        if point.kind == "drop":
+        if point.kind in _NO_HOVER:
             continue
         if why := point_refusal(point.at(point.z + HOVER_MM)):
             raise PackError(f"row {point.row}: hover {why}")
@@ -154,19 +162,22 @@ def check_geometry(
             raise PackError(f"row {point.row}: vertical leg {why}")
 
 
+def _find_spot(points: Sequence[Point], kind: str, want: int | str) -> Point | None:
+    return next(
+        (
+            point
+            for point in points
+            if point.kind == kind and (point.id if isinstance(want, int) else point.name) == want
+        ),
+        None,
+    )
+
+
 def pick_gems(points: Sequence[Point], wanted: Sequence[int | str]) -> list[Point]:
     """Resolve Tray Holes by id (int) or name (str); unknown, repeated or empty ones raise."""
-    holes = [point for point in points if point.kind == "gem"]
     chosen: list[Point] = []
     for want in wanted:
-        hole = next(
-            (
-                point
-                for point in holes
-                if (point.id if isinstance(want, int) else point.name) == want
-            ),
-            None,
-        )
+        hole = _find_spot(points, "gem", want)
         if hole is None:
             raise PackError(f"unknown gem {want!r}")
         if hole in chosen:
@@ -177,8 +188,40 @@ def pick_gems(points: Sequence[Point], wanted: Sequence[int | str]) -> list[Poin
     return chosen
 
 
+def bow_rows(points: Sequence[Point]) -> tuple[Point, Point, Point]:
+    """Return the Bow Standby, Bow Point and Rod Bin rows; raise PackError when one is missing."""
+    found = []
+    for kind in ("standby", "bowpoint", "bin"):
+        row = next((point for point in points if point.kind == kind), None)
+        if row is None:
+            raise PackError(f"the bow needs a {kind} row, the file has none")
+        found.append(row)
+    return found[0], found[1], found[2]
+
+
+def pick_bow(points: Sequence[Point], want: int | str | None = None) -> Point:
+    """Return the Bow Spot `want` (id or name), or the lowest-id full one when `want` is None.
+
+    Raises:
+        PackError: A bow row is missing, `want` is unknown or empty (never another spot), or no
+            Bow Spot is full.
+    """
+    bow_rows(points)
+    if want is not None:
+        spot = _find_spot(points, "bow", want)
+        if spot is None:
+            raise PackError(f"unknown bow {want!r}")
+        if not spot.full:
+            raise PackError(f"bow {want!r} (row {spot.row}) is empty")
+        return spot
+    spots = sorted((p for p in points if p.kind == "bow" and p.full), key=lambda p: p.id or 0)
+    if not spots:
+        raise PackError("no full bow spot is left for the bow")
+    return spots[0]
+
+
 def lift_height(gem: Point, top_mm: float, point_refusal: Refusal) -> float:
-    """Return the highest z over the hole that passes, at most `top_mm`, never under the hover."""
+    """Return the highest z over the spot that passes, at most `top_mm`, never under the hover."""
     # A bisection: what refuses a point straight above the hole (the Reach Ceiling, Z_MAX, the
     # solver's reach) only gets worse going up. The hover passed `check_geometry`.
     low_mm, high_mm = gem.z + HOVER_MM, top_mm
@@ -205,6 +248,7 @@ def build_steps(
     point_refusal: Refusal,
     *,
     empty_clearance_mm: float,
+    bow: Point | None = None,
 ) -> tuple[tuple[Any, ...], ...]:
     """Return the Preset-style steps of one pack, every leg planned and checked; see the README."""
     suck_s, blow_s = settings.suck_wait_ms / 1000, settings.blow_wait_ms / 1000
@@ -213,65 +257,130 @@ def build_steps(
     drop_reach_mm = math.hypot(drop.x, drop.y)
 
     def leg(
-        gem: Point, name: str, here: Pose, target: Pose, clearance_mm: float
+        row: Point, name: str, here: Pose, target: Pose, clearance_mm: float
     ) -> tuple[Any, ...]:
         try:
             return ("path", tuple(plan(here, target, clearance_mm)))
         except PackError as error:
-            raise PackError(f"row {gem.row}: {name}: {error}") from None
+            raise PackError(f"row {row.row}: {name}: {error}") from None
 
     def line(
-        gem: Point, name: str, here: Pose, target: Pose, clearance_mm: float | None
+        row: Point, name: str, here: Pose, target: Pose, clearance_mm: float | None
     ) -> tuple[Any, ...]:
         if why := line_refusal(here, target, clearance_mm):
-            raise PackError(f"row {gem.row}: {name}: {why}")
+            raise PackError(f"row {row.row}: {name}: {why}")
         return ("line", *target)
 
-    empty_mm, carry_mm = empty_clearance_mm, CARRY_CLEARANCE_MM
     steps: list[tuple[Any, ...]] = []
     here, from_name = start, "first leg, from the arm"
-    for number, gem in enumerate(gems, 1):
-        hole, lift_mm = gem.at(gem.z), lift_height(gem, travel_mm, point_refusal)
-        above_hole = gem.at(lift_mm)
+
+    def pick(
+        spot: Point,
+        noun: str,
+        wait_s: float,
+        carry_mm: float,
+        goal: Pose,
+        goal_name: str,
+    ) -> list[tuple[Any, ...]]:
+        at_spot, lift_mm = spot.at(spot.z), lift_height(spot, travel_mm, point_refusal)
+        above_spot = spot.at(lift_mm)
         # The sideways Planned Path starts and ends over `slide_xy`: the Pulled-in Point for a far
-        # gem (a path stretched out could leave the Reach Edge), else the hole itself.
-        is_far = (reach_mm := math.hypot(gem.x, gem.y)) > drop_reach_mm
+        # spot (a path stretched out could leave the Reach Edge), else the spot itself.
+        is_far = (reach_mm := math.hypot(spot.x, spot.y)) > drop_reach_mm
         if is_far:
             scale = drop_reach_mm / reach_mm
             slide_xy, slide_mm, slide_place = (
-                (gem.x * scale, gem.y * scale),
+                (spot.x * scale, spot.y * scale),
                 max(lift_mm, travel_mm),
                 "its pulled-in point",
             )
         else:
-            slide_xy, slide_mm, slide_place = (gem.x, gem.y), lift_mm, "above its hole"
-        slide_at_lift, slide_end = (*slide_xy, lift_mm, gem.r), (*slide_xy, slide_mm, gem.r)
-        to_hole = [leg(gem, f"{from_name} to {slide_place}", here, slide_end, empty_mm)]
+            slide_xy, slide_mm, slide_place = (spot.x, spot.y), lift_mm, f"above its {noun}"
+        slide_at_lift, slide_end = (*slide_xy, lift_mm, spot.r), (*slide_xy, slide_mm, spot.r)
+        to_spot = [leg(spot, f"{from_name} to {slide_place}", here, slide_end, empty_clearance_mm)]
         if slide_mm > lift_mm:
-            to_hole.append(
-                line(gem, "descent, at its pulled-in point", slide_end, slide_at_lift, empty_mm)
+            to_spot.append(
+                line(
+                    spot,
+                    "descent, at its pulled-in point",
+                    slide_end,
+                    slide_at_lift,
+                    empty_clearance_mm,
+                )
             )
         if is_far:
-            to_hole.append(
-                line(gem, "push-out, at lift height", slide_at_lift, above_hole, empty_mm)
+            to_spot.append(
+                line(
+                    spot,
+                    "push-out, at lift height",
+                    slide_at_lift,
+                    above_spot,
+                    empty_clearance_mm,
+                )
             )
-        to_hole.append(line(gem, "descent, into its hole", above_hole, hole, None))
-        from_hole = [line(gem, "climb, above its hole", hole, above_hole, None)]
+        onto = "into its hole" if noun == "hole" else f"onto its {noun}"
+        to_spot.append(line(spot, f"descent, {onto}", above_spot, at_spot, None))
+        from_spot = [line(spot, f"climb, above its {noun}", at_spot, above_spot, None)]
         if is_far:
-            from_hole.append(
-                line(gem, "pull-in, at lift height", above_hole, slide_at_lift, carry_mm)
+            from_spot.append(
+                line(spot, "pull-in, at lift height", above_spot, slide_at_lift, carry_mm)
             )
         if slide_mm > lift_mm:
-            from_hole.append(
-                line(gem, "climb, at its pulled-in point", slide_at_lift, slide_end, carry_mm)
+            from_spot.append(
+                line(spot, "climb, at its pulled-in point", slide_at_lift, slide_end, carry_mm)
             )
-        carry_name = f"carrying leg, from {slide_place} to the drop point"
-        from_hole.append(leg(gem, carry_name, slide_end, at_drop, carry_mm))
+        carry_name = f"carrying leg, from {slide_place} to {goal_name}"
+        from_spot.append(leg(spot, carry_name, slide_end, goal, carry_mm))
+        # Off after the suck wait (ADR-0026: off is holding): the piece is carried by the vacuum.
+        # The spot is written empty just before the lift.
+        return [
+            *to_spot,
+            ("pump", "suck"),
+            ("wait", wait_s),
+            ("pump", "off"),
+            ("empty", spot.kind, spot.id),
+            *from_spot,
+        ]
+
+    for number, gem in enumerate(gems, 1):
+        steps += [
+            (GEM_MARKER, number),
+            *pick(gem, "hole", suck_s, CARRY_CLEARANCE_MM, at_drop, "the drop point"),
+        ]
         here, from_name = at_drop, "leg from the drop point"
-        # Off after the suck wait (ADR-0026: off is holding): the gem is carried by the vacuum.
-        steps += [("gem", number), *to_hole, ("pump", "suck"), ("wait", suck_s), ("pump", "off")]
-        steps += [("empty", gem.id), *from_hole]  # the hole is written empty just before the lift
         steps += [("pump", "blow"), ("wait", blow_s), ("pump", "off")]
+    if bow is not None:
+        standby, bow_point, rod_bin = bow_rows(points)
+        # Carried from Bow Standby on at the Bow Point's R; the standby row's own R is unused.
+        at_standby = standby.at(standby.z)[:3] + (bow_point.r,)
+        at_bow_point, at_bin = bow_point.at(bow_point.z), rod_bin.at(rod_bin.z)
+        bow_suck_s = settings.bow_suck_wait_ms / 1000
+        steps += [
+            (BOW_MARKER,),
+            *pick(bow, "bow spot", bow_suck_s, BOW_CLEARANCE_MM, at_standby, "bow standby"),
+        ]
+        steps += [
+            line(
+                bow_point,
+                "line, from bow standby to the bow point",
+                at_standby,
+                at_bow_point,
+                None,  # like a gem's descent: ends in contact, so no clearance over the floor
+            ),
+            ("wait", settings.bow_wait_ms / 1000),
+            (ROD_MARKER,),
+            line(bow_point, "line, back to bow standby", at_bow_point, at_standby, None),
+            leg(
+                rod_bin,
+                "carrying leg, from bow standby to the rod bin",
+                at_standby,
+                at_bin,
+                BOW_CLEARANCE_MM,
+            ),
+            ("pump", "blow"),
+            ("wait", blow_s),
+            ("pump", "off"),
+        ]
     return (*steps, ("home",))
 
 

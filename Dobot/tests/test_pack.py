@@ -1,6 +1,7 @@
 """Pack from the Points File (ADR-0041), through TeleopCore with the FakeArm and a tmp file."""
 
 import math
+import re
 from collections.abc import Callable, Sequence
 from itertools import pairwise
 from pathlib import Path
@@ -14,6 +15,7 @@ from hub.teleop.core import (
     MOVE_PATH_SAMPLE_MM,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
+    Z_MAX_MM,
     Preset,
     RobotError,
     TeleopCore,
@@ -36,6 +38,14 @@ from tests.test_teleop_core import (
 
 SUCK, BLOW = PUMP_SUCK_DO, PUMP_BLOW_DO
 POINTS_FILE = Path(__file__).parents[1] / "points.csv"
+
+
+def shipped_points_all_full() -> str:
+    """The shipped file with every spot full: a real pack on the arm leaves its flags at 0."""
+    text = POINTS_FILE.read_text("utf-8")
+    return re.sub(r"^((?:gem|bow),.*),[01]$", r"\1,1", text, flags=re.MULTILINE)
+
+
 SMALL_POINTS = (
     "kind,id,name,x,y,z,r,full,note\n"
     "gem,1,Ruby Round,300,-30,10,0,1,keep me\n"
@@ -152,6 +162,11 @@ def test_the_suck_wait_defaults_to_750_ms_and_the_blow_wait_to_300() -> None:
     assert (settings.suck_wait_ms, settings.blow_wait_ms) == (750, 300)
 
 
+def test_the_bow_suck_wait_defaults_to_1000_ms_and_the_bow_wait_to_500() -> None:
+    settings = PackSettings(Path("points.csv"))
+    assert (settings.bow_suck_wait_ms, settings.bow_wait_ms) == (1000, 500)
+
+
 def test_pack_resolves_holes_by_id_or_name_in_order(
     arm: FakeArm, clock: Clock, tmp_path: Path
 ) -> None:
@@ -197,19 +212,6 @@ def test_pack_with_a_malformed_gem_list_is_a_bad_message(
     status = core.status()
     assert (status["last_command"], status["result"]) == ("pack", "refused")
     assert status["reason"].startswith("bad message")
-    assert arm.calls == []
-
-
-def test_pack_with_a_bow_is_refused_until_the_bow_ticket(
-    arm: FakeArm, clock: Clock, tmp_path: Path
-) -> None:
-    core = points_core(arm, clock, tmp_path)
-
-    send(core, type="pack", gems=[1], bow=True)
-    core.tick()
-
-    assert core.status()["result"] == "refused"
-    assert "bow" in core.status()["reason"]
     assert arm.calls == []
 
 
@@ -777,11 +779,12 @@ def test_the_shipped_points_file_packs_against_the_real_workspace_map(
         arm,
         clock,
         tmp_path,
-        POINTS_FILE.read_text("utf-8"),
+        shipped_points_all_full(),
         workspace_map=workspace_map,
     )
 
-    pack(core, list(range(1, 13)))
+    send(core, type="pack", gems=list(range(1, 13)), bow=True)
+    core.tick()
 
     assert (core.status()["result"], core.status()["reason"]) == ("done", "")
     assert core.status()["pack"] == {"phase": "gem", "n": 1, "of": 12}
@@ -900,8 +903,8 @@ def test_saving_keeps_an_lf_file_lf_and_quoted_cells_quoted(
     assert b'gem,1,Ruby Round,300,-30,10,0,1,"keep, me"\n' in saved
 
 
-@pytest.mark.parametrize("bow", ["yes", 1, "true", None])
-def test_a_bow_that_is_not_a_boolean_is_a_bad_request(
+@pytest.mark.parametrize("bow", [1.5, [], None, ""])
+def test_a_bow_that_is_not_a_bool_an_id_or_a_name_is_a_bad_request(
     arm: FakeArm, clock: Clock, tmp_path: Path, bow: object
 ) -> None:
     core = points_core(arm, clock, tmp_path)
@@ -934,3 +937,350 @@ def test_pack_refuses_an_r_outside_the_range_even_with_a_map_and_never_clamps(
 
     assert core.status()["reason"].startswith("row 3: point r=200 is outside")
     assert arm.calls == []
+
+
+# --- the rabbit bow (#456) ---
+
+BOW_ROWS = (
+    "bow,1,Bow 1,320,-60,10,0,0,\n"  # empty: the bow comes from the lowest FULL spot, Bow 2
+    "bow,2,Bow 2,320,-100,10,0,1,\n"
+    "bow,3,Bow 3,320,-140,10,0,1,\n"
+    "standby,,Bow Standby,300,-90,60,10,\n"  # its R is ignored: the arm arrives at the Bow Point's
+    "bowpoint,,Bow Point,330,-90,40,20,\n"
+    "bin,,Rod Bin,250,150,30,-5,\n"
+)
+BOW_POINTS = SMALL_POINTS + BOW_ROWS
+_PULL = math.hypot(300, 90) / math.hypot(320, -100)  # Bow 2 is farther out than the Drop Point
+PULLED_IN = (320 * _PULL, -100 * _PULL, 60, 0)
+BOW_PATH = [
+    PULLED_IN,  # a Planned Path to Bow 2's pulled-in point, at Travel Height
+    (320, -100, 60, 0),  # straight out to above it
+    (320, -100, 10, 0),  # straight down onto it
+    (320, -100, 60, 0),  # straight up
+    PULLED_IN,  # straight back in
+    (300, -90, 60, 20),  # a Planned Path to Bow Standby, at the Bow Point's R
+    (330, -90, 40, 20),  # straight into the Bow Point
+    (300, -90, 60, 20),  # straight back out
+    (250, 150, 30, -5),  # a Planned Path to the Rod Bin itself, at its taught R
+    HOME_POSE,
+]
+
+
+def ticks_until_waiting(core: TeleopCore) -> None:
+    for _ in range(100):  # the clock stands still, so a wait holds the pack
+        core.tick()
+
+
+def test_pack_adds_the_bow_after_the_last_gem(arm: FakeArm, clock: Clock, tmp_path: Path) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_POINTS)
+
+    send(core, type="pack", gems=[1])  # no `bow`: it defaults to true
+    core.tick()
+    finish(core, clock)
+
+    assert core.status()["result"] == "done"
+    assert [tuple(round(v, 6) for v in end) for end in arm.ends[4:]] == [
+        tuple(round(v, 6) for v in end) for end in BOW_PATH
+    ]
+    assert arm.ends[3] == (300, 90, 0, 0)  # the last gem's drop
+    straight = [i for i, path in enumerate(arm.paths[4:]) if len(path) == 1]
+    assert {1, 2, 3, 4, 6, 7} <= set(straight)  # the MovL legs; 0, 5 and 8 are Planned Paths
+    assert 8 not in straight  # the way to the Rod Bin is long
+    assert arm.outputs == [
+        (SUCK, False), (BLOW, False),  # starts with the pump off
+        (BLOW, False), (SUCK, True), (SUCK, False), (BLOW, False),  # gem: suck, off (holding)
+        (SUCK, False), (BLOW, True), (SUCK, False), (BLOW, False),  # blow at the Drop Point, off
+        (BLOW, False), (SUCK, True), (SUCK, False), (BLOW, False),  # bow: suck, off (holding)
+        (SUCK, False), (BLOW, True), (SUCK, False), (BLOW, False),  # blow at the Rod Bin, off
+    ]  # fmt: skip
+    assert_never_both_on(arm)
+
+
+def test_bow_false_skips_the_bow(arm: FakeArm, clock: Clock, tmp_path: Path) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_POINTS)
+
+    pack(core, [1])  # bow=False
+    finish(core, clock)
+
+    assert arm.ends[-1] == HOME_POSE and len(arm.ends) == 5
+    assert "bow,2,Bow 2,320,-100,10,0,1," in (tmp_path / "points.csv").read_text("utf-8")
+
+
+def test_the_bow_waits_come_from_the_settings(arm: FakeArm, clock: Clock, tmp_path: Path) -> None:
+    core = points_core(
+        arm,
+        clock,
+        tmp_path,
+        BOW_POINTS,
+        pack_options={"suck_wait_ms": 0, "blow_wait_ms": 0, "bow_suck_wait_ms": 1000},
+    )
+    send(core, type="pack", gems=[1])
+    for _ in range(100):
+        core.tick()  # gem 1 runs with no waits, until the bow's suck wait
+    assert arm.ends[-1] == (320, -100, 10, 0) and arm.outputs[-1] == (SUCK, True)
+    clock.now = 0.9
+    ticks_until_waiting(core)
+    assert arm.outputs[-1] == (SUCK, True)  # still sucking
+    clock.now = 1.1
+    ticks_until_waiting(core)
+    assert arm.ends[-1] == (330, -90, 40, 20)  # sucked 1000 ms, off, lifted, at the Bow Point
+    assert arm.outputs[-4:] == [(BLOW, False), (SUCK, True), (SUCK, False), (BLOW, False)]
+    before = len(arm.ends)
+    clock.now = 1.5
+    ticks_until_waiting(core)
+    assert len(arm.ends) == before  # the 500 ms bow wait is not over
+    clock.now = 1.7
+    ticks_until_waiting(core)
+    assert arm.ends[-1] == HOME_POSE
+
+
+def test_the_bow_spot_is_written_empty_when_the_arm_lifts_from_it(
+    arm: FakeArm, clock: Clock, tmp_path: Path
+) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_POINTS)
+    path = tmp_path / "points.csv"
+    send(core, type="pack", gems=[1])
+    for _ in range(100):  # to the bow's suck wait
+        clock.now += 0.5
+        core.tick()
+        if arm.ends[-1:] == [(320, -100, 10, 0)] and arm.outputs[-1] == (SUCK, True):
+            break
+    assert "bow,2,Bow 2,320,-100,10,0,1," in path.read_text("utf-8")  # not lifted yet
+    finish(core, clock)
+
+    saved = path.read_text("utf-8")
+    assert "bow,1,Bow 1,320,-60,10,0,0," in saved  # was empty
+    assert "bow,2,Bow 2,320,-100,10,0,0," in saved  # picked
+    assert "bow,3,Bow 3,320,-140,10,0,1," in saved  # next in line
+
+
+def test_status_shows_the_gem_bow_and_rod_phases(
+    arm: FakeArm, clock: Clock, tmp_path: Path
+) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_POINTS)
+    send(core, type="pack", gems=[1])
+    core.tick()
+    phases = []
+    for _ in range(100):
+        clock.now += 1.0
+        core.tick()
+        if core.status()["pack"] is None:
+            break
+        if (pack_status := core.status()["pack"]) not in phases:
+            phases.append(pack_status)
+    assert phases == [{"phase": "gem", "n": 1, "of": 1}, {"phase": "bow"}, {"phase": "rod"}]
+
+
+@pytest.mark.parametrize(
+    ("kind", "reason"),
+    [
+        ("bow", "no full bow spot"),
+        ("standby", "needs a standby row"),
+        ("bowpoint", "needs a bowpoint row"),
+        ("bin", "needs a bin row"),
+    ],
+)
+def test_a_bow_pack_is_refused_before_any_motion_when_a_piece_is_missing(
+    arm: FakeArm, clock: Clock, tmp_path: Path, kind: str, reason: str
+) -> None:
+    rows = BOW_ROWS.splitlines()
+    if kind == "bow":
+        rows = [row.replace(",1,", ",0,") if row.startswith("bow") else row for row in rows]
+    else:
+        rows = [row for row in rows if not row.startswith(kind)]
+    core = points_core(arm, clock, tmp_path, SMALL_POINTS + "\n".join(rows) + "\n")
+
+    send(core, type="pack", gems=[1])
+    core.tick()
+
+    assert core.status()["result"] == "refused"
+    assert reason in core.status()["reason"]
+    assert arm.calls == []
+
+
+@pytest.mark.parametrize(("at", "row"), [((300, -90), 9), ((330, -90), 10), ((250, 150), 11)])
+def test_a_bow_point_the_solver_refuses_names_its_row(
+    arm: FakeArm, clock: Clock, tmp_path: Path, at: tuple[int, int], row: int
+) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_POINTS)
+    arm.check_reach = lambda x, y, z, r: "no solution" if (x, y) == at else None  # type: ignore[method-assign]
+
+    send(core, type="pack", gems=[1])
+    core.tick()
+
+    assert core.status()["result"] == "refused"
+    assert core.status()["reason"] == f"row {row}: point no solution"
+    assert arm.calls == []
+
+
+def test_a_bow_leg_that_cannot_run_refuses_the_run_naming_the_row_and_the_leg(
+    arm: FakeArm, clock: Clock, tmp_path: Path
+) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_POINTS)
+    # The solver refuses the middle of the way to the Rod Bin (y 100 to 140), never the ends.
+    arm.check_reach = lambda x, y, z, r: "no solution" if 100 < y < 140 else None  # type: ignore[method-assign]
+
+    send(core, type="pack", gems=[1])
+    core.tick()
+
+    reason = core.status()["reason"]
+    assert reason.startswith("row 11: carrying leg, from bow standby to the rod bin: point ")
+    assert reason.endswith("no solution")
+    assert arm.calls == []
+
+
+def test_a_stop_during_the_bow_cancels_at_once_and_the_pump_ends_off(
+    arm: FakeArm, clock: Clock, tmp_path: Path
+) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_POINTS)
+    send(core, type="pack", gems=[1])
+    for _ in range(100):
+        clock.now += 0.5
+        core.tick()
+        if core.status()["pack"] == {"phase": "bow"} and arm.outputs[-1] == (SUCK, True):
+            break
+    assert core.status()["pack"] == {"phase": "bow"}
+    moves_before = len(arm.ends)
+
+    send(core, type="stop")
+    core.tick()
+    for _ in range(5):
+        clock.now += 1.0
+        core.tick()
+
+    assert core.status()["pack"] is None
+    assert len(arm.ends) == moves_before
+    assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
+
+
+def test_the_shipped_points_file_packs_the_bow_in_a_dry_run(clock: Clock, tmp_path: Path) -> None:
+    workspace_map = load_workspace_map_or_warn(DEFAULT_WORKSPACE_MAP)
+    core = points_core(
+        DryRunArm(),
+        clock,
+        tmp_path,
+        shipped_points_all_full(),
+        workspace_map=workspace_map,
+        dry_run=True,
+    )
+
+    send(core, type="pack", gems=[1])
+    core.tick()
+
+    assert (core.status()["result"], core.status()["reason"]) == ("done", "")
+
+
+def bow_map(*raised: tuple[float, float, float]) -> MeasuredWorkspaceMap:
+    return maps.build(maps.table() + list(raised))
+
+
+def test_the_bow_point_lines_need_no_clearance_over_the_floor_but_never_dip_into_it(
+    arm: FakeArm, clock: Clock, tmp_path: Path
+) -> None:
+    # Bow Point (350, -60, 40) stands 10 mm over a raised floor: under the 50 mm of a carrying leg.
+    far_spots = (
+        BOW_POINTS.replace(",320,-", ",270,-")
+        .replace(  # bow spots clear of the bumps
+            "300,-90,60,10", "300,-60,60,10"
+        )
+        .replace("330,-90,40,20", "350,-60,40,20")
+    )
+    near_floor = [(float(x), float(y), 30.0) for x in (345, 350, 355) for y in (-65, -60, -55)]
+    core = points_core(arm, clock, tmp_path, far_spots, workspace_map=bow_map(*near_floor))
+    send(core, type="pack", gems=[1])
+    core.tick()
+    assert (core.status()["result"], core.status()["reason"]) == ("done", "")
+
+    # A bump between Bow Standby and the Bow Point puts the straight line itself under the floor.
+    bump = [(315.0, float(y), 58.0) for y in (-65, -60, -55)]
+    arm2 = FakeArm(pose=(300.0, 0.0, 50.0, 0.0))
+    core = points_core(arm2, clock, tmp_path, far_spots, workspace_map=bow_map(*bump))
+    send(core, type="pack", gems=[1])
+    core.tick()
+    assert core.status()["reason"].startswith("row 10: line, from bow standby to the bow point: ")
+    assert arm2.calls == []
+
+
+BOW_1_FULL = BOW_POINTS.replace("bow,1,Bow 1,320,-60,10,0,0,", "bow,1,Bow 1,320,-60,10,0,1,")
+
+
+@pytest.mark.parametrize("bow", [2, "Bow 2", 3, "Bow 3"])
+def test_the_bow_message_can_name_the_spot_and_only_it_is_picked(
+    arm: FakeArm, clock: Clock, tmp_path: Path, bow: object
+) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_1_FULL)
+    y = {2: -100, "Bow 2": -100, 3: -140, "Bow 3": -140}[bow]  # type: ignore[index]
+
+    send(core, type="pack", gems=[1], bow=bow)
+    core.tick()
+    finish(core, clock)
+
+    assert core.status()["result"] == "done"
+    assert any(end[:3] == (320, y, 10) for end in arm.ends)
+    saved = (tmp_path / "points.csv").read_text("utf-8")
+    assert "bow,1,Bow 1,320,-60,10,0,1," in saved  # the lowest full spot was not taken
+    assert f"{y},10,0,0," in saved  # the named one is empty now
+
+
+@pytest.mark.parametrize(
+    ("bow", "reason"),
+    [
+        (9, "unknown bow 9"),
+        ("true", "unknown bow 'true'"),
+        ("False", "unknown bow 'False'"),
+        ("Nope", "unknown bow 'Nope'"),
+        (1, "bow 1 (row 6) is empty"),
+        ("Bow 1", "bow 'Bow 1' (row 6) is empty"),
+    ],
+)
+def test_a_named_bow_that_is_unknown_or_empty_is_refused_with_no_motion(
+    arm: FakeArm, clock: Clock, tmp_path: Path, bow: object, reason: str
+) -> None:
+    core = points_core(arm, clock, tmp_path, BOW_POINTS)  # Bow 1 is empty, 2 and 3 are full
+
+    send(core, type="pack", gems=[1], bow=bow)
+    core.tick()
+
+    assert core.status()["result"] == "refused"
+    assert reason in core.status()["reason"]
+    assert arm.calls == []
+
+
+def test_a_refusal_on_the_way_to_a_bow_spot_says_bow_spot_never_hole(
+    arm: FakeArm, clock: Clock, tmp_path: Path
+) -> None:
+    near = BOW_POINTS.replace(",320,-", ",250,-")  # nearer than the Drop Point: no pulled-in point
+    core = points_core(arm, clock, tmp_path, near)
+    # The solver refuses the middle of the way from the Drop Point (y 90) to Bow 2 (y -100).
+    arm.check_reach = lambda x, y, z, r: "no solution" if -80 < y < -60 else None  # type: ignore[method-assign]
+
+    send(core, type="pack", gems=[1])
+    core.tick()
+
+    reason = core.status()["reason"]
+    assert reason.startswith("row 7: leg from the drop point to ")
+    assert "bow spot" in reason and "hole" not in reason
+    assert arm.calls == []
+
+
+def test_a_rod_bin_taught_too_high_for_a_hover_still_plans_but_the_point_itself_is_checked(
+    arm: FakeArm, clock: Clock, tmp_path: Path
+) -> None:
+    high = BOW_POINTS.replace(",320,-", ",270,-").replace(
+        "bin,,Rod Bin,250,150,30,-5", f"bin,,Rod Bin,250,150,{Z_MAX_MM - 10},-5"
+    )
+    core = points_core(
+        arm, clock, tmp_path, high, workspace_map=maps.build(maps.table())
+    )  # +50 mm: over Z_MAX
+    for bow in (False, True):
+        send(core, type="pack", gems=[1], bow=bow)
+        core.tick()
+        finish(core, clock)
+        assert (core.status()["result"], core.status()["reason"]) == ("done", "")
+        (tmp_path / "points.csv").write_text(high, "utf-8")  # the bow emptied Bow 2
+
+    too_high = high.replace(f"{Z_MAX_MM - 10}", f"{Z_MAX_MM + 10}")
+    core = points_core(arm, clock, tmp_path, too_high, workspace_map=maps.build(maps.table()))
+    send(core, type="pack", gems=[1], bow=False)
+    core.tick()
+    assert core.status()["reason"].startswith("row 11: point ")

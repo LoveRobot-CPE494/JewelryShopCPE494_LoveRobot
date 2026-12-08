@@ -47,6 +47,8 @@ from hub.teleop.core import (
 from hub.teleop.mg400_arm import MG400Arm
 from hub.teleop.pack import (
     DEFAULT_BLOW_WAIT_MS,
+    DEFAULT_BOW_SUCK_WAIT_MS,
+    DEFAULT_BOW_WAIT_MS,
     DEFAULT_SUCK_WAIT_MS,
     PackError,
     PackSettings,
@@ -305,6 +307,18 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="pack waits this long after blowing",
     )
     parser.add_argument(
+        "--bow-suck-wait-ms",
+        type=float,
+        default=DEFAULT_BOW_SUCK_WAIT_MS,
+        help="pack sucks this long at a Bow Spot, then turns the pump off (the vacuum holds)",
+    )
+    parser.add_argument(
+        "--bow-wait-ms",
+        type=float,
+        default=DEFAULT_BOW_WAIT_MS,
+        help="pack waits this long at the Bow Point while the magnet takes the bow",
+    )
+    parser.add_argument(
         "--workspace-map",
         type=Path,
         default=DEFAULT_WORKSPACE_MAP,
@@ -359,8 +373,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error(f"--conveyor-do must differ from the pump's outputs, it is {args.conveyor_do}")
     if not args.conveyor_max_s > 0:  # NaN fails too
         parser.error("--conveyor-max-s must be more than 0")
-    if not (args.suck_wait_ms >= 0 and args.blow_wait_ms >= 0):  # NaN fails too
-        parser.error("--suck-wait-ms and --blow-wait-ms must be 0 or more")
+    waits = (args.suck_wait_ms, args.blow_wait_ms, args.bow_suck_wait_ms, args.bow_wait_ms)
+    if not all(wait >= 0 for wait in waits):  # NaN fails too
+        parser.error("the --suck, --blow and --bow wait settings (-ms) must be 0 or more")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.record_map and args.record_map.exists():
         try:
@@ -401,7 +416,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         conveyor_do=args.conveyor_do,
         conveyor_max_s=args.conveyor_max_s,
         workspace_map=workspace_map,
-        pack_settings=PackSettings(args.points, args.suck_wait_ms, args.blow_wait_ms),
+        pack_settings=PackSettings(
+            args.points,
+            args.suck_wait_ms,
+            args.blow_wait_ms,
+            args.bow_suck_wait_ms,
+            args.bow_wait_ms,
+        ),
         dry_run=args.dry_run,
     )
 

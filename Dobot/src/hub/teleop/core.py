@@ -183,7 +183,8 @@ class Preset:
     """One Preset Action; `reason` is non-empty when the load check rejected it (ADR-0024).
 
     A step is ("move", x, y, z, r), ("pump", mode), ("wait", seconds) or ("home",); a pack also
-    has ("line", x, y, z, r), ("path", points), ("gem", n) and ("empty", id) (`pack.build_steps`).
+    has ("line", x, y, z, r), ("path", points), ("empty", kind, id) and the progress markers
+    ("gem", n), ("bow",) and ("rod",) (`pack.build_steps`).
     """
 
     id: int
@@ -249,6 +250,16 @@ def _path_points(points: object) -> list[Pose]:
         (_number(pt.get("x")), _number(pt.get("y")), _number(pt.get("z")), _number(pt.get("r")))
         for pt in points
     ]
+
+
+def _pack_progress(run: "_Running") -> dict[str, Any]:
+    # Robot Status `pack`: the last progress marker the run has passed (gem n of m, bow, rod).
+    passed = [step[0] for step in run.preset.steps[: run.index + 1]]
+    if pack.ROD_MARKER in passed:
+        return {"phase": pack.ROD_MARKER}
+    if pack.BOW_MARKER in passed:
+        return {"phase": pack.BOW_MARKER}
+    return {"phase": pack.GEM_MARKER, "n": passed.count(pack.GEM_MARKER), "of": run.of}
 
 
 def _format_position_mm(pose: Pose) -> str:
@@ -616,12 +627,7 @@ class TeleopCore:
                 "step": preset_run.index + 1,
                 "of": len(preset_run.preset.steps),
             },
-            "pack": pack_run
-            and {
-                "phase": "gem",
-                "n": sum(step[0] == "gem" for step in pack_run.preset.steps[: pack_run.index + 1]),
-                "of": pack_run.of,
-            },
+            "pack": pack_run and _pack_progress(pack_run),
         }
 
     def run(self, sleep: Callable[[float], None] = time.sleep) -> None:
@@ -809,17 +815,17 @@ class TeleopCore:
         raise RefusedError("pose unreadable")
 
     def _start_pack(self, event: dict[str, Any]) -> None:
-        wanted, bow = event.get("gems"), event.get("bow", False)
+        wanted, bow = event.get("gems"), event.get("bow", True)
         if (
             not isinstance(wanted, list)
             or not wanted
             or not all(type(g) is int or (isinstance(g, str) and g) for g in wanted)
         ):
             raise ValueError("gems must be a list of Tray Hole ids or names")
-        if type(bow) is not bool:
-            raise ValueError("bow must be true or false")
-        if bow:
-            raise RefusedError("bow is not supported yet")  # #456
+        # `bow`: true (the lowest full Bow Spot), false (none), or one spot's id or name.
+        is_spot = type(bow) is int or (isinstance(bow, str) and bow != "")
+        if type(bow) is not bool and not is_spot:
+            raise ValueError("bow must be true, false, or a Bow Spot id or name")
         self._check_can_start()
         settings = self._pack
         if settings is None:
@@ -828,6 +834,7 @@ class TeleopCore:
             points = pack.load_points(settings.points_file)
             pack.check_geometry(points, self._pack_solver_refusal, self._segment_refusal)
             gems = pack.pick_gems(points, wanted)
+            bow_spot = pack.pick_bow(points, bow if is_spot else None) if bow else None
             if not self._is_dry_run:
                 pack.check_writable(settings.points_file)  # before any motion
             start = self._pack_start_pose()
@@ -841,6 +848,7 @@ class TeleopCore:
                 self._pack_line_refusal,
                 self._pack_solver_refusal,
                 empty_clearance_mm=FLOOR_CLEARANCE_MM,
+                bow=bow_spot,
             )
         except pack.PackError as error:
             raise RefusedError(str(error)) from None
@@ -884,11 +892,11 @@ class TeleopCore:
                 return f"{position} is under the Floor Surface + {clearance_mm:g} mm"
         return None
 
-    def _mark_empty(self, gem_id: int) -> None:
+    def _mark_empty(self, kind: str, spot_id: int) -> None:
         # Written before the lift: a miss cannot be sensed, so the file must never say "full" for
         # a hole the arm has left. If the write fails nothing lifts: the run ends, the pump goes
         # off and the gem falls back into its own hole.
-        self._write_full(False, ("gem", gem_id))
+        self._write_full(False, (kind, spot_id))
 
     def _refill(self) -> None:
         self._check_not_running()
@@ -932,8 +940,8 @@ class TeleopCore:
         elif step[0] == "pump":
             self._set_pump(step[1])
         elif step[0] == "empty":
-            self._mark_empty(step[1])
-        elif step[0] == "gem":
+            self._mark_empty(step[1], step[2])
+        elif step[0] in pack.PROGRESS_MARKERS:
             pass  # a pack's progress marker
         elif step[0] == "wait":
             run.until = self._clock() + step[1]

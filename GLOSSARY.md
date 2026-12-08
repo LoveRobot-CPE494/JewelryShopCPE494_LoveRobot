@@ -350,7 +350,7 @@ The rabbit-shaped bow that decorates the Gift Bag, put on by the arm and held by
 _Avoid_: rabbit bow, ribbon (that is attached by hand)
 
 **Bow Spot**:
-One of the 4 places where a Bow Rod waits to be picked
+One of the places on the bow display where a Bow Rod waits to be picked (3 since 2026-12-08); `pack` takes the lowest-numbered full one
 _Avoid_: bow slot, bow hole
 
 **Drop Point**:
