@@ -12,5 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b64ee812c1deaa94abae60b16bd82d27, type: 3}
   m_Name: TaxiLightingConfig
   m_EditorClassIdentifier: Assembly-CSharp-Editor::JewelryShop.MapTaxi.Editor.TaxiLightingConfig
-  _localIntensityMultiplier: 0.018
-  _sunIntensityMultiplier: 0.45
+  _localIntensityMultiplier: 0.01
+  _sunIntensityMultiplier: 0.4

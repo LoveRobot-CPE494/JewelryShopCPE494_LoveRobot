@@ -37,7 +37,7 @@ RenderSettings:
   m_ReflectionBounces: 1
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
-  m_Sun: {fileID: 1686081338}
+  m_Sun: {fileID: 321554376}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -904,6 +904,11 @@ BoxCollider:
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: a3f656ac300458c48b838c7b73711130, type: 3}
   m_PrefabInstance: {fileID: 1501057996}
+  m_PrefabAsset: {fileID: 0}
+--- !u!108 &321554376 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 8057673225562647877, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+  m_PrefabInstance: {fileID: 1423653717077487380}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &340484833
 GameObject:
@@ -2851,6 +2856,10 @@ PrefabInstance:
       propertyPath: field of view
       value: 100.2439
       objectReference: {fileID: 0}
+    - target: {fileID: 1767192439, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: far clip plane
+      value: 30
+      objectReference: {fileID: 0}
     - target: {fileID: 153982007679157697, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_MoveSpeed
       value: 1.5
@@ -3619,11 +3628,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.06, y: 0.62, z: 0.06}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!108 &1686081338 stripped
-Light:
-  m_CorrespondingSourceObject: {fileID: 8511883087772333838, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
-  m_PrefabInstance: {fileID: 1423653717077487380}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1752191825
 GameObject:
   m_ObjectHideFlags: 0
