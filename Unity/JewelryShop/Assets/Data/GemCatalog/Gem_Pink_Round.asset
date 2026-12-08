@@ -16,14 +16,17 @@ MonoBehaviour:
   _cut: 0
   _color: 3
   _carat: 0.9
-  _clarity: VS
+  _clarity: Eye-clean
   _origin: Madagascar
   _priceBaht: 21900
   _startingStockCount: 2
   _colorQuality: Vivid pink
   _colorGrade: 
   _cutGrade: 
-  _clarityExplanation: minor inclusions at 10x
+  _clarityExplanation: no inclusions visible to the naked eye
+  _species: Corundum
+  _mohs: "9"
+  _treatment: Heated
   _inclusionSeed: 105
   _inclusions:
   - Kind: 2

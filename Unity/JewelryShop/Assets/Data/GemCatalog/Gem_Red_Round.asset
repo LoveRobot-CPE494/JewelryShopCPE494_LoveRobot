@@ -16,14 +16,17 @@ MonoBehaviour:
   _cut: 0
   _color: 0
   _carat: 1.02
-  _clarity: VS
+  _clarity: Eye-clean
   _origin: Mogok, Myanmar
   _priceBaht: 45900
   _startingStockCount: 2
-  _colorQuality: Vivid red
+  _colorQuality: Deep red
   _colorGrade: 
   _cutGrade: 
-  _clarityExplanation: minor inclusions at 10x
+  _clarityExplanation: no inclusions visible to the naked eye
+  _species: Corundum
+  _mohs: "9"
+  _treatment: Heated
   _inclusionSeed: 104
   _inclusions:
   - Kind: 2

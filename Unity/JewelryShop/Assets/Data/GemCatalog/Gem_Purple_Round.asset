@@ -24,6 +24,9 @@ MonoBehaviour:
   _colorGrade: 
   _cutGrade: 
   _clarityExplanation: no inclusions visible to the naked eye
+  _species: Quartz
+  _mohs: "7"
+  _treatment: No known treatment
   _inclusionSeed: 109
   _inclusions:
   - Kind: 0

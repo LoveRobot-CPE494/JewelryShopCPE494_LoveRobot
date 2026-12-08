@@ -23,8 +23,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from hub.dashboard import TcpDashboard
+from hub.teleop import teach
 from hub.teleop.beacon import start_beacon
 from hub.teleop.core import (
+    CONVEYOR_DO,
+    CONVEYOR_MAX_S,
     MAX_REACH_MM,
     MIN_REACH_MM,
     PUMP_BLOW_DO,
@@ -34,6 +37,7 @@ from hub.teleop.core import (
     UDP_PORT,
     Z_MAX_MM,
     Z_MIN_MM,
+    Arm,
     Pose,
     RobotError,
     TeleopCore,
@@ -41,7 +45,15 @@ from hub.teleop.core import (
     load_presets,
 )
 from hub.teleop.mg400_arm import MG400Arm
-from hub.teleop.pack import DEFAULT_TRANSIT_Z_MM, DEFAULT_WAIT_MS, PackSettings
+from hub.teleop.pack import (
+    DEFAULT_BLOW_WAIT_MS,
+    DEFAULT_BOW_SUCK_WAIT_MS,
+    DEFAULT_BOW_WAIT_MS,
+    DEFAULT_SUCK_WAIT_MS,
+    PackError,
+    PackSettings,
+    check_writable,
+)
 from hub.teleop.record_map import MapRecorder, run_keys
 from hub.teleop.workspace_map import WorkspaceMap, WorkspaceMapError, load_map_file
 
@@ -212,6 +224,29 @@ class DryRunArm:
         return None
 
 
+def shut_down(arm: Arm, conveyor_do: int, suck_do: int, blow_do: int) -> None:
+    """Leave the arm safe on exit: drag off, conveyor and pump off, then disable.
+
+    The MG400 refuses DisableRobot in drag mode, so drag stops first (teach and record-map can
+    quit with it on). Each step logs its failure and never skips the next.
+    """
+    try:
+        if arm.get_mode() == "drag":
+            arm.stop_drag()
+    except (OSError, RobotError) as error:
+        logger.warning("could not stop drag mode on exit: %s", error)
+    try:
+        arm.set_digital_output(conveyor_do, False)  # never left running
+    except (OSError, RobotError) as error:
+        logger.error("could not switch the conveyor off on exit: %s", error)
+    try:
+        arm.set_digital_output(blow_do, False)  # never left blowing
+        arm.set_digital_output(suck_do, False)
+        arm.disable()
+    except (OSError, RobotError) as error:  # DisableRobot answering -1 raises RobotError
+        logger.warning("could not switch the pump off and disable on exit: %s", error)
+
+
 def _receive_forever(sock: socket.socket, core: TeleopCore, last_sender: list[str]) -> None:
     senders: set[str] = set()
     while True:
@@ -260,22 +295,28 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--points", type=Path, default=DEFAULT_POINTS, help="Points File for pack (CSV)"
     )
     parser.add_argument(
-        "--transit-z",
-        type=float,
-        default=DEFAULT_TRANSIT_Z_MM,
-        help="pack's Transit Z, the height it travels at (mm)",
-    )
-    parser.add_argument(
         "--suck-wait-ms",
         type=float,
-        default=DEFAULT_WAIT_MS,
-        help="pack waits this long after sucking",
+        default=DEFAULT_SUCK_WAIT_MS,
+        help="pack sucks this long, then turns the pump off (the vacuum holds the gem)",
     )
     parser.add_argument(
         "--blow-wait-ms",
         type=float,
-        default=DEFAULT_WAIT_MS,
+        default=DEFAULT_BLOW_WAIT_MS,
         help="pack waits this long after blowing",
+    )
+    parser.add_argument(
+        "--bow-suck-wait-ms",
+        type=float,
+        default=DEFAULT_BOW_SUCK_WAIT_MS,
+        help="pack sucks this long at a Bow Spot, then turns the pump off (the vacuum holds)",
+    )
+    parser.add_argument(
+        "--bow-wait-ms",
+        type=float,
+        default=DEFAULT_BOW_WAIT_MS,
+        help="pack waits this long at the Bow Point while the magnet takes the bow",
     )
     parser.add_argument(
         "--workspace-map",
@@ -292,6 +333,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--blow-do", type=int, default=PUMP_BLOW_DO, help="the pump's blow output (DO number)"
     )
     parser.add_argument(
+        "--conveyor-do", type=int, default=CONVEYOR_DO, help="the conveyor's output (DO number)"
+    )
+    parser.add_argument(
+        "--conveyor-max-s",
+        type=float,
+        default=CONVEYOR_MAX_S,
+        help="the conveyor goes off this long after the last On (seconds)",
+    )
+    parser.add_argument(
         "--record-map",
         type=Path,
         metavar="FILE",
@@ -302,16 +352,41 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_true",
         help="with --record-map, do not open the coverage plot window (e.g. over SSH)",
     )
+    parser.add_argument(
+        "--teach",
+        nargs="?",
+        const="",
+        metavar="POINT",
+        help="teach the Points File (--points) from console keys while Teleop runs; with POINT"
+        f" ({', '.join(teach.POINT_NAMES)}) teach only that one again (ADR-0041)",
+    )
     args = parser.parse_args(argv)
+    if args.teach is not None:
+        args.teach = args.teach.lower()
+        if args.teach and args.teach not in teach.POINT_NAMES:
+            parser.error(f"--teach {args.teach!r}: use one of {', '.join(teach.POINT_NAMES)}")
+        if args.record_map:
+            parser.error("--teach and --record-map both read the console keys: use one")
     if args.suck_do == args.blow_do:
         parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
-    if not (args.suck_wait_ms >= 0 and args.blow_wait_ms >= 0):  # NaN fails too
-        parser.error("--suck-wait-ms and --blow-wait-ms must be 0 or more")
+    if args.conveyor_do in (args.suck_do, args.blow_do):
+        parser.error(f"--conveyor-do must differ from the pump's outputs, it is {args.conveyor_do}")
+    if not args.conveyor_max_s > 0:  # NaN fails too
+        parser.error("--conveyor-max-s must be more than 0")
+    waits = (args.suck_wait_ms, args.blow_wait_ms, args.bow_suck_wait_ms, args.bow_wait_ms)
+    if not all(wait >= 0 for wait in waits):  # NaN fails too
+        parser.error("the --suck, --blow and --bow wait settings (-ms) must be 0 or more")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.record_map and args.record_map.exists():
         try:
             load_map_file(args.record_map)  # fail before the arm is enabled
         except WorkspaceMapError as error:
+            parser.error(str(error))
+
+    if args.teach is not None and args.points.exists():
+        try:
+            check_writable(args.points)  # fail before the arm is enabled
+        except PackError as error:
             parser.error(str(error))
 
     workspace_map = load_workspace_map_or_warn(args.workspace_map)  # before the arm connects
@@ -338,9 +413,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         speed_percent=args.speed,
         suck_do=args.suck_do,
         blow_do=args.blow_do,
+        conveyor_do=args.conveyor_do,
+        conveyor_max_s=args.conveyor_max_s,
         workspace_map=workspace_map,
         pack_settings=PackSettings(
-            args.points, args.transit_z, args.suck_wait_ms, args.blow_wait_ms
+            args.points,
+            args.suck_wait_ms,
+            args.blow_wait_ms,
+            args.bow_suck_wait_ms,
+            args.bow_wait_ms,
         ),
         dry_run=args.dry_run,
     )
@@ -359,6 +440,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         threading.Thread(
             target=run_keys, args=(recorder, _thread.interrupt_main), daemon=True
         ).start()
+    if args.teach is not None:  # Q, or the last point, stops the Bridge like Ctrl+C
+        teacher = teach.Teacher(arm, args.points, core.pack_point_refusal, only=args.teach or None)
+        threading.Thread(
+            target=teach.run_keys, args=(teacher, _thread.interrupt_main), daemon=True
+        ).start()
     stop_beacon = start_beacon(args.port, args.ip, args.beacon_ip)
     try:
         core.run()
@@ -368,12 +454,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if stop_beacon:
             stop_beacon.set()
         if mg400:
-            try:
-                mg400.set_digital_output(args.blow_do, False)  # never left blowing
-                mg400.set_digital_output(args.suck_do, False)
-                mg400.disable()
-            except OSError as error:
-                logger.warning("could not switch the pump off and disable on exit: %s", error)
+            shut_down(mg400, args.conveyor_do, args.suck_do, args.blow_do)
             mg400.close()
         # After the disable, so a stuck pose read cannot hold it up; Ctrl+C keeps the drag log.
         if recorder:

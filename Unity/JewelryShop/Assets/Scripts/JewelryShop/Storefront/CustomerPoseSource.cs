@@ -2,6 +2,10 @@ using JewelryShop.Core;
 using JewelryShop.Networking;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Gravity;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Jump;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 
 namespace JewelryShop.Storefront
 {
@@ -16,26 +20,55 @@ namespace JewelryShop.Storefront
         [SerializeField] private StaffLinkBehaviour _link;
         [Tooltip("The headset camera. Falls back to Camera.main.")]
         [SerializeField] private Transform _head;
-        [Tooltip("The right controller's transform (the hand the Customer Avatar reaches with).")]
+        [Tooltip("The right Controller's grip pose (the Customer Avatar's reach target).")]
         [SerializeField] private Transform _rightController;
-        [Tooltip("The right hand's interactor; its selected Gem Model is shown in the Customer Avatar's hand.")]
+        [Tooltip("The rig's TeleportationProvider, including warp to the start point.")]
+        [SerializeField] private TeleportationProvider _teleportationProvider;
+        [Tooltip("The rig's JumpProvider. Falls back to the one found in the scene.")]
+        [SerializeField] private JumpProvider _jumpProvider;
+        [Tooltip("The rig's GravityProvider (tells when she lands). Falls back to the one found "
+            + "in the scene.")]
+        [SerializeField] private GravityProvider _gravityProvider;
+        [Tooltip("The right hand's interactor; its selected Gem Model is shown in the Customer "
+            + "Avatar's hand.")]
         [SerializeField] private XRBaseInteractor _rightInteractor;
         [Tooltip("The Customer's Payment Card; the Staff Console marks it while it is out of "
             + "the Card Pocket.")]
         [SerializeField] private PaymentCard _paymentCard;
 
+        private ushort _teleportSequence;
+        private bool _isAirborne;
+
+        private void OnEnable()
+        {
+            if (_teleportationProvider != null)
+                _teleportationProvider.locomotionEnded += OnTeleportApplied;
+        }
+
         private void Start()
         {
+            if (_jumpProvider == null) _jumpProvider = FindAnyObjectByType<JumpProvider>();
+            if (_gravityProvider == null)
+                _gravityProvider = FindAnyObjectByType<GravityProvider>();
+            if (_jumpProvider == null)
+                Debug.LogWarning("CustomerPoseSource: no JumpProvider found; "
+                    + "the Customer Avatar will not jump.", this);
+            else if (_gravityProvider == null)
+                Debug.LogWarning("CustomerPoseSource: no GravityProvider found; "
+                    + "the Customer Avatar leaves the air when the jump push ends, "
+                    + "not when she lands.", this);
             if (_link == null)
-                Debug.LogWarning("CustomerPoseSource: link not wired; the Staff Console sees no Customer Avatar.", this);
+                Debug.LogWarning("CustomerPoseSource: link not wired; "
+                    + "the Staff Console sees no Customer Avatar.", this);
             if (_rightController == null)
-                Debug.LogWarning("CustomerPoseSource: right controller not wired; her hand will not follow.", this);
+                Debug.LogWarning("CustomerPoseSource: right controller not wired; "
+                    + "her hand will not follow.", this);
             if (_paymentCard == null)
                 Debug.LogWarning("CustomerPoseSource: Payment Card not wired; the Staff Console "
                     + "shows no card marker.", this);
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             if (_link == null) return;
             if (TryGetPose(out var pose)) _link.CustomerPose.Publish(pose);
@@ -44,8 +77,12 @@ namespace JewelryShop.Storefront
 
         private void OnDisable()
         {
+            if (_teleportationProvider != null)
+                _teleportationProvider.locomotionEnded -= OnTeleportApplied;
             if (_link != null) _link.CustomerPose.Clear();
         }
+
+        private void OnTeleportApplied(LocomotionProvider provider) => _teleportSequence++;
 
         private bool TryGetPose(out CustomerPose pose)
         {
@@ -57,6 +94,13 @@ namespace JewelryShop.Storefront
             pose.HeadY = head.position.y;
             pose.HeadZ = head.position.z;
             pose.HeadYawDegrees = head.eulerAngles.y;
+            pose.TeleportSequence = _teleportSequence;
+            // isJumping ends with the upward push; the air time lasts until the gravity cast
+            // hits the floor.
+            _isAirborne = _jumpProvider != null
+                && (_jumpProvider.isJumping
+                    || (_isAirborne && _gravityProvider != null && !_gravityProvider.isGrounded));
+            pose.IsAirborne = _isAirborne;
             var hand = _rightController;
             pose.HandX = hand.position.x;
             pose.HandY = hand.position.y;

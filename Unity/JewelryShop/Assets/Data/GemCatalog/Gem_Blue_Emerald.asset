@@ -16,14 +16,17 @@ MonoBehaviour:
   _cut: 1
   _color: 1
   _carat: 3
-  _clarity: VVS
+  _clarity: Eye-clean
   _origin: Brazil
   _priceBaht: 4500
   _startingStockCount: 2
   _colorQuality: London blue
   _colorGrade: 
   _cutGrade: 
-  _clarityExplanation: minute inclusions at 10x
+  _clarityExplanation: no inclusions visible to the naked eye
+  _species: Topaz
+  _mohs: "8"
+  _treatment: Irradiated, then heated
   _inclusionSeed: 103
   _inclusions:
   - Kind: 0

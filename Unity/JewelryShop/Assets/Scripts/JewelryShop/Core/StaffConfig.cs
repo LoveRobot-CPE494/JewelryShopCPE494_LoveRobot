@@ -21,7 +21,7 @@ namespace JewelryShop.Core
             return clamped;
         }
 
-        /// <summary>Like Clamp, but 0 (unset in an older asset) falls back to the default.</summary>
+        /// <summary>Like Clamp, but 0 (unset in an older asset) means the default.</summary>
         internal static float ClampUnsetToDefault(string name, float value, float min, float max,
             float fallback, List<string> warnings)
         {
@@ -66,6 +66,11 @@ namespace JewelryShop.Core
         public float CapsuleRadiusMeters;
         public float CapsuleHeightMeters;
         public float KillPlaneYMeters;
+        /// <summary>How near the Rest Seat the Sit key still sends Cheryll to it.</summary>
+        public float RestSeatRangeMeters;
+        /// <summary>How far in front of the Rest Seat Point she stands, before sitting and
+        /// after standing up: far enough that the capsule clears the bench.</summary>
+        public float RestSeatStandOffMeters;
 
         public static MovementSettings Defaults => new MovementSettings
         {
@@ -84,6 +89,8 @@ namespace JewelryShop.Core
             CapsuleRadiusMeters = 0.3f,
             CapsuleHeightMeters = 1.7f,
             KillPlaneYMeters = -10f,
+            RestSeatRangeMeters = 4f,
+            RestSeatStandOffMeters = 0.5f,
         };
 
         /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
@@ -131,6 +138,13 @@ namespace JewelryShop.Core
                     CapsuleHeightMeters, 0.1f, 4f, d.CapsuleHeightMeters, warnings),
                 KillPlaneYMeters = ConfigRule.Clamp(nameof(KillPlaneYMeters),
                     KillPlaneYMeters, -1000f, 1000f, d.KillPlaneYMeters, warnings),
+                // 0 is what an asset saved before the Rest Seat reads: default, no warning.
+                RestSeatRangeMeters = RestSeatRangeMeters == 0f ? d.RestSeatRangeMeters :
+                    ConfigRule.Clamp(nameof(RestSeatRangeMeters), RestSeatRangeMeters,
+                        0.5f, 50f, d.RestSeatRangeMeters, warnings),
+                RestSeatStandOffMeters = RestSeatStandOffMeters == 0f ? d.RestSeatStandOffMeters :
+                    ConfigRule.Clamp(nameof(RestSeatStandOffMeters), RestSeatStandOffMeters,
+                        0.1f, 2f, d.RestSeatStandOffMeters, warnings),
             };
         }
 
@@ -433,6 +447,14 @@ namespace JewelryShop.Core
         public float RunFlareDegrees;
         /// <summary>Forward clearance for the skirt anchors when a running knee lifts.</summary>
         public float RunFrontClearanceMeters;
+        /// <summary>Seated, the forward fold of the front skirt roots over the lap.</summary>
+        public float SeatDrapeDegrees;
+        /// <summary>Seated, the lift of the front skirt roots: they start under the thigh surface.</summary>
+        public float SeatDrapeLiftMeters;
+        /// <summary>Seated gravity on the back and side skirt panels, which rest on the seat.</summary>
+        public float SeatGravityPower;
+        /// <summary>Seated gravity on the front panels, which fall over the knees.</summary>
+        public float SeatFrontGravityPower;
 
         public static SkirtSettings Defaults => new SkirtSettings
         {
@@ -442,6 +464,10 @@ namespace JewelryShop.Core
             BowUprightWeight = 0.8f,
             RunFlareDegrees = 22f,
             RunFrontClearanceMeters = 0.2f,
+            SeatDrapeDegrees = 40f,
+            SeatDrapeLiftMeters = 0.08f,
+            SeatGravityPower = 1f,
+            SeatFrontGravityPower = 2f,
         };
 
         /// <summary>Forward clearance for the current running knee lead.</summary>
@@ -485,6 +511,14 @@ namespace JewelryShop.Core
                     RunFlareDegrees, 0f, 30f, d.RunFlareDegrees, warnings),
                 RunFrontClearanceMeters = ConfigRule.Clamp(nameof(RunFrontClearanceMeters),
                     RunFrontClearanceMeters, 0f, 0.2f, d.RunFrontClearanceMeters, warnings),
+                SeatDrapeDegrees = ConfigRule.Clamp(nameof(SeatDrapeDegrees),
+                    SeatDrapeDegrees, 0f, 90f, d.SeatDrapeDegrees, warnings),
+                SeatDrapeLiftMeters = ConfigRule.Clamp(nameof(SeatDrapeLiftMeters),
+                    SeatDrapeLiftMeters, 0f, 0.2f, d.SeatDrapeLiftMeters, warnings),
+                SeatGravityPower = ConfigRule.Clamp(nameof(SeatGravityPower),
+                    SeatGravityPower, 0f, 5f, d.SeatGravityPower, warnings),
+                SeatFrontGravityPower = ConfigRule.Clamp(nameof(SeatFrontGravityPower),
+                    SeatFrontGravityPower, 0f, 5f, d.SeatFrontGravityPower, warnings),
             };
         }
     }

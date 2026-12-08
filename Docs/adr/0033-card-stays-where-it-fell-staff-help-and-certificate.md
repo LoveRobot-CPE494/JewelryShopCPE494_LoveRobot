@@ -4,6 +4,8 @@ status: accepted
 
 # The Payment Card stays where it fell; the Staff return it and present the Certificate
 
+Amended by [ADR-0044](0044-customers-belongings-receipt-pocket-belongings-menu.md): the Payment Card is also in the Belongings Menu, but only while it is in the Card Pocket.
+
 Decided (grill, 2026-12-03). The Payment Card leaves the Checkout Counter and rides in the Customer's **Card Pocket** (right hip). When let go it does **not** fly back: it stays where it fell, on purpose, so that finding it is something the Staff help with during a Staff Call. The Staff can also present a **Certificate** for the Gem Model the Customer holds.
 
 Decided:

@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Generic;
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using JewelryShop.Core;
 using UnityEngine;
@@ -69,7 +67,7 @@ namespace JewelryShop.Networking
 
         private void Repick()
         {
-            var address = LocalAddressPicker.Pick(ReadCandidates());
+            var address = LocalAddressReader.Pick();
             if (address == null && !_noAddressLogged)
                 Debug.LogWarning("HostBeaconSender: no local IPv4 address with a gateway; "
                     + "no Host Beacon until the PC joins a network.");
@@ -92,23 +90,6 @@ namespace JewelryShop.Networking
                 {
                     EnableBroadcast = true,
                 };
-            }
-        }
-
-        private static IEnumerable<AddressCandidate> ReadCandidates()
-        {
-            foreach (var card in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                var properties = card.GetIPProperties();
-                var hasGateway = false;
-                foreach (var gateway in properties.GatewayAddresses)
-                    if (gateway.Address.AddressFamily == AddressFamily.InterNetwork
-                        && !gateway.Address.Equals(IPAddress.Any)) hasGateway = true;
-                var isUp = card.OperationalStatus == OperationalStatus.Up;
-                foreach (var unicast in properties.UnicastAddresses)
-                    if (unicast.Address.AddressFamily == AddressFamily.InterNetwork)
-                        yield return new AddressCandidate(
-                            unicast.Address.ToString(), isUp, hasGateway);
             }
         }
 

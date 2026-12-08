@@ -11,6 +11,7 @@ namespace JewelryShop.StaffConsole
         private static readonly int s_isMoving = Animator.StringToHash("IsMoving");
         private static readonly int s_isGrounded = Animator.StringToHash("IsGrounded");
         private static readonly int s_idleLock = Animator.StringToHash("IdleLock");
+        private static readonly int s_seated = Animator.StringToHash("Seated");
         // Start near the first visible motion in clips with a held opening pose.
         private static readonly (int State, float StartSeconds, float MinimumBlendSeconds)[]
             s_standbyVariations =
@@ -51,7 +52,8 @@ namespace JewelryShop.StaffConsole
         {
             if (animator.GetBool(CertificatePresentationPose.HoldingCertificate) ||
                 !animator.GetBool(s_isGrounded) ||
-                !IdleLock.AllowsStandby(animator.GetBool(s_isMoving), animator.GetBool(s_idleLock)))
+                !IdleLock.AllowsStandby(animator.GetBool(s_isMoving), animator.GetBool(s_idleLock),
+                    animator.GetBool(s_seated)))
             {
                 _secondsUntilChange = null;
                 return;

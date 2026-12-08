@@ -26,6 +26,7 @@ namespace JewelryShop.Tests
             PlayerPrefs.DeleteKey(HostAddressStore.AutomaticKey);
             HostAddressStore.TrySetTyped("10.0.0.5");
             HostAddressStore.TrySetTypedRobot("10.0.0.6");
+            HostAddressStore.SetAutomatic(true); // discovery tests start with Automatic on
             _config = ScriptableObject.CreateInstance<HostAddressConfig>();
             _discovery = new HostDiscovery(_config);
         }
@@ -47,8 +48,61 @@ namespace JewelryShop.Tests
             HostBeaconCodec.Encode(role, address, 7777);
 
         [Test]
-        public void Automatic_DefaultsOn() =>
+        public void Automatic_NothingSaved_IsOff()
+        {
+            PlayerPrefs.DeleteKey(HostAddressStore.AutomaticKey);
+            Assert.That(HostAddressStore.Automatic, Is.False);
+        }
+
+        [Test]
+        public void Automatic_SavedChoiceWins()
+        {
+            HostAddressStore.SetAutomatic(true);
             Assert.That(HostAddressStore.Automatic, Is.True);
+            HostAddressStore.SetAutomatic(false);
+            Assert.That(HostAddressStore.Automatic, Is.False);
+        }
+
+        private void SetDefault(string field, string value) =>
+            typeof(HostAddressConfig).GetField(field,
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .SetValue(_config, value);
+
+        [Test]
+        public void ResetToDefaults_SetsBothAddresses_RaisesEvents_KeepsAutomatic()
+        {
+            HostAddressStore.SetAutomatic(true);
+            SetDefault("_defaultHostAddress", "10.1.1.1");
+            SetDefault("_defaultRobotAddress", "10.1.1.2");
+            int host = 0, robot = 0, auto = 0;
+            void OnHost() => host++;
+            void OnRobot() => robot++;
+            void OnAuto() => auto++;
+            HostAddressStore.Changed += OnHost;
+            HostAddressStore.RobotChanged += OnRobot;
+            HostAddressStore.AutomaticChanged += OnAuto;
+            try
+            {
+                HostAddressStore.ResetToDefaults(_config);
+                Assert.That(HostAddressStore.Typed(null), Is.EqualTo("10.1.1.1"));
+                Assert.That(HostAddressStore.TypedRobot(null), Is.EqualTo("10.1.1.2"));
+                Assert.That(HostAddressStore.Automatic, Is.True);
+                Assert.That((host, robot, auto), Is.EqualTo((1, 1, 0)));
+            }
+            finally
+            {
+                HostAddressStore.Changed -= OnHost;
+                HostAddressStore.RobotChanged -= OnRobot;
+                HostAddressStore.AutomaticChanged -= OnAuto;
+            }
+        }
+
+        [Test]
+        public void Config_NewInstance_DefaultsAreLoopback()
+        {
+            Assert.That(_config.DefaultHostAddress, Is.EqualTo("127.0.0.1"));
+            Assert.That(_config.DefaultRobotAddress, Is.EqualTo("127.0.0.1"));
+        }
 
         [Test]
         public void SetAutomatic_Saves_AndRaisesChanged()

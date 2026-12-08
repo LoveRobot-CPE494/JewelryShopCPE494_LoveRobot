@@ -2,7 +2,9 @@ using UnityEngine;
 
 namespace JewelryShop.Storefront
 {
-    /// <summary>Inspector-tuned dimensions for the hand-held magnifying glass.</summary>
+    /// <summary>The hand-held magnifying glass's lens, for the Loupe View. The part sizes apply
+    /// only from the context menu, so parts placed by hand in the prefab keep their pose.
+    /// </summary>
     public class LoupeGeometry : MonoBehaviour
     {
         [SerializeField] private Transform _frontRim;
@@ -17,8 +19,7 @@ namespace JewelryShop.Storefront
         public Transform LensCenter => _frontRim;
         public float LensDiameterM => _lensDiameterM;
 
-        private void OnValidate() => ApplyDimensions();
-
+        [ContextMenu("Apply Dimensions")]
         private void ApplyDimensions()
         {
             if (_frontRim == null || _frontLens == null || _backLens == null || _handle == null)

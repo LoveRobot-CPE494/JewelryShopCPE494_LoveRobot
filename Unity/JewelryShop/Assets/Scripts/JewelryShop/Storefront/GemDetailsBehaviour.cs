@@ -46,12 +46,36 @@ namespace JewelryShop.Storefront
         private bool _isStickCentered = true;
         private RightHandMenuBehaviour _handMenu;
         private CanvasGroup _panelFade;
+        private PanelHeightHold _height;
+        private Vector3 _anchor;
+        private float _sideOffsetUsedM;
 
         /// <summary>The rules; subscribe to its Opened event (004-02, 004-03).</summary>
         public GemDetailsFlow Flow => _flow;
 
         /// <summary>The held Gem Model's transform, or null when nothing is held.</summary>
         public Transform HeldGem => _gem != null ? _gem.transform : null;
+
+        /// <summary>True while the panel is shown for the held Gem Model.</summary>
+        public bool IsShown => _isPanelShown && isActiveAndEnabled;
+
+        /// <summary>True when the panel sits right of the Gem; false when left or hidden.</summary>
+        public bool IsOnRight => IsShown && _isPanelOnRight;
+
+        /// <summary>
+        /// The point next to the held Gem the panel is placed from, already clamped to the
+        /// maximum head distance (#302); Vector3.zero when not shown.
+        /// </summary>
+        public Vector3 Anchor => IsShown ? _anchor : Vector3.zero;
+
+        /// <summary>The head-facing right the panel is offset along; zero when hidden.</summary>
+        public Vector3 Right => IsShown ? _panelRight : Vector3.zero;
+
+        /// <summary>Sideways distance from the anchor to the panel (m); 0 when hidden.</summary>
+        public float SideOffsetM => IsShown ? _sideOffsetUsedM : 0f;
+
+        /// <summary>The side-fade opacity (1 with no fade); 0 when hidden.</summary>
+        public float SideFadeAlpha => !IsShown ? 0f : _panelFade != null ? _panelFade.alpha : 1f;
 
         private bool IsWired => _interactor != null && _panel != null;
 
@@ -164,9 +188,15 @@ namespace JewelryShop.Storefront
             float offsetM = _view != null
                 ? Mathf.Max(_sideOffsetM, _view.WidthM * 0.5f + GemClearanceM)
                 : _sideOffsetM;
+            _anchor = anchor;
+            _sideOffsetUsedM = offsetM;
             float sideM = _isPanelOnRight ? offsetM : -offsetM;
             var panel = _panel.transform;
-            panel.position = anchor + _panelRight * sideM;
+            var position = anchor + _panelRight * sideM;
+            // Left, right and depth follow the Gem; height holds unless the Gem moves far.
+            if (!isAlreadyShown) _height.Reset(position.y);
+            position.y = _height.Next(position.y, Time.unscaledDeltaTime);
+            panel.position = position;
             if (head == null) return;
             var toPanel = panel.position - head.position;
             if (toPanel != Vector3.zero) panel.rotation = Quaternion.LookRotation(toPanel);

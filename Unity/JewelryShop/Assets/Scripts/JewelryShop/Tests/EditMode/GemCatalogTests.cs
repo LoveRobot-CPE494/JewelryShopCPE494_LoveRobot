@@ -27,18 +27,22 @@ namespace JewelryShop.Tests
             Assert.That(keys.Distinct().Count(), Is.EqualTo(CatalogSize), "duplicate Cut + Color");
         }
 
-        [TestCase(GemCut.Round, GemColor.Red, "Ruby", 1.02f, "VS", "Mogok, Myanmar", 45900)]
-        [TestCase(GemCut.Round, GemColor.Blue, "Blue Sapphire", 1.15f, "VVS", "Sri Lanka", 38500)]
+        [TestCase(GemCut.Round, GemColor.Red, "Ruby", 1.02f, "Eye-clean", "Mogok, Myanmar", 45900)]
+        [TestCase(GemCut.Round, GemColor.Blue, "Blue Sapphire", 1.15f, "Eye-clean",
+            "Sri Lanka", 38500)]
         [TestCase(GemCut.Round, GemColor.Clear, "Diamond", 0.50f, "VS1", "Botswana", 52000)]
-        [TestCase(GemCut.Round, GemColor.Pink, "Pink Sapphire", 0.90f, "VS", "Madagascar", 21900)]
+        [TestCase(GemCut.Round, GemColor.Pink, "Pink Sapphire", 0.90f, "Eye-clean",
+            "Madagascar", 21900)]
         [TestCase(GemCut.Round, GemColor.Purple, "Amethyst", 2.10f, "Eye-clean", "Brazil", 3900)]
-        [TestCase(GemCut.Emerald, GemColor.Green, "Emerald", 1.30f, "Eye-clean", "Colombia", 49000)]
-        [TestCase(GemCut.Emerald, GemColor.Yellow, "Yellow Sapphire", 1.50f, "VS",
+        [TestCase(GemCut.Emerald, GemColor.Green, "Emerald", 1.30f, "Slightly included",
+            "Colombia", 49000)]
+        [TestCase(GemCut.Emerald, GemColor.Yellow, "Yellow Sapphire", 1.50f, "Eye-clean",
             "Chanthaburi, Thailand", 27500)]
-        [TestCase(GemCut.Emerald, GemColor.Blue, "London Blue Topaz", 3.00f, "VVS", "Brazil", 4500)]
+        [TestCase(GemCut.Emerald, GemColor.Blue, "London Blue Topaz", 3.00f, "Eye-clean",
+            "Brazil", 4500)]
         [TestCase(GemCut.Emerald, GemColor.Orange, "Citrine", 2.40f, "Eye-clean", "Brazil", 2900)]
-        public void Catalog_EntryForCutAndColor_MatchesTable(GemCut cut, GemColor color, string name,
-            float carat, string clarity, string origin, int priceBaht)
+        public void Catalog_EntryForCutAndColor_MatchesTable(GemCut cut, GemColor color,
+            string name, float carat, string clarity, string origin, int priceBaht)
         {
             var e = Entries().SingleOrDefault(x => x.Key.Equals(new GemKey(cut, color)));
             Assert.That(e, Is.Not.Null, $"{color} {cut}");
@@ -51,21 +55,24 @@ namespace JewelryShop.Tests
         }
 
         private const string NoneVisible = "no inclusions visible to the naked eye";
+        private const string SlightlyVisible =
+            "small inclusions you can see when you look closely";
 
         // 023 spec table: color line, clarity explanation and Inclusions of each Gem.
         [TestCase(GemCut.Round, GemColor.Clear, "", "F", "Excellent", "minor inclusions at 10x",
             "0:3,1:1")]
-        [TestCase(GemCut.Round, GemColor.Blue, "Royal blue", "", "", "minute inclusions at 10x",
+        [TestCase(GemCut.Round, GemColor.Blue, "Deep blue", "", "", NoneVisible,
             "0:2")]
-        [TestCase(GemCut.Emerald, GemColor.Blue, "London blue", "", "",
-            "minute inclusions at 10x", "0:1")]
-        [TestCase(GemCut.Round, GemColor.Red, "Vivid red", "", "", "minor inclusions at 10x",
+        [TestCase(GemCut.Emerald, GemColor.Blue, "London blue", "", "", NoneVisible,
+            "0:1")]
+        [TestCase(GemCut.Round, GemColor.Red, "Deep red", "", "", NoneVisible,
             "2:5")]
-        [TestCase(GemCut.Round, GemColor.Pink, "Vivid pink", "", "", "minor inclusions at 10x",
+        [TestCase(GemCut.Round, GemColor.Pink, "Vivid pink", "", "", NoneVisible,
             "2:4")]
-        [TestCase(GemCut.Emerald, GemColor.Yellow, "Canary yellow", "", "",
-            "minor inclusions at 10x", "2:4")]
-        [TestCase(GemCut.Emerald, GemColor.Green, "Vivid green", "", "", NoneVisible, "3:3,4:1")]
+        [TestCase(GemCut.Emerald, GemColor.Yellow, "Vivid yellow", "", "", NoneVisible,
+            "2:4")]
+        [TestCase(GemCut.Emerald, GemColor.Green, "Vivid green", "", "", SlightlyVisible,
+            "3:3,4:1")]
         [TestCase(GemCut.Emerald, GemColor.Orange, "Golden orange", "", "", NoneVisible, "0:1")]
         [TestCase(GemCut.Round, GemColor.Purple, "Deep purple", "", "", NoneVisible, "0:2")]
         public void Catalog_EntryForCutAndColor_MatchesQualityTable(GemCut cut, GemColor color,
@@ -80,6 +87,25 @@ namespace JewelryShop.Tests
             Assert.That(string.Join(",", e.Inclusions.Select(i => $"{(int)i.Kind}:{i.Count}")),
                 Is.EqualTo(inclusions));
             Assert.That(e.InclusionSeed, Is.Not.Zero);
+        }
+
+        // #463: species, Mohs hardness and treatment of each Gem (the mineral, not the gem name).
+        [TestCase(GemCut.Round, GemColor.Clear, "Diamond (carbon)", "10", "Untreated")]
+        [TestCase(GemCut.Round, GemColor.Blue, "Corundum", "9", "Heated")]
+        [TestCase(GemCut.Round, GemColor.Red, "Corundum", "9", "Heated")]
+        [TestCase(GemCut.Round, GemColor.Pink, "Corundum", "9", "Heated")]
+        [TestCase(GemCut.Emerald, GemColor.Yellow, "Corundum", "9", "Heated")]
+        [TestCase(GemCut.Emerald, GemColor.Green, "Beryl", "7.5–8", "Oiled (minor)")]
+        [TestCase(GemCut.Emerald, GemColor.Blue, "Topaz", "8", "Irradiated, then heated")]
+        [TestCase(GemCut.Emerald, GemColor.Orange, "Quartz", "7", "Heated")]
+        [TestCase(GemCut.Round, GemColor.Purple, "Quartz", "7", "No known treatment")]
+        public void Catalog_EntryForCutAndColor_MatchesSpeciesMohsTreatment(GemCut cut,
+            GemColor color, string species, string mohs, string treatment)
+        {
+            var e = Entries().Single(x => x.Key.Equals(new GemKey(cut, color)));
+            Assert.That(e.Species, Is.EqualTo(species));
+            Assert.That(e.Mohs, Is.EqualTo(mohs));
+            Assert.That(e.Treatment, Is.EqualTo(treatment));
         }
 
         [Test]

@@ -13,7 +13,8 @@ namespace JewelryShop.Teleop
     /// none. The scene camera keeps its normal (plain) background; on Start this script makes it
     /// transparent and turns the AR Camera Manager on, then waits for the camera subsystem to run.
     /// Anything missing, or no running subsystem within the timeout, puts the plain background
-    /// back. The reason is logged once.
+    /// back. The reason is logged once. Once passthrough is confirmed the virtual floor and the
+    /// Touch Plus models are hidden; the plain fallback keeps them (#358, #385).
     /// </summary>
     public sealed class PassthroughController : MonoBehaviour
     {
@@ -29,6 +30,12 @@ namespace JewelryShop.Teleop
         [Tooltip("The virtual floor: hidden while passthrough shows the real one, kept in the "
             + "plain fallback. Unwired: it stays visible and a warning says so.")]
         [SerializeField] private Renderer _virtualFloor;
+
+        [Tooltip("The two Touch Plus models (TouchPlus_Left, TouchPlus_Right): hidden while "
+            + "passthrough shows the real Controllers, kept in the plain fallback so the operator "
+            + "can see the Controllers. Never a Grip Model: it must stay active to track the grip "
+            + "pose Teleop reads (#385). Unwired: it stays visible and a warning says so.")]
+        [SerializeField] private GameObject[] _controllerModels;
 
         [Tooltip("Seconds to wait for the camera subsystem to run before falling back.")]
         [SerializeField] private float _startTimeoutSeconds = 3f;
@@ -71,8 +78,7 @@ namespace JewelryShop.Teleop
                 _xrCamera.clearFlags = plainFlags;
                 _xrCamera.backgroundColor = plainColor;
             }
-            else if (_virtualFloor != null) _virtualFloor.enabled = false;
-            else Debug.LogWarning("[Passthrough] virtual floor not wired; it stays visible.", this);
+            else ApplyVisibility(decision, _virtualFloor, _controllerModels, this);
 #endif
             Log(decision);
         }
@@ -84,6 +90,30 @@ namespace JewelryShop.Teleop
         private static bool IsSessionUnsupported() =>
             ARSession.state == ARSessionState.Unsupported;
 #endif
+
+        /// <summary>With passthrough on, hide the virtual floor and Touch Plus models.</summary>
+        public static void ApplyVisibility(PassthroughDecision decision, Renderer floor,
+            GameObject[] controllerModels, Object context)
+        {
+            if (!decision.IsPassthrough) return;
+
+            if (floor != null) floor.enabled = false;
+            else Debug.LogWarning("[Passthrough] virtual floor not wired; it stays visible.",
+                context);
+
+            if (controllerModels == null || controllerModels.Length == 0)
+            {
+                Debug.LogWarning("[Passthrough] controller models not wired; they stay visible.",
+                    context);
+                return;
+            }
+            foreach (var model in controllerModels)
+            {
+                if (model != null) model.SetActive(false);
+                else Debug.LogWarning(
+                    "[Passthrough] a controller model not wired; it stays visible.", context);
+            }
+        }
 
         private static void Log(PassthroughDecision decision)
         {

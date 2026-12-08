@@ -97,12 +97,12 @@ namespace JewelryShop.Core
             SetState(StaffCallState.Idle);
         }
 
-        /// <summary>Staff: answer the incoming call; Cheryll warps to the Staff Door.</summary>
+        /// <summary>Staff: answer the incoming call; Cheryll goes to the Serving Spot.</summary>
         public void Answer()
         {
             if (_role != StaffCallRole.Staff || State != StaffCallState.Incoming) return;
             _link.Send(StaffCallMessage.Answer);
-            _cheryll.WarpToDoor();
+            _cheryll.GoToServingSpot();
             SetState(StaffCallState.Serving);
         }
 
@@ -145,7 +145,7 @@ namespace JewelryShop.Core
                 _link.Send(StaffCallMessage.CertificateNoGem);
         }
 
-        /// <summary>Either side: end the call and Cheryll jumps back to the Staff Room.</summary>
+        /// <summary>Either side: end the call and Cheryll runs back to the Staff Rest Area.</summary>
         public void HangUp()
         {
             if (!IsCallActive) return;
@@ -225,7 +225,7 @@ namespace JewelryShop.Core
         private void End()
         {
             IsHeld = false;
-            if (_role == StaffCallRole.Staff) _cheryll.WarpToRoom();
+            if (_role == StaffCallRole.Staff) _cheryll.GoToStaffRestArea();
             SetState(StaffCallState.Idle);
         }
 

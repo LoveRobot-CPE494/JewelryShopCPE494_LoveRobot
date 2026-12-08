@@ -47,6 +47,33 @@ namespace JewelryShop.Tests
             // Any error log (nested-manager, NullReference...) fails the test by default.
         }
 
+        [UnityTest]
+        public IEnumerator Host_Start_PutsCheryllAtTheRoomPoint()
+        {
+            var cheryll = new GameObject("Cheryll");
+            var room = new GameObject("Room Point");
+            room.transform.SetPositionAndRotation(new Vector3(5, 0, 7), Quaternion.Euler(0, 90, 0));
+            _linkObject = new GameObject("Staff Link");
+            _linkObject.SetActive(false);
+            var behaviour = _linkObject.AddComponent<StaffLinkBehaviour>();
+            SetField(behaviour, "_role", StaffLinkBehaviour.LinkRole.Host);
+            SetField(behaviour, "_port", (ushort)7793);
+            SetField(behaviour, "_cheryllSource", cheryll.transform);
+            SetField(behaviour, "_cheryllRoomPoint", room.transform);
+            LogAssert.Expect(LogType.Warning, new Regex("status text"));
+            LogAssert.Expect(LogType.Warning, new Regex("Cheryll prefab not wired"));
+            LogAssert.Expect(LogType.Error, new Regex("Customer pose prefab not wired"));
+            LogAssert.Expect(LogType.Log, new Regex("Staff link"));
+
+            _linkObject.SetActive(true);
+            yield return null;
+
+            Assert.That(cheryll.transform.position, Is.EqualTo(room.transform.position));
+            Assert.That(cheryll.transform.rotation.eulerAngles.y, Is.EqualTo(90f).Within(0.01f));
+            Object.Destroy(cheryll);
+            Object.Destroy(room);
+        }
+
 #if UNITY_EDITOR
         [UnityTest]
         public IEnumerator CheryllSpawner_SpawnsOnHost_DisablesReplicaCollider()
@@ -63,9 +90,11 @@ namespace JewelryShop.Tests
             SetField(behaviour, "_port", (ushort)7794);
             SetField(behaviour, "_cheryllPrefab", prefab);
             SetField(behaviour, "_cheryllSource", _linkObject.transform);
-            SetField(behaviour, "_cheryllSpawnPoint", _linkObject.transform);
+            SetField(behaviour, "_servingSpot", _linkObject.transform);
             SetField(behaviour, "_cheryllRoomPoint", _linkObject.transform);
             LogAssert.Expect(LogType.Warning, new Regex("status text"));
+            LogAssert.Expect(LogType.Warning, new Regex("no Storefront Zone"));
+            LogAssert.Expect(LogType.Warning, new Regex("has no runner"));
             LogAssert.Expect(LogType.Error, new Regex("Customer pose prefab not wired"));
             LogAssert.Expect(LogType.Log, new Regex("Staff link"));
 

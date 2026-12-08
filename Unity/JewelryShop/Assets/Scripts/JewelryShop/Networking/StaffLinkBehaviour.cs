@@ -46,9 +46,12 @@ namespace JewelryShop.Networking
         [Tooltip("Networked prefab (has a NetworkObject). Put it on BOTH ends: "
             + "the Quest must know it to show her.")]
         [SerializeField] private GameObject _cheryllPrefab;
-        [Tooltip("Host only: where Answer warps her (the Staff Door).")]
-        [SerializeField] private Transform _cheryllSpawnPoint;
-        [Tooltip("Host only: her spot in the Staff Room; hang-up warps her back here.")]
+        [Tooltip("Host only: where Answer sends her (the Serving Spot in the Storefront).")]
+        [UnityEngine.Serialization.FormerlySerializedAs("_cheryllSpawnPoint")]
+        [SerializeField] private Transform _servingSpot;
+        [Tooltip("Host only: the Storefront zone box; Answer leaves her put while she is inside.")]
+        [SerializeField] private StorefrontZone _storefrontZone;
+        [Tooltip("Host only: the Staff Rest Area (Cheryll Room Point); hang-up warps her here.")]
         [SerializeField] private Transform _cheryllRoomPoint;
         [Tooltip("Host only: the Staff's own Cheryll. The copy spawns on link connect and "
             + "follows her; Answer and hang-up warp her.")]
@@ -150,12 +153,14 @@ namespace JewelryShop.Networking
                 networkManager.AddNetworkPrefab(_cheryllPrefab);
                 if (_role == LinkRole.Host)
                 {
-                    if (_cheryllSpawnPoint == null || _cheryllRoomPoint == null
+                    if (_servingSpot == null || _cheryllRoomPoint == null
                         || _cheryllSource == null)
-                        Debug.LogWarning("StaffLinkBehaviour: Cheryll door point, room point or "
+                        Debug.LogWarning("StaffLinkBehaviour: Cheryll Serving Spot, room point or "
                             + "source not wired; Answer or hang-up will not move her.", this);
-                    _cheryllSpawner = new NetcodeCheryllSpawner(
-                        _cheryllPrefab, _cheryllSpawnPoint, _cheryllRoomPoint, _cheryllSource);
+                    var runner = _cheryllSource != null
+                        ? _cheryllSource.GetComponent<ICheryllRunner>() : null;
+                    _cheryllSpawner = new NetcodeCheryllSpawner(_cheryllPrefab, _servingSpot,
+                        _cheryllRoomPoint, _cheryllSource, _storefrontZone, runner);
                 }
             }
             // Loud on both ends: a client without the prefab registered cannot take the Host's spawn.
@@ -230,6 +235,11 @@ namespace JewelryShop.Networking
 
         private void Start()
         {
+            // She starts Seated on the Rest Seat, link or not; without one, at the Room Point.
+            // An unwired point or source leaves her put (Awake already warned).
+            var runner = _cheryllSource != null ? _cheryllSource.GetComponent<ICheryllRunner>() : null;
+            if (_role == LinkRole.Host && (runner == null || !runner.SitAtRestSeat()))
+                NetcodeCheryllSpawner.Warp(_cheryllSource, _cheryllRoomPoint);
             if (_role == LinkRole.Host || _hasHostAddress) _facade.Connect();
         }
 

@@ -1,0 +1,20 @@
+kind,id,name,x,y,z,r,full
+gem,1,Ruby Round,270,-45,0,0,1
+gem,2,Ruby Oval,270,-15,0,0,1
+gem,3,Sapphire Round,270,15,0,0,1
+gem,4,Sapphire Oval,270,45,0,0,1
+gem,5,Emerald Round,300,-45,0,0,1
+gem,6,Emerald Oval,300,-15,0,0,1
+gem,7,Diamond Round,300,15,0,0,1
+gem,8,Diamond Oval,300,45,0,0,1
+gem,9,Amethyst Round,330,-45,0,0,1
+gem,10,Amethyst Oval,330,-15,0,0,1
+gem,11,Topaz Round,330,15,0,0,1
+gem,12,Topaz Oval,330,45,0,0,1
+drop,,Drop Point,300,90,0,0,
+bow,1,Bow 1,250,-75,0,0,1
+bow,2,Bow 2,250,-105,0,0,1
+bow,3,Bow 3,250,-135,0,0,1
+standby,,Bow Standby,280,-80,60,0,
+bowpoint,,Bow Point,300,-80,40,0,
+bin,,Rod Bin,280,100,40,0,

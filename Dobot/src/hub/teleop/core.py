@@ -46,6 +46,11 @@ STALE_S = 0.5  # a pose older than this is not followed
 # The two-mode pump (ADR-0026): defaults for the Bridge's --suck-do and --blow-do.
 PUMP_SUCK_DO = 9
 PUMP_BLOW_DO = 10
+# The conveyor motor (ADR-0016, ADR-0027): plain on/off on one MG400 output; only the Bridge
+# writes it.
+CONVEYOR_DO = 2  # measured on the real wiring 2026-12-08, not DO1 as ADR-0027 first said
+CONVEYOR_MAX_S = 30.0  # the conveyor goes off this long after the last accepted On
+CONVEYOR_CHECK_S = 1.0  # while on, the arm's mode is read at most this often
 PUMP_MODES = ("suck", "off", "blow")  # off = holding: the Gem Piece stays on by vacuum
 JOG_STEPS_MM = (1, 10, 50)
 PRESET_MAX_SPEED_PCT = 30  # a Preset never moves faster, whatever the speed setting (ADR-0024)
@@ -62,10 +67,16 @@ REASON_OUTSIDE_J1 = "outside J1 limit"
 START_TOLERANCE_MM = 1.0
 PLANNED_PATH_STEP_MM = 20.0  # a Planned Path (ADR-0040) has a point about this far apart
 FLOOR_CLEARANCE_MM = 10.0  # a Planned Path lifts this far over the Floor Surface (ADR-0040)
-REASON_BELOW_CLEARANCE = (
-    "too close to a raised Floor Surface to climb over at 45 deg"
-    f" (under it + {FLOOR_CLEARANCE_MM:g} mm); jog away first"
-)
+
+
+def _reason_below_clearance(clearance_mm: float) -> str:
+    return (
+        "too close to a raised Floor Surface to climb over at 45 deg"
+        f" (under it + {clearance_mm:g} mm); jog away first"
+    )
+
+
+REASON_BELOW_CLEARANCE = _reason_below_clearance(FLOOR_CLEARANCE_MM)
 _HEIGHT_TOLERANCE_MM = 1e-6  # float noise only, in the lift and its clearance check
 
 # Safe workspace. The reach band: the reach limit with no Workspace Map, or while the arm's own
@@ -98,8 +109,8 @@ JOINT_LIMITS_DEG = {
 # Controller to arm mapping. Engage carries the scale; never above 1 (it magnifies tremor).
 MIN_SCALE, MAX_SCALE = 0.25, 1.0
 # The pose the arm reaches at joint angles 0, 0, 0, 0, read from Robot Status on the real MG400
-# on 2026-12-08. Home is a Planned Path here, never a JointMovJ (ADR-0040). Its Z is above the
-# usual Transit Z; the map's Reach Ceiling and Z_MAX_MM refuse it like any point, never clamped.
+# on 2026-12-08. Home is a Planned Path here, never a JointMovJ (ADR-0040). The map's Reach
+# Ceiling and Z_MAX_MM refuse it like any point, never clamped.
 HOME_POSE = (284.6, 0.0, 121.2, 0.0)
 DEFAULT_ROBOT_POSE = (300.0, 0.0, 50.0, 0.0)  # used when the arm pose cannot be read (dry-run)
 _DEFAULT_CONTROLLER_ORIGIN_M = (0.0, 1.0, 0.3)
@@ -173,7 +184,9 @@ class Arm(Protocol):
 class Preset:
     """One Preset Action; `reason` is non-empty when the load check rejected it (ADR-0024).
 
-    A step is ("move", x, y, z, r), ("pump", mode), ("wait", seconds) or ("home",).
+    A step is ("move", x, y, z, r), ("pump", mode), ("wait", seconds) or ("home",); a pack also
+    has ("line", x, y, z, r), ("path", points), ("empty", kind, id) and the progress markers
+    ("gem", n), ("bow",) and ("rod",) (`pack.build_steps`).
     """
 
     id: int
@@ -241,6 +254,16 @@ def _path_points(points: object) -> list[Pose]:
     ]
 
 
+def _pack_progress(run: "_Running") -> dict[str, Any]:
+    # Robot Status `pack`: the last progress marker the run has passed (gem n of m, bow, rod).
+    passed = [step[0] for step in run.preset.steps[: run.index + 1]]
+    if pack.ROD_MARKER in passed:
+        return {"phase": pack.ROD_MARKER}
+    if pack.BOW_MARKER in passed:
+        return {"phase": pack.BOW_MARKER}
+    return {"phase": pack.GEM_MARKER, "n": passed.count(pack.GEM_MARKER), "of": run.of}
+
+
 def _format_position_mm(pose: Pose) -> str:
     return f"({pose[0]:.0f}, {pose[1]:.0f}, {pose[2]:.0f})"
 
@@ -288,9 +311,13 @@ def _along_mm(path: Sequence[Pose]) -> list[float]:
 
 
 def _lifted_path(
-    start: Pose, target: Pose, turn_rad: float, floor_at: Callable[[float, float], float | None]
+    start: Pose,
+    target: Pose,
+    turn_rad: float,
+    floor_at: Callable[[float, float], float | None],
+    clearance_mm: float = FLOOR_CLEARANCE_MM,
 ) -> list[Pose]:
-    # `_planned_path`, lifted wherever the Floor Surface + FLOOR_CLEARANCE_MM is above it
+    # `_planned_path`, lifted wherever the Floor Surface + `clearance_mm` is above it
     # (ADR-0040). The lift rises and falls on 45 deg ramps (1 mm up per mm along the floor) and
     # never moves either end: out of a low start, or into a low target, it ramps at 45 deg from
     # that end, so it may run under the clearance there. With nothing above it the path is
@@ -303,7 +330,7 @@ def _lifted_path(
     line = [_around_base(start, target, turn_rad, i / count) for i in range(count)] + [target]
     along_mm = _along_mm(line)
     need_mm = [
-        -math.inf if (floor_mm := floor_at(x, y)) is None else floor_mm + FLOOR_CLEARANCE_MM
+        -math.inf if (floor_mm := floor_at(x, y)) is None else floor_mm + clearance_mm
         for x, y, *_ in line
     ]
     # The 45 deg ramps: each need also holds, 1 mm lower per mm away, on both sides of it.
@@ -466,6 +493,8 @@ class TeleopCore:
         speed_percent: int = PRESET_MAX_SPEED_PCT,
         suck_do: int = PUMP_SUCK_DO,
         blow_do: int = PUMP_BLOW_DO,
+        conveyor_do: int = CONVEYOR_DO,
+        conveyor_max_s: float = CONVEYOR_MAX_S,
         workspace_map: WorkspaceMap | None = None,
         pack_settings: pack.PackSettings | None = None,
         dry_run: bool = False,
@@ -474,13 +503,17 @@ class TeleopCore:
 
         `speed_percent` is the arm's current speed setting, so a Preset can cap it and restore it.
         `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
+        `conveyor_do` is the conveyor's output; it must differ from the pump's. The conveyor goes
+        off `conveyor_max_s` seconds after the last accepted On.
         `workspace_map`, when given, replaces the reach and Z clamps for every move, Presets
         included; the reach band still refuses while `arm.is_reach_checked` is False.
-        `pack_settings` names the CSV Points File `pack` reads, Transit Z and the waits (ADR-0041).
+        `pack_settings` names the CSV Points File `pack` reads and the waits (ADR-0041).
         A dry run never writes the file, and may pack from an unknown arm pose.
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
+        if conveyor_do in (suck_do, blow_do):
+            raise ValueError(f"the conveyor output must differ from the pump's, DO{conveyor_do}")
         self._arm = arm
         self._clock = clock
         self._workspace_map = workspace_map
@@ -502,6 +535,9 @@ class TeleopCore:
         self._filtered: Pose | None = None
         self._suck_do, self._blow_do = suck_do, blow_do
         self._pump: str | None = None  # None until the first command writes both outputs
+        self._conveyor_do, self._conveyor_max_s = conveyor_do, conveyor_max_s
+        self._conveyor_off_at_s: float | None = None  # None = off; set when an On is accepted
+        self._conveyor_next_check_s = 0.0
         self._controller_origin_m = _DEFAULT_CONTROLLER_ORIGIN_M
         self._yaw_rad = 0.0  # taken at Engage, held until it ends
         self._scale = MAX_SCALE
@@ -549,6 +585,7 @@ class TeleopCore:
         if reason is not None:
             self._last_result = (name, "refused", reason)
             self._safe(lambda _: self._end_preset(), {"type": "pump"})
+        self._watch_conveyor()
         if self._is_speed_capped and self._running is None:  # a stop cancels from the UDP thread
             self._is_speed_capped = False
             self._safe(lambda _: self._arm.set_speed(self._speed), {"type": "speed"})
@@ -577,6 +614,8 @@ class TeleopCore:
             "suction": self._pump == "suck",
             "pump": self._pump or "off",
             "stop_latched": self._is_stopped,
+            "conveyor_on": self._conveyor_off_at_s is not None,
+            "conveyor_s_left": self._conveyor_s_left(),
             "last_command": command,
             "result": result,
             "reason": reason,
@@ -590,12 +629,7 @@ class TeleopCore:
                 "step": preset_run.index + 1,
                 "of": len(preset_run.preset.steps),
             },
-            "pack": pack_run
-            and {
-                "phase": "gem",
-                "n": sum(step[0] == "gem" for step in pack_run.preset.steps[: pack_run.index + 1]),
-                "of": pack_run.of,
-            },
+            "pack": pack_run and _pack_progress(pack_run),
         }
 
     def run(self, sleep: Callable[[float], None] = time.sleep) -> None:
@@ -644,6 +678,54 @@ class TeleopCore:
             self._arm.set_digital_output(self._suck_do, False)
             self._arm.set_digital_output(self._blow_do, False)
         self._pump = mode
+
+    def _conveyor_s_left(self) -> float:
+        if self._conveyor_off_at_s is None:
+            return 0.0
+        return max(0.0, self._conveyor_off_at_s - self._clock())
+
+    def _conveyor_on(self) -> None:
+        if self._arm.get_mode() == "error":
+            raise RefusedError("arm in error")
+        logger.info("[conveyor] on")
+        self._arm.set_digital_output(self._conveyor_do, True)
+        now = self._clock()
+        self._conveyor_off_at_s = now + self._conveyor_max_s
+        self._conveyor_next_check_s = now + CONVEYOR_CHECK_S
+
+    def _conveyor_off(self) -> None:
+        # Due now first: a failed write leaves it reported on, and the next tick's watch retries.
+        if self._conveyor_off_at_s is not None:
+            self._conveyor_off_at_s = min(self._conveyor_off_at_s, self._clock())
+        logger.info("[conveyor] off")
+        self._arm.set_digital_output(self._conveyor_do, False)
+        self._conveyor_off_at_s = None
+
+    def _force_conveyor_off(self) -> None:
+        # For stop, disable and the watch: a failed write never blocks the rest of them.
+        try:
+            self._conveyor_off()
+        except (OSError, RobotError) as error:
+            logger.error("[conveyor] could not switch off: %s; use the real E-stop!", error)
+
+    def _watch_conveyor(self) -> None:
+        off_at = self._conveyor_off_at_s
+        if off_at is None:
+            return
+        now = self._clock()
+        if now >= off_at:
+            logger.warning("[conveyor] time cap reached or an off is due, off")
+            self._force_conveyor_off()
+        elif now >= self._conveyor_next_check_s:
+            self._conveyor_next_check_s = now + CONVEYOR_CHECK_S
+            try:
+                is_error = self._arm.get_mode() == "error"
+            except (OSError, RobotError) as error:
+                logger.warning("[conveyor] could not read the arm mode: %s", error)
+                return
+            if is_error:
+                logger.warning("[conveyor] arm in error, off")
+                self._force_conveyor_off()
 
     def _end_preset(self) -> None:
         # A Preset that ends, fails or is cancelled never leaves the pump on; a stop does this on
@@ -706,9 +788,12 @@ class TeleopCore:
         self._running = _Running(preset, kind=kind, of=of)
         logger.info("[%s] %d %s started", kind, preset.id, preset.name)
 
-    def _pack_point_refusal(self, target: Pose) -> str | None:
-        # A pack point is refused, never clamped (ADR-0041): with no map the reach band, Z and R
-        # limits refuse it; with a map the map does, as for a move_to.
+    def pack_point_refusal(self, target: Pose) -> str | None:
+        """Return why `pack` refuses this point (teach mode warns with it), or None.
+
+        A pack point is refused, never clamped (ADR-0041): with no map the reach band, Z and R
+        limits refuse it; with a map the map does, as for a move_to.
+        """
         _check_finite(*target)
         if not R_MIN_DEG <= target[3] <= R_MAX_DEG:  # with a map too: a move clamps R
             return f"r={target[3]:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg"
@@ -732,42 +817,88 @@ class TeleopCore:
         raise RefusedError("pose unreadable")
 
     def _start_pack(self, event: dict[str, Any]) -> None:
-        wanted, bow = event.get("gems"), event.get("bow", False)
+        wanted, bow = event.get("gems"), event.get("bow", True)
         if (
             not isinstance(wanted, list)
             or not wanted
             or not all(type(g) is int or (isinstance(g, str) and g) for g in wanted)
         ):
             raise ValueError("gems must be a list of Tray Hole ids or names")
-        if type(bow) is not bool:
-            raise ValueError("bow must be true or false")
-        if bow:
-            raise RefusedError("bow is not supported yet")  # #456
+        # `bow`: true (the lowest full Bow Spot), false (none), or one spot's id or name.
+        is_spot = type(bow) is int or (isinstance(bow, str) and bow != "")
+        if type(bow) is not bool and not is_spot:
+            raise ValueError("bow must be true, false, or a Bow Spot id or name")
         self._check_can_start()
         settings = self._pack
         if settings is None:
             raise RefusedError("no points file")
         try:
             points = pack.load_points(settings.points_file)
-            pack.check_geometry(
-                points, settings.transit_z_mm, self._pack_point_refusal, self._segment_refusal
-            )
+            pack.check_geometry(points, self._pack_solver_refusal, self._segment_refusal)
             gems = pack.pick_gems(points, wanted)
+            bow_spot = pack.pick_bow(points, bow if is_spot else None) if bow else None
             if not self._is_dry_run:
                 pack.check_writable(settings.points_file)  # before any motion
+            start = self._pack_start_pose()
+            # Every leg planned and checked now, before any motion; Home is planned when reached.
+            steps = pack.build_steps(
+                points,
+                gems,
+                settings,
+                start,
+                self._pack_leg,
+                self._pack_line_refusal,
+                self._pack_solver_refusal,
+                empty_clearance_mm=FLOOR_CLEARANCE_MM,
+                bow=bow_spot,
+            )
         except pack.PackError as error:
             raise RefusedError(str(error)) from None
-        first_stop = gems[0].at(settings.transit_z_mm)
-        if reason := self._segment_refusal(self._pack_start_pose(), first_stop):
-            raise RefusedError(f"first leg: {reason}")
-        steps = pack.build_steps(points, gems, settings)
         self._start_run(Preset(0, "pack", steps), kind="pack", of=len(gems))
 
-    def _mark_empty(self, gem_id: int) -> None:
+    def _pack_solver_refusal(self, target: Pose) -> str | None:
+        # A pack point: `pack_point_refusal`, then the arm's own solver (None while it is off).
+        return self.pack_point_refusal(target) or self._arm.check_reach(*target)
+
+    def _pack_leg(self, start: Pose, target: Pose, clearance_mm: float) -> list[Pose]:
+        # One pack leg as a checked Planned Path keeping `clearance_mm` over the Floor Surface.
+        # Every point is also asked of the arm's solver.
+        try:
+            points = self._plan_from(start, target, clearance_mm)
+        except RefusedError as error:
+            raise pack.PackError(str(error)) from None
+        for index, point in enumerate(points):
+            if reason := self._arm.check_reach(*point):
+                raise pack.PackError(f"point {index} {_format_position_mm(point)}: {reason}")
+        return points
+
+    def _pack_line_refusal(self, start: Pose, end: Pose, clearance_mm: float | None) -> str | None:
+        # A straight pack MovL (a climb, a descent, the push-out, the pull-in): both ends and the
+        # line between, as pack points and a leg, and nowhere under the Floor Surface plus
+        # `clearance_mm` (None: the gem's own vertical in its hole, which ends on the floor).
+        reason = (
+            self._pack_solver_refusal(start)
+            or self._pack_solver_refusal(end)
+            or self._segment_refusal(start, end)
+        )
+        if reason or clearance_mm is None:
+            return reason
+        samples = max(1, math.ceil(math.dist(start[:3], end[:3]) / MOVE_PATH_SAMPLE_MM))
+        for sample in range(samples + 1):
+            x, y, z, _ = (
+                from_value + (to_value - from_value) * sample / samples
+                for from_value, to_value in zip(start, end, strict=True)
+            )
+            if self._is_under_clearance(x, y, z, clearance_mm):
+                position = _format_position_mm((x, y, z, 0.0))
+                return f"{position} is under the Floor Surface + {clearance_mm:g} mm"
+        return None
+
+    def _mark_empty(self, kind: str, spot_id: int) -> None:
         # Written before the lift: a miss cannot be sensed, so the file must never say "full" for
         # a hole the arm has left. If the write fails nothing lifts: the run ends, the pump goes
         # off and the gem falls back into its own hole.
-        self._write_full(False, ("gem", gem_id))
+        self._write_full(False, (kind, spot_id))
 
     def _refill(self) -> None:
         self._check_not_running()
@@ -800,17 +931,19 @@ class TeleopCore:
         step = run.preset.steps[run.index]
         if self._is_stopped:  # a stop may land from the UDP thread between ticks
             return
-        if step[0] in ("move", "line", "home"):
+        if step[0] in ("move", "line", "path", "home"):
             self._check_not_dragging()  # tick() ends the Preset on this refusal
         if step[0] == "move":
             self._arm.move_path(self._plan(self._bounded(*step[1:])))
         elif step[0] == "line":  # a pack leg: a straight MovL, so the checked line is the path
             self._arm.move_path([self._checked_target(*step[1:])])
+        elif step[0] == "path":  # a pack leg: the Planned Path checked when the pack started
+            self._arm.move_path(list(step[1]))
         elif step[0] == "pump":
             self._set_pump(step[1])
         elif step[0] == "empty":
-            self._mark_empty(step[1])
-        elif step[0] == "gem":
+            self._mark_empty(step[1], step[2])
+        elif step[0] in pack.PROGRESS_MARKERS:
             pass  # a pack's progress marker
         elif step[0] == "wait":
             run.until = self._clock() + step[1]
@@ -862,13 +995,20 @@ class TeleopCore:
     def _plan(self, target: Pose) -> list[Pose]:
         # The checked Planned Path to the target (RefusedError when none works), also for a Preset
         # step, which is not a move_to and so skips `_check_can_move`.
-        start = self._planning_start()
+        return self._plan_from(self._planning_start(), target)
+
+    def _plan_from(
+        self, start: Pose, target: Pose, clearance_mm: float = FLOOR_CLEARANCE_MM
+    ) -> list[Pose]:
+        # The checked Planned Path from `start`, keeping `clearance_mm` over the Floor Surface.
         if reason := self._point_refusal(start, is_start=True):
             raise RefusedError(f"start {_format_position_mm(start)}: {reason}; jog out first")
         first_reason: str | None = None
         for turn_rad in _turns_rad(start, target):
-            points = self._path_over_map(start, target, turn_rad)
-            reason = self._path_refusal(start, points) or self._clearance_refusal(start, points)
+            points = self._path_over_map(start, target, turn_rad, clearance_mm)
+            reason = self._path_refusal(start, points) or self._clearance_refusal(
+                start, points, clearance_mm
+            )
             if reason is None:
                 break
             first_reason = first_reason or reason
@@ -876,25 +1016,33 @@ class TeleopCore:
             raise RefusedError(first_reason)
         return points
 
-    def _path_over_map(self, start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
+    def _path_over_map(
+        self, start: Pose, target: Pose, turn_rad: float, clearance_mm: float
+    ) -> list[Pose]:
         if self._workspace_map is None:
             return _planned_path(start, target, turn_rad)
-        return _lifted_path(start, target, turn_rad, self._workspace_map.floor_height)
+        return _lifted_path(start, target, turn_rad, self._workspace_map.floor_height, clearance_mm)
 
-    def _clearance_refusal(self, start: Pose, points: list[Pose]) -> str | None:
+    def _is_under_clearance(
+        self, x_mm: float, y_mm: float, z_mm: float, clearance_mm: float
+    ) -> bool:
+        # Below the Floor Surface + `clearance_mm`; never with no map or where it has no floor.
+        if self._workspace_map is None:
+            return False
+        floor_mm = self._workspace_map.floor_height(x_mm, y_mm)
+        return floor_mm is not None and z_mm < floor_mm + clearance_mm - _HEIGHT_TOLERANCE_MM
+
+    def _clearance_refusal(
+        self, start: Pose, points: list[Pose], clearance_mm: float
+    ) -> str | None:
         # No point under the Floor Surface + clearance, except on the climb out of a start, or
         # the descent into a target, that is itself under it (ADR-0040): the points from that end
         # on or over its 45 deg ramp. A lift too close to a clear end to rise over the Floor
         # Surface + clearance at 45 deg ends up here, when the map's own check lets it pass.
         if self._workspace_map is None:
             return None
-        floor_at = self._workspace_map.floor_height
         path = [start, *points]
-        low_flags = [
-            (floor_mm := floor_at(x, y)) is not None
-            and z < floor_mm + FLOOR_CLEARANCE_MM - _HEIGHT_TOLERANCE_MM
-            for x, y, z, _ in path
-        ]
+        low_flags = [self._is_under_clearance(x, y, z, clearance_mm) for x, y, z, _ in path]
         along_mm = _along_mm(path)
         climb_end_index, descent_start_index = 0, len(path)
         while (
@@ -915,7 +1063,8 @@ class TeleopCore:
         for index in range(climb_end_index, descent_start_index):
             if low_flags[index]:  # path index 0 is the start, never refused here
                 point = path[index]
-                return f"point {index - 1} {_format_position_mm(point)}: {REASON_BELOW_CLEARANCE}"
+                reason = _reason_below_clearance(clearance_mm)
+                return f"point {index - 1} {_format_position_mm(point)}: {reason}"
         return None
 
     def _planning_start(self) -> Pose:
@@ -1042,6 +1191,7 @@ class TeleopCore:
             logger.info("[calibrate] Controller origin = %s", self._controller_origin_m)
         elif kind == "stop":
             self._halt()  # the arm was reset in receive(); outputs stay on this thread
+            self._force_conveyor_off()
             self._set_pump("off")
         elif kind in ("pump", "grip"):
             if kind == "pump":
@@ -1051,6 +1201,14 @@ class TeleopCore:
             if not self._is_engaged:
                 raise RefusedError("not engaged")
             self._set_pump(mode)
+        elif kind == "conveyor":
+            is_on = event.get("on")
+            if type(is_on) is not bool:
+                raise ValueError(f"conveyor on must be true or false, got {is_on!r}")
+            if is_on:
+                self._conveyor_on()
+            else:
+                self._conveyor_off()
         elif kind == "home":
             self._move_planned(*HOME_POSE)
             self._restart_motion()
@@ -1084,6 +1242,7 @@ class TeleopCore:
             try:
                 self._arm.disable()  # first: a failed output write never blocks it
             finally:
+                self._force_conveyor_off()
                 self._set_pump("off")  # and the pump holds even when disable fails
         elif kind == "clear_error":
             self._arm.clear_error()

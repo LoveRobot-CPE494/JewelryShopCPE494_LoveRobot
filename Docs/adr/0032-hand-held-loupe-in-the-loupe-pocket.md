@@ -4,6 +4,10 @@ status: accepted
 
 # The Loupe is hand-held and rides in the Loupe Pocket
 
+Amended by [ADR-0044](0044-customers-belongings-receipt-pocket-belongings-menu.md): a Loupe held in one hand cannot be taken by the other, and it is also in the Belongings Menu.
+
+Amended by [ADR-0043](0043-loupe-view-halo-ring-depth-stages-facing-arc.md): the copy is now 90% to 150% of the lens, and Callouts sit on a Halo Ring by Depth Stage and Facing Arc, at most three at once, instead of fanning out up to six.
+
 Decided (grill, 2026-12-03; amended 2026-12-05). [ADR-0029](0029-loupe-view-enlarged-gem-with-generated-inclusions.md) rejected a hand-held loupe because it needed a second camera and two hands. Both Controllers now work ([ADR-0021](0021-two-controllers-in-the-storefront.md)), and the Loupe View needs no camera: it stays an enlarged copy. So the **Loupe** is now an object the Customer carries in the **Loupe Pocket** (left shirt pocket), like a tool pulled from the body in Half-Life: Alyx: Gem Model in the right hand, Loupe in the left.
 
 Decided:

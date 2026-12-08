@@ -95,9 +95,9 @@ adds its own rules on top. The prompt contains:
   1. `tdd`, red → green → **refactor**. Skip only for a change with no new or changed logic (a
      rename, doc, constant, `[SerializeField]` with no behaviour) and report
      `tdd skipped: no logic change: <why>`.
-  2. **Run the tests** for the area and observe the result. Unity: follow
-     `Docs/unity/TESTING.md` (Test Runner through `unity-mcp` when the Editor is open, batchmode
-     when it is closed).
+  2. **Run the scoped tests** for the change and observe the result. Unity: follow
+     `Docs/unity/TESTING.md` § Scope for which fixtures, then its runner (`unity-mcp` when the
+     Editor is open, batchmode when it is closed).
   3. **No `code-review`.** Self-check the diff; the main session reviews once, later (step 6).
 
   If a skill is missing, apply its discipline by hand, still run tests and self-check, and mark

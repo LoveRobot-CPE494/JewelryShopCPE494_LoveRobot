@@ -111,5 +111,14 @@ namespace JewelryShop.Tests
             Assert.That(pad.TryCommit(out var address), Is.True);
             Assert.That(address, Is.EqualTo("10.0.0.5"));
         }
+
+        [Test]
+        public void OwnAddressLine_AddressOrNone_ShowsAddressOrFallback()
+        {
+            Assert.That(SettingsScreenText.OwnAddressLine("192.168.1.42"),
+                Is.EqualTo("This headset: 192.168.1.42"));
+            Assert.That(SettingsScreenText.OwnAddressLine(null),
+                Is.EqualTo("This headset: no LAN address"));
+        }
     }
 }

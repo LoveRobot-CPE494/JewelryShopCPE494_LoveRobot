@@ -7,13 +7,27 @@ using UniVRM10;
 
 namespace JewelryShop.StaffConsole
 {
-    /// <summary>Keeps Cheryll's skirt draped through strides, jumps and bows.</summary>
+    /// <summary>Keeps Cheryll's (and Alice's) skirt draped through strides, jumps and bows.
+    /// Without a <see cref="StaffConsoleMovement"/> it reads the jump from the Animator's
+    /// "Jump" tag.</summary>
     [DefaultExecutionOrder(10990)] // Apply the pose before Vrm10Instance solves the springs.
     public sealed class StaffConsoleJumpSkirt : MonoBehaviour
     {
         private const float BustJumpSwingDegrees = 2f;
         private const float BustJumpMinimumDrag = 0.8f;
+        private const float SeatDrapePerSecond = 3f; // about the Seated cross-fade time
+        // The seat capsule: top 8 cm under the hips (the bench surface in Sitting_Idle), as deep
+        // as the bench (40 cm) and centred 5 cm behind the hips.
+        private const float SeatColliderRadiusMeters = 0.2f;
+        private const float SeatColliderHalfWidthMeters = 0.6f;
+        private const float SeatTopBelowHipsMeters = 0.08f;
+        private const float SeatColliderBehindHipsMeters = 0.05f;
+        private const float ParkedSeatColliderMeters = 10f; // standing: far below her feet
+        private const float SeatedSkirtStiffness = 0.4f;
+        private const float SeatedFrontSkirtStiffness = 0.2f;
+        private const float SeatedSkirtDrag = 0.4f;
         private static readonly int s_runBlend = Animator.StringToHash("RunBlend");
+        private static readonly int s_seatedState = Animator.StringToHash("Base Layer.Seated");
 
         [SerializeField] private Vrm10Instance _avatar;
         [SerializeField] private StaffConsoleMovement _movement;
@@ -29,8 +43,14 @@ namespace JewelryShop.StaffConsole
         private IVrm10SpringBoneRuntime _springs;
         private SkirtSettings _skirt;
         private bool _isLimited;
+        private bool _hasRunBlend;
         private float _jumpFlareDegrees;
         private float _runClearanceMeters;
+        private float _seatWeight;
+        private VRM10SpringBoneJoint[] _frontSkirtJoints;
+        private Transform _seatCollider;
+        private bool _isSeatDraped;
+        private (Transform Joint, Quaternion LocalRotation)[] _seatedPose;
 
         private void Awake()
         {
@@ -46,6 +66,9 @@ namespace JewelryShop.StaffConsole
                 return;
             }
 
+            // Alice (the Customer Avatar) has no RunBlend; she never runs.
+            _hasRunBlend = _animator.parameters.Any(p =>
+                p.nameHash == s_runBlend && p.type == AnimatorControllerParameterType.Float);
             _leftKnee = _avatar.Humanoid.LeftLowerLeg;
             _rightKnee = _avatar.Humanoid.RightLowerLeg;
             var chains = _avatar.SpringBone.Springs
@@ -68,6 +91,14 @@ namespace JewelryShop.StaffConsole
                 .Where(joint => joint != null)
                 .Distinct()
                 .ToArray();
+            _frontSkirtJoints = chains.Where(IsFrontChain)
+                .SelectMany(chain => chain.Joints)
+                .Where(joint => joint != null)
+                .ToArray();
+            if (chains.Length > 0)
+                AddSeatCollider(chains.Where(chain => !IsFrontChain(chain)));
+            _seatedPose = SeatedPoseOf(_skirtJoints);
+            gameObject.AddComponent<StaffConsoleSeatedSkirtLock>().Init(this);
 
             if (_anchors.Length == 0)
             {
@@ -76,8 +107,97 @@ namespace JewelryShop.StaffConsole
             }
         }
 
+        private static bool IsFrontChain(Vrm10InstanceSpringBone.Spring chain) =>
+            chain.Joints[0].name.Contains("Front"); // VRoid names: J_Sec_L_SkirtFront1_01
+
+        // A bench-shaped capsule under her seat. Back and side panels rest on it and fold over
+        // its edges; the front panels skip it to fall over the knees.
+        private void AddSeatCollider(System.Collections.Generic.IEnumerable<Vrm10InstanceSpringBone.Spring> chains)
+        {
+            _seatCollider = new GameObject("Skirt Seat Collider").transform;
+            _seatCollider.SetParent(transform, false);
+            ParkSeatCollider();
+            var collider = _seatCollider.gameObject.AddComponent<VRM10SpringBoneCollider>();
+            collider.ColliderType = VRM10SpringBoneColliderTypes.Capsule;
+            collider.Radius = SeatColliderRadiusMeters;
+            collider.Offset = Vector3.left * SeatColliderHalfWidthMeters;
+            collider.Tail = Vector3.right * SeatColliderHalfWidthMeters;
+            var group = _seatCollider.gameObject.AddComponent<VRM10SpringBoneColliderGroup>();
+            group.Name = "Seat";
+            group.Colliders.Add(collider);
+            _avatar.SpringBone.ColliderGroups.Add(group);
+            foreach (var chain in chains)
+                chain.ColliderGroups.Add(group);
+        }
+
+        private void Start()
+        {
+            // The runtime may already be built from the avatar's springs: rebuild it with the seat.
+            if (_seatCollider != null)
+                _avatar.Runtime.SpringBone.ReconstructSpringBone();
+        }
+
+        private void ParkSeatCollider() =>
+            _seatCollider.localPosition = Vector3.down * ParkedSeatColliderMeters;
+
+        // The Seated Skirt Lock: the joints the config's captured pose names. Empty (no lock,
+        // the springs drape alone) without a config or a capture.
+        private (Transform, Quaternion)[] SeatedPoseOf(VRM10SpringBoneJoint[] joints)
+        {
+            if (_skirtConfig == null)
+                return new (Transform, Quaternion)[0];
+            var byName = joints.GroupBy(joint => joint.name)
+                .ToDictionary(group => group.Key, group => group.First().transform);
+            var pose = _skirtConfig.SeatedPose
+                .Where(entry => byName.ContainsKey(entry.Joint))
+                .Select(entry => (byName[entry.Joint], entry.LocalRotation))
+                .ToArray();
+            if (pose.Length < _skirtConfig.SeatedPose.Count)
+                Debug.LogWarning("Some Seated Skirt Lock joints are not on this avatar.", this);
+            return pose;
+        }
+
+        /// <summary>0 standing, 1 fully seated (ramps over the Seated cross-fade).</summary>
+        internal float SeatWeight => _seatWeight;
+
+        /// <summary>The Seated Skirt Lock shape that <see cref="StaffConsoleSeatedSkirtLock"/>
+        /// holds while seated.</summary>
+        internal (Transform Joint, Quaternion LocalRotation)[] SeatedPose => _seatedPose;
+
+#if UNITY_EDITOR
+        // Seated in Play Mode with the skirt looking right: store its shape as the lock.
+        [ContextMenu("Capture Seated Skirt Pose")]
+        private void CaptureSeatedPose()
+        {
+            if (!Application.isPlaying || _skirtConfig == null || _skirtJoints == null)
+            {
+                Debug.LogWarning("Capture the seated skirt in Play Mode, with a Skirt Config.",
+                    this);
+                return;
+            }
+            _skirtConfig.SetSeatedPose(_skirtJoints.Select(joint => new SeatedSkirtJoint
+            {
+                Joint = joint.name,
+                LocalRotation = joint.transform.localRotation,
+            }).ToArray());
+            UnityEditor.EditorUtility.SetDirty(_skirtConfig);
+            UnityEditor.AssetDatabase.SaveAssets();
+            _seatedPose = SeatedPoseOf(_skirtJoints);
+            Debug.Log($"Captured {_seatedPose.Length} seated skirt joints.", this);
+        }
+#endif
+
         private void LateUpdate()
         {
+            // Seated (also on the Storefront replica, via the synced Seated state).
+            var current = _animator.GetCurrentAnimatorStateInfo(0);
+            var next = _animator.GetNextAnimatorStateInfo(0);
+            var isSeated = _animator.IsInTransition(0) ? next.fullPathHash == s_seatedState :
+                current.fullPathHash == s_seatedState;
+            _seatWeight = Mathf.MoveTowards(_seatWeight, isSeated ? 1f : 0f,
+                SeatDrapePerSecond * Time.deltaTime);
+            UpdateSeatDrape(isSeated);
+
             // The Storefront replica gets its jump state and run blend through NetworkAnimator.
             var isJumping = _movement != null ? _movement.IsJumping :
                 _animator.GetCurrentAnimatorStateInfo(0).IsTag("Jump") ||
@@ -85,7 +205,8 @@ namespace JewelryShop.StaffConsole
             var flareStepDegrees = _skirt.FlareSpeedDegreesPerSecond * Time.deltaTime;
             _jumpFlareDegrees = Mathf.MoveTowards(_jumpFlareDegrees,
                 isJumping ? _skirt.FlareDegrees : 0f, flareStepDegrees);
-            var runWeight = _movement != null ? _movement.RunBlend : _animator.GetFloat(s_runBlend);
+            var runWeight = _movement != null ? _movement.RunBlend :
+                _hasRunBlend ? _animator.GetFloat(s_runBlend) : 0f;
             var kneeLeadMeters = _leftKnee != null && _rightKnee != null ? Mathf.Max(
                 Vector3.Dot(_leftKnee.position - _hips.position, transform.forward),
                 Vector3.Dot(_rightKnee.position - _hips.position, transform.forward)) : 0f;
@@ -146,7 +267,62 @@ namespace JewelryShop.StaffConsole
                     }
                 }
 
+                // Seated: the front folds forward and lifts over the lap so the fabric closes
+                // over the thighs. Riding the thighs instead flares the front open and flips
+                // the back up behind her.
+                if (_seatWeight > 0f)
+                {
+                    var radial = new Vector3(pose.position.x, 0f, pose.position.z);
+                    if (radial.sqrMagnitude > 0.0001f)
+                    {
+                        var outward = hipsRotation * radial.normalized;
+                        var frontWeight = Mathf.Clamp01(Vector3.Dot(transform.forward, outward));
+                        position += Vector3.up *
+                            (_skirt.SeatDrapeLiftMeters * frontWeight * _seatWeight);
+                        rotation = Quaternion.AngleAxis(
+                            -_skirt.SeatDrapeDegrees * frontWeight * _seatWeight,
+                            transform.right) * rotation;
+                    }
+                }
+
                 bone.SetPositionAndRotation(position, rotation);
+            }
+        }
+
+        // Seated, gravity drapes the skirt: the back and sides over the seat capsule, the front
+        // over the thighs and down past the knees.
+        private void UpdateSeatDrape(bool isSeated)
+        {
+            if (_seatCollider != null)
+            {
+                if (isSeated)
+                    _seatCollider.SetPositionAndRotation(_hips.position -
+                        Vector3.up * (SeatTopBelowHipsMeters + SeatColliderRadiusMeters) -
+                        transform.forward * SeatColliderBehindHipsMeters, transform.rotation);
+                else
+                    ParkSeatCollider();
+            }
+
+            if (isSeated == _isSeatDraped)
+                return;
+            _isSeatDraped = isSeated;
+            _springs = _avatar.Runtime.SpringBone;
+            foreach (var joint in _skirtJoints)
+            {
+                if (!isSeated)
+                {
+                    _springs.SetJointLevel(joint.transform, joint.Blittable);
+                    continue;
+                }
+
+                var isFront = _frontSkirtJoints.Contains(joint);
+                var normal = joint.Blittable;
+                _springs.SetJointLevel(joint.transform, new BlittableJointMutable(
+                    isFront ? SeatedFrontSkirtStiffness : SeatedSkirtStiffness,
+                    isFront ? _skirt.SeatFrontGravityPower : _skirt.SeatGravityPower,
+                    normal.gravityDir, SeatedSkirtDrag, normal.radius,
+                    (float)normal.anglelimitType, normal.anglelimit1, normal.anglelimit2,
+                    normal.anglelimitOffset));
             }
         }
 
@@ -164,6 +340,9 @@ namespace JewelryShop.StaffConsole
         private void OnDisable()
         {
             _runClearanceMeters = 0f;
+            _seatWeight = 0f;
+            if (_isSeatDraped)
+                UpdateSeatDrape(false);
             RestoreJumpLimits();
             if (_anchors == null)
                 return;
