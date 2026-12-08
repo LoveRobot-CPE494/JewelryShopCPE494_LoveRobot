@@ -18,7 +18,7 @@ EDGE = ((150.0, -60.0), (260.0, -60.0), (260.0, 60.0), (150.0, 60.0))
 FARTHEST_MM = math.hypot(260.0, 60.0)
 
 
-TRANSIT_Z_MM = 100.0  # between the floor (10) + hover (5) and Z_MAX (150)
+TRANSIT_Z_MM = 100.0  # between the floor (10) + hover (10) and Z_MAX (150)
 
 
 def small_plan() -> list[Step]:
@@ -92,14 +92,14 @@ def test_floor_far_from_any_point_is_filled_so_it_is_swept_not_skipped() -> None
     assert all(step.z_mm == sweep.HOVER_MM for step in points(plan))
 
 
-def test_z_is_5_mm_above_the_floor_surface_from_the_map() -> None:
+def test_z_is_the_hover_above_the_floor_surface_from_the_map() -> None:
     content = maps.map_file(FLOOR, edge=EDGE)
     workspace_map = maps.build(FLOOR, edge=EDGE)
     for step in points(sweep.plan_sweep(content, TRANSIT_Z_MM)):
         floor_mm = workspace_map.floor_height(step.x_mm, step.y_mm)
         assert floor_mm is not None and step.z_mm == floor_mm + sweep.HOVER_MM
-    assert sweep.HOVER_MM == 5.0
-    assert points(small_plan())[0].z_mm == 15.0  # floor 10 mm + 5 mm hover
+    assert sweep.HOVER_MM == 10.0
+    assert points(small_plan())[0].z_mm == 20.0  # floor 10 mm + 10 mm hover
 
 
 def test_a_row_is_one_stretch_and_a_skipped_point_splits_it(
@@ -346,6 +346,18 @@ def test_a_refused_segment_splits_there_and_drops_no_point() -> None:
     assert ended == ""
     xyz = [(s.x_mm, s.y_mm, s.z_mm) for s in steps]
     assert sent_paths(bridge) == [xyz, xyz[:4], xyz[4:]]
+    assert [r.result for r in records if r.step.kind == KIND_POINT] == ["done"] * 10
+
+
+def test_a_refused_segment_at_the_last_point_leaves_no_empty_stretch() -> None:
+    # No segment starts at the last point; were one named there, nothing is left after it.
+    steps = line(10)
+    bridge = FakeBridge()
+    bridge.refuse_path = {0: "segment 9: below Floor Surface"}
+    records, ended = run(bridge, steps)
+    assert ended == ""
+    xyz = [(s.x_mm, s.y_mm, s.z_mm) for s in steps]
+    assert sent_paths(bridge) == [xyz, xyz]
     assert [r.result for r in records if r.step.kind == KIND_POINT] == ["done"] * 10
 
 
@@ -648,7 +660,7 @@ def test_transit_z_bounds_include_the_exact_boundaries() -> None:
     assert sweep.transit_z_problem(content, float("nan"))
 
 
-@pytest.mark.parametrize("flags", [[], ["--transit-z", "14.9"], ["--transit-z", "150.1"]])
+@pytest.mark.parametrize("flags", [[], ["--transit-z", "19.9"], ["--transit-z", "150.1"]])
 def test_main_refuses_a_missing_or_out_of_bounds_transit_z_before_any_message(
     flags: list[str],
     tmp_path: Path,
@@ -668,7 +680,7 @@ def test_main_refuses_a_missing_or_out_of_bounds_transit_z_before_any_message(
     assert "transit-z" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("value", ["15", "150"])
+@pytest.mark.parametrize("value", ["20", "150"])  # floor 10 + 10 mm hover, Z_MAX
 def test_main_accepts_the_boundary_transit_z(value: str, tmp_path: Path) -> None:
     path = tmp_path / "map.json"
     save_map_file(path, maps.map_file(FLOOR, edge=EDGE))
@@ -693,3 +705,68 @@ def test_later_waits_keep_the_move_timeout_not_the_first_status_one() -> None:
     _, ended = run(bridge, sweep.limit_plan(small_plan(), 5), move_timeout_s=10.0)
     assert "no answer to a move_to in 10 s" in ended
     assert bridge.now > sweep.FIRST_STATUS_TIMEOUT_S
+
+
+# Unmeasured Edge (ADR-0042): near a steep triangle the sweep hovers above its highest corner.
+
+STEEP = (
+    (0.0, 0.0, 10.0),
+    (40.0, 0.0, 60.0),
+    (0.0, 40.0, 10.0),
+)  # a box top at 60 over a table at 10
+GENTLE = ((0.0, 0.0, 10.0), (40.0, 0.0, 14.0), (0.0, 40.0, 10.0))  # rises 4 mm: within the hover
+
+
+def point(x_mm: float, y_mm: float, z_mm: float = 15.0, row: int = 0) -> Step:
+    return Step(KIND_POINT, row, x_mm, y_mm, z_mm, math.hypot(x_mm, y_mm))
+
+
+def test_a_point_inside_a_steep_triangle_hovers_above_its_highest_corner() -> None:
+    lifted = sweep.lift_over_unmeasured_edges([point(10.0, 10.0)], [STEEP])
+
+    assert lifted[0].z_mm == 60.0 + sweep.HOVER_MM
+
+
+def test_a_triangle_that_rises_less_than_the_hover_changes_nothing() -> None:
+    steps = [point(10.0, 10.0)]
+
+    assert sweep.lift_over_unmeasured_edges(steps, [GENTLE]) == steps
+
+
+def test_both_ends_of_a_line_across_a_steep_triangle_are_lifted() -> None:
+    # Neither point is inside the triangle; the line between them crosses it.
+    steps = [point(10.0, -10.0), point(10.0, 50.0)]
+
+    lifted = sweep.lift_over_unmeasured_edges(steps, [STEEP])
+
+    assert [step.z_mm for step in lifted] == [70.0, 70.0]
+
+
+def test_no_line_joins_points_of_different_rows_or_across_a_skipped_point() -> None:
+    skipped = Step(KIND_SKIPPED, 0, 10.0, 20.0, 0.0, 22.4, "outside Reach Edge")
+    steps = [point(10.0, -10.0), point(10.0, 50.0, row=1), skipped, point(10.0, -20.0, row=1)]
+
+    lifted = sweep.lift_over_unmeasured_edges(steps, [STEEP])
+
+    assert lifted == steps  # each point is outside the triangle and has no line across it
+
+
+def test_a_point_already_higher_is_never_lowered() -> None:
+    steps = [point(10.0, 10.0, z_mm=90.0)]
+
+    assert sweep.lift_over_unmeasured_edges(steps, [STEEP]) == steps
+
+
+def test_the_plan_clears_a_box_whose_edge_was_never_measured() -> None:
+    # Table at 10 up to x 190, a box top at 60 from x 220: its edge lies somewhere between, and
+    # the plain slope there sits up to 50 mm under it.
+    xs = (100.0, 130.0, 160.0, 190.0, 220.0, 250.0, 280.0)
+    ys = (-90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0)
+    floor = [(x, y, 60.0 if x >= 220.0 else 10.0) for x in xs for y in ys]
+    plan = sweep.plan_sweep(maps.map_file(floor, edge=EDGE), TRANSIT_Z_MM)
+
+    near_edge = [step for step in points(plan) if 189.0 <= step.x_mm <= 220.0]
+    assert near_edge and all(step.z_mm >= 60.0 + sweep.HOVER_MM for step in near_edge)
+    # x 187, y +-36: on the table side, and the line to its neighbour stays off the steep floor.
+    table_side = [step for step in points(plan) if step.x_mm < 188.0]
+    assert table_side and all(step.z_mm < 60.0 + sweep.HOVER_MM for step in table_side)

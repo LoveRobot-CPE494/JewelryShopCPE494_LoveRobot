@@ -18,8 +18,11 @@ sweep.
 
 Rows are arcs at a constant distance from the base, at most 50 mm apart, from the nearest to the
 farthest the Reach Edge reaches, swept back and forth. Points lie about 20 mm apart along a row,
-5 mm above the Floor Surface. Floor the map filled from its neighbours (ADR-0039) is surveyed like
-measured floor. Points outside the Reach Edge or above the Reach Ceiling are not sent.
+10 mm above the Floor Surface. Floor the map filled from its neighbours (ADR-0039) is surveyed like
+measured floor. Points outside the Reach Edge or above the Reach Ceiling are not sent. Near an
+Unmeasured Edge (a map triangle whose corners differ by more than the hover, ADR-0042) a point,
+and its neighbour when the line between them crosses one, hovers 10 mm above that triangle's
+highest corner instead, so the sweep never runs under an obstacle edge the map never touched.
 
 Each row runs as continuous stretches (`move_path`, ADR-0038, at most 100 points; a longer row is
 several stretches). The Bridge refuses a whole path and names only its first failure, so a refused
@@ -49,7 +52,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -58,7 +61,9 @@ from hub.teleop.core import MOVE_PATH_MAX_POINTS, STATUS_PORT, UDP_PORT, Z_MAX_M
 from hub.teleop.workspace_map import (
     MapFile,
     MeasuredWorkspaceMap,
+    Triangle,
     WorkspaceMapError,
+    floor_triangles,
     load_map_file,
 )
 
@@ -69,7 +74,7 @@ ROW_GAP_MM = 50.0  # rows are at most this far apart
 # so an arm reported just short of a target is still inside the Edge.
 ROW_INSET_MM = 5.0
 STEP_MM = 20.0  # points along a row are at most this far apart
-HOVER_MM = 5.0  # above the Floor Surface
+HOVER_MM = 10.0  # above the Floor Surface
 ARRIVE_MM = 2.0  # the reported pose is this close to the target when a move has finished
 DEFAULT_LIMIT = 20
 DEFAULT_MOVE_TIMEOUT_S = 30.0
@@ -167,7 +172,79 @@ def plan_sweep(content: MapFile, transit_z_mm: float) -> list[Step]:
                 continue
             z_mm = (workspace_map.floor_height(x_mm, y_mm) or 0.0) + HOVER_MM
             steps.append(Step(KIND_POINT, row, x_mm, y_mm, z_mm, reach_mm))
-    return steps
+    return lift_over_unmeasured_edges(steps, floor_triangles(content))
+
+
+def lift_over_unmeasured_edges(steps: list[Step], triangles: Sequence[Triangle]) -> list[Step]:
+    """Lift points near an Unmeasured Edge to HOVER_MM above its highest corner (ADR-0042).
+
+    A triangle whose corners differ by more than HOVER_MM is steep: an object's edge lies
+    somewhere inside it, and its sloped surface can sit more than the hover below that edge. A
+    point inside a steep triangle, or joined to its neighbour in the row by a line that crosses
+    one, hovers above the highest corner of every such triangle. Both ends of such a line are
+    lifted, so the whole line clears the triangle. Points are only ever raised, never dropped.
+    """
+    steep = [corners for corners in triangles if _rise_mm(corners) > HOVER_MM]
+    lifted = list(steps)
+    for index, step in enumerate(steps):
+        if step.kind != KIND_POINT:
+            continue
+        here = (step.x_mm, step.y_mm)
+        lines = [
+            (here, (other.x_mm, other.y_mm))
+            for other in (
+                steps[index - 1] if index else None,
+                steps[index + 1] if index + 1 < len(steps) else None,
+            )
+            if other and other.kind == KIND_POINT and other.row == step.row
+        ]
+        tops = [
+            max(z_mm for _, _, z_mm in corners)
+            for corners in steep
+            if _in_triangle(here, corners)
+            or any(_line_crosses_triangle(start, end, corners) for start, end in lines)
+        ]
+        if tops and max(tops) + HOVER_MM > step.z_mm:
+            lifted[index] = replace(step, z_mm=max(tops) + HOVER_MM)
+    return lifted
+
+
+def _rise_mm(corners: Triangle) -> float:
+    heights = [z_mm for _, _, z_mm in corners]
+    return max(heights) - min(heights)
+
+
+def _cross(o: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+
+def _in_triangle(point: tuple[float, float], corners: Triangle) -> bool:
+    a, b, c = ((x_mm, y_mm) for x_mm, y_mm, _ in corners)
+    sides = (_cross(a, b, point), _cross(b, c, point), _cross(c, a, point))
+    return all(side >= 0 for side in sides) or all(side <= 0 for side in sides)
+
+
+def _lines_cross(
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    q1: tuple[float, float],
+    q2: tuple[float, float],
+) -> bool:
+    # Touching counts as crossing: the safe side.
+    d1, d2 = _cross(q1, q2, p1), _cross(q1, q2, p2)
+    d3, d4 = _cross(p1, p2, q1), _cross(p1, p2, q2)
+    return d1 * d2 <= 0 and d3 * d4 <= 0
+
+
+def _line_crosses_triangle(
+    start: tuple[float, float], end: tuple[float, float], corners: Triangle
+) -> bool:
+    a, b, c = ((x_mm, y_mm) for x_mm, y_mm, _ in corners)
+    return (
+        _in_triangle(start, corners)
+        or _in_triangle(end, corners)
+        or any(_lines_cross(start, end, p, q) for p, q in ((a, b), (b, c), (c, a)))
+    )
 
 
 def stretches(steps: Sequence[Step]) -> list[list[Step]]:
@@ -367,7 +444,7 @@ class _Sweeper:
         if named["what"] == "segment":
             # Segment i joins points i and i+1, each maybe fine on its own: split there, drop none.
             logger.warning("[sweep] %s; the stretch is split there", reason)
-            return [points[: index + 1], points[index + 1 :]]
+            return [part for part in (points[: index + 1], points[index + 1 :]) if part]
         self.records.append(Record(points[index], RESULT_REFUSED, named["why"]))
         return [part for part in (points[:index], points[index + 1 :]) if part]
 
