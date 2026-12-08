@@ -151,12 +151,19 @@ class WorkspaceMap(Protocol):
     def coverage(self) -> Coverage:
         """Return the grid, Floor Surface heights, measured and filled masks, Reach Edge."""
 
+    def floor_height(self, x_mm: float, y_mm: float) -> float | None:
+        """Return the Floor Surface height (mm) at the spot, or None when it has none."""
+
 
 class PlaceholderWorkspaceMap:
     """Allows everything, with no reach band: for tests only, never the Bridge."""
 
     def check(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return None: every pose is allowed."""
+        return None
+
+    def floor_height(self, x_mm: float, y_mm: float) -> float | None:
+        """Return None: there is no Floor Surface, so nothing is lifted over."""
         return None
 
     def coverage(self) -> Coverage:

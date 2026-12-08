@@ -17,7 +17,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -59,6 +59,12 @@ REASON_OUTSIDE_J1 = "outside J1 limit"
 # slack. Targets, points, segments, J1 and the map's other checks get none.
 START_TOLERANCE_MM = 1.0
 PLANNED_PATH_STEP_MM = 20.0  # a Planned Path (ADR-0040) has a point about this far apart
+FLOOR_CLEARANCE_MM = 10.0  # a Planned Path lifts this far over the Floor Surface (ADR-0040)
+REASON_BELOW_CLEARANCE = (
+    "too close to a raised Floor Surface to climb over at 45 deg"
+    f" (under it + {FLOOR_CLEARANCE_MM:g} mm); jog away first"
+)
+_HEIGHT_TOLERANCE_MM = 1e-6  # float noise only, in the lift and its clearance check
 
 # Safe workspace. The reach band: the reach limit with no Workspace Map, or while the arm's own
 # InverseSolution() check is off (ADR-0036). It is the band probe_reach measured on the real MG400
@@ -244,32 +250,96 @@ def _turns_rad(start: Pose, target: Pose) -> list[float]:
     return [short_rad, short_rad - math.copysign(math.tau, short_rad)]
 
 
-def _planned_path(start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
-    """Points from `start` (excluded) to `target` (exact) that turn around the base (ADR-0040).
-
-    Angle around the base and distance from it change together; z changes linearly, and so does
-    r, in value and never wrapped (it matches the joint's range).
-    """
+def _around_base(start: Pose, target: Pose, turn_rad: float, fraction: float) -> Pose:
+    # Angle around the base and distance from it change together; z changes linearly, and so
+    # does r, in value and never wrapped (it matches the joint's range).
     (x0_mm, y0_mm, z0_mm, r0_deg), (x1_mm, y1_mm, z1_mm, r1_deg) = start, target
     rho0_mm, rho1_mm = math.hypot(x0_mm, y0_mm), math.hypot(x1_mm, y1_mm)
-    theta0_rad = math.atan2(y0_mm, x0_mm)
-    length_mm = math.hypot((rho0_mm + rho1_mm) / 2 * turn_rad, rho1_mm - rho0_mm, z1_mm - z0_mm)
+    rho_mm = rho0_mm + (rho1_mm - rho0_mm) * fraction
+    theta_rad = math.atan2(y0_mm, x0_mm) + turn_rad * fraction
+    return (
+        rho_mm * math.cos(theta_rad),
+        rho_mm * math.sin(theta_rad),
+        z0_mm + (z1_mm - z0_mm) * fraction,
+        r0_deg + (r1_deg - r0_deg) * fraction,
+    )
+
+
+def _planned_path(start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
+    """Points from `start` (excluded) to `target` (exact) that turn around the base (ADR-0040)."""
+    rho0_mm, rho1_mm = math.hypot(*start[:2]), math.hypot(*target[:2])
+    length_mm = math.hypot(
+        (rho0_mm + rho1_mm) / 2 * turn_rad, rho1_mm - rho0_mm, target[2] - start[2]
+    )
     # More points than a move_path may carry: widen the step instead.
     steps = min(max(1, math.ceil(length_mm / PLANNED_PATH_STEP_MM)), MOVE_PATH_MAX_POINTS)
-    points: list[Pose] = []
-    for step in range(1, steps):
-        fraction = step / steps
-        rho_mm = rho0_mm + (rho1_mm - rho0_mm) * fraction
-        theta_rad = theta0_rad + turn_rad * fraction
-        points.append(
-            (
-                rho_mm * math.cos(theta_rad),
-                rho_mm * math.sin(theta_rad),
-                z0_mm + (z1_mm - z0_mm) * fraction,
-                r0_deg + (r1_deg - r0_deg) * fraction,
-            )
-        )
+    points = [_around_base(start, target, turn_rad, step / steps) for step in range(1, steps)]
     return [*points, target]
+
+
+def _along_mm(path: Sequence[Pose]) -> list[float]:
+    return [0.0, *accumulate(math.dist(a[:2], b[:2]) for a, b in pairwise(path))]
+
+
+def _lifted_path(
+    start: Pose, target: Pose, turn_rad: float, floor_at: Callable[[float, float], float | None]
+) -> list[Pose]:
+    # `_planned_path`, lifted wherever the Floor Surface + FLOOR_CLEARANCE_MM is above it
+    # (ADR-0040). The lift rises and falls on 45 deg ramps (1 mm up per mm along the floor) and
+    # never moves either end: out of a low start, or into a low target, it ramps at 45 deg from
+    # that end, so it may run under the clearance there. With nothing above it the path is
+    # unchanged.
+    path = _planned_path(start, target, turn_rad)
+    rho0_mm, rho1_mm = math.hypot(*start[:2]), math.hypot(*target[:2])
+    # Samples at most MOVE_PATH_SAMPLE_MM apart on the floor, so no block is stepped over.
+    widest_mm = math.hypot(max(rho0_mm, rho1_mm) * turn_rad, rho1_mm - rho0_mm)
+    count = max(1, math.ceil(widest_mm / MOVE_PATH_SAMPLE_MM))
+    line = [_around_base(start, target, turn_rad, i / count) for i in range(count)] + [target]
+    along_mm = _along_mm(line)
+    need_mm = [
+        -math.inf if (floor_mm := floor_at(x, y)) is None else floor_mm + FLOOR_CLEARANCE_MM
+        for x, y, *_ in line
+    ]
+    # The 45 deg ramps: each need also holds, 1 mm lower per mm away, on both sides of it.
+    for i in range(1, len(need_mm)):
+        need_mm[i] = max(need_mm[i], need_mm[i - 1] - (along_mm[i] - along_mm[i - 1]))
+    for i in reversed(range(len(need_mm) - 1)):
+        need_mm[i] = max(need_mm[i], need_mm[i + 1] - (along_mm[i + 1] - along_mm[i]))
+    end_mm = along_mm[-1]
+    lift_mm = [
+        min(need, start[2] + at_mm, target[2] + end_mm - at_mm)  # the ramps from both ends
+        for need, at_mm in zip(need_mm, along_mm, strict=True)
+    ]
+    if all(lift <= point[2] for lift, point in zip(lift_mm, line, strict=True)):
+        return path
+    profile = [(x, y, max(z, lift), r) for (x, y, z, r), lift in zip(line, lift_mm, strict=True)]
+    return _fewest_corners(profile, window=math.ceil(count / len(path)))
+
+
+def _fewest_corners(profile: list[Pose], window: int) -> list[Pose]:
+    # The fewest profile samples (the first is the start, left out) whose straight lines never
+    # pass under the profile, at most `window` samples apart so the path still curves round the
+    # base like `_planned_path`. The last sample is the target, exact.
+    kept: list[Pose] = []
+    from_index, last_index = 0, len(profile) - 1
+    while from_index < last_index:
+        to_index = min(from_index + window, last_index)
+        while to_index > from_index + 1 and not _chord_clears_profile(
+            profile, from_index, to_index
+        ):
+            to_index -= 1
+        kept.append(profile[to_index])
+        from_index = to_index
+    return kept
+
+
+def _chord_clears_profile(profile: list[Pose], start: int, end: int) -> bool:
+    z0_mm, z1_mm = profile[start][2], profile[end][2]
+    return all(
+        z0_mm + (z1_mm - z0_mm) * (i - start) / (end - start)
+        >= profile[i][2] - _HEIGHT_TOLERANCE_MM
+        for i in range(start + 1, end)
+    )
 
 
 def _pump_mode(mode: Any) -> str:
@@ -791,8 +861,8 @@ class TeleopCore:
             raise RefusedError(f"start {_format_position_mm(start)}: {reason}; jog out first")
         first_reason: str | None = None
         for turn_rad in _turns_rad(start, target):
-            points = _planned_path(start, target, turn_rad)
-            reason = self._path_refusal(start, points)
+            points = self._path_over_map(start, target, turn_rad)
+            reason = self._path_refusal(start, points) or self._clearance_refusal(start, points)
             if reason is None:
                 break
             first_reason = first_reason or reason
@@ -803,6 +873,48 @@ class TeleopCore:
         self._filtered = None
         self._last_sent = target
         self._arm.move_path(points)
+
+    def _path_over_map(self, start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
+        if self._workspace_map is None:
+            return _planned_path(start, target, turn_rad)
+        return _lifted_path(start, target, turn_rad, self._workspace_map.floor_height)
+
+    def _clearance_refusal(self, start: Pose, points: list[Pose]) -> str | None:
+        # No point under the Floor Surface + clearance, except on the climb out of a start, or
+        # the descent into a target, that is itself under it (ADR-0040): the points from that end
+        # on or over its 45 deg ramp. A lift too close to a clear end to rise over the Floor
+        # Surface + clearance at 45 deg ends up here, when the map's own check lets it pass.
+        if self._workspace_map is None:
+            return None
+        floor_at = self._workspace_map.floor_height
+        path = [start, *points]
+        low_flags = [
+            (floor_mm := floor_at(x, y)) is not None
+            and z < floor_mm + FLOOR_CLEARANCE_MM - _HEIGHT_TOLERANCE_MM
+            for x, y, z, _ in path
+        ]
+        along_mm = _along_mm(path)
+        climb_end_index, descent_start_index = 0, len(path)
+        while (
+            low_flags[0]
+            and climb_end_index < descent_start_index
+            and path[climb_end_index][2]
+            >= start[2] + along_mm[climb_end_index] - _HEIGHT_TOLERANCE_MM
+        ):
+            climb_end_index += 1
+        end_mm = along_mm[-1]
+        while (
+            low_flags[-1]
+            and descent_start_index > climb_end_index
+            and path[descent_start_index - 1][2]
+            >= path[-1][2] + end_mm - along_mm[descent_start_index - 1] - _HEIGHT_TOLERANCE_MM
+        ):
+            descent_start_index -= 1
+        for index in range(climb_end_index, descent_start_index):
+            if low_flags[index]:  # path index 0 is the start, never refused here
+                point = path[index]
+                return f"point {index - 1} {_format_position_mm(point)}: {REASON_BELOW_CLEARANCE}"
+        return None
 
     def _planning_start(self) -> Pose:
         # Where the arm is. An unreadable pose means an unchecked first leg: refused, except in a
@@ -840,6 +952,9 @@ class TeleopCore:
 
     def _path_refusal(self, start: Pose, points: list[Pose]) -> str | None:
         # Every point first, then the lines between neighbours (a point is named as itself).
+        # A lift over a rough Floor Surface can need more points than one path may carry.
+        if len(points) > MOVE_PATH_MAX_POINTS:
+            return f"{len(points)} points, over the {MOVE_PATH_MAX_POINTS} a path may carry"
         for index, point in enumerate(points):
             if reason := self._point_refusal(point):
                 return f"point {index} {_format_position_mm(point)}: {reason}"

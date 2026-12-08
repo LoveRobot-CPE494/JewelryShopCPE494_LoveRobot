@@ -10,6 +10,7 @@ import pytest
 from hub.teleop.__main__ import DEFAULT_WORKSPACE_MAP, DryRunArm, load_workspace_map_or_warn
 from hub.teleop.core import (
     DEFAULT_ROBOT_POSE,
+    FLOOR_CLEARANCE_MM,
     MAX_REACH_MM,
     MIN_REACH_MM,
     MOVE_PATH_MAX_POINTS,
@@ -18,6 +19,7 @@ from hub.teleop.core import (
     PUMP_SUCK_DO,
     R_MAX_DEG,
     R_MIN_DEG,
+    REASON_BELOW_CLEARANCE,
     Z_MAX_MM,
     Z_MIN_MM,
     ArmRefusedError,
@@ -2399,15 +2401,18 @@ def test_a_far_move_to_curves_around_the_base_inside_the_reach_edge(clock: Clock
     assert result_of(core) == ("move_to", "done", "")
 
 
-def test_the_move_that_hit_the_pole_is_refused_and_nothing_is_sent(clock: Clock) -> None:
-    arm = FakeArm(pose=(-214.0, 344.0, -80.0, 0.0))
-    core = TeleopCore(arm, clock, workspace_map=pole_map())
-    send(core, type="move_to", x=300, y=-40, z=-19, r=0)
-    core.tick()
+def test_the_move_that_hit_the_pole_lifts_over_it(clock: Clock) -> None:
+    start = (-214.0, 344.0, -80.0, 0.0)  # on the table: the climb out may be under the clearance
+    arm = FakeArm(pose=start)
+    workspace_map = pole_map()
+    path = planned(
+        arm, TeleopCore(arm, clock, workspace_map=workspace_map), x=300, y=-40, z=-19, r=0
+    )
 
-    assert arm.calls_without_outputs == []
-    assert_refused(core, "move_to", REASON_BELOW_FLOOR)
-    assert "point " in result_of(core)[2]  # and where
+    assert path[-1] == (300.0, -40.0, -19.0, 0.0)
+    near_pole = [z for x, y, z, _ in path if math.dist((x, y), POLE) < 10]
+    assert near_pole and min(near_pole) >= POLE_TOP + FLOOR_CLEARANCE_MM
+    assert_over_the_floor(workspace_map, start, path)
 
 
 CEILING_MAP = maps.build(
@@ -2590,3 +2595,156 @@ def test_a_start_a_hair_outside_a_clamp_limit_still_moves(
 def test_a_start_two_mm_below_z_min_is_still_refused(clock: Clock) -> None:
     arm = FakeArm(pose=(300.0, 0.0, Z_MIN_MM - 2.0, 0.0))
     assert refused_move_to(arm, TeleopCore(arm, clock), x=300, y=40, z=50, r=0).startswith("start")
+
+
+# A move_to lifts over the Floor Surface + 10 mm on 45 degree ramps (030-02, ADR-0040).
+
+SLOPE_TOLERANCE = 1.01  # a chord between two points on the arc is a hair shorter than the arc
+
+
+def assert_over_the_floor(
+    workspace_map: MeasuredWorkspaceMap, start: Sequence[float], path: Sequence[Sequence[float]]
+) -> None:
+    """Every leg rises or falls at most 45 deg; every point clears the Floor Surface by 10 mm,
+    except the climb out of a start, and the descent into a target, that is itself lower."""
+    for (x0, y0, z0, _), (x1, y1, z1, _) in pairwise([start, *path]):
+        assert abs(z1 - z0) <= math.hypot(x1 - x0, y1 - y0) * SLOPE_TOLERANCE
+
+    def is_low(point: Sequence[float]) -> bool:
+        floor_mm = workspace_map.floor_height(point[0], point[1])
+        return floor_mm is not None and point[2] < floor_mm + FLOOR_CLEARANCE_MM - 1e-6
+
+    low = [is_low(point) for point in [start, *path]]
+    first = low.index(False)  # the climb out of a low start (none when the start is clear)
+    last = len(low) - low[::-1].index(False)  # the descent into a low target
+    assert not any(low[first:last])
+
+
+def block_map(top_mm: float, ceiling: Sequence[tuple[float, float]] = ()) -> MeasuredWorkspaceMap:
+    """The box map with the box's top at `top_mm`, and an optional Reach Ceiling."""
+    floor = [(x, y, top_mm if z == maps.BOX_TOP else z) for x, y, z in maps.box_floor()]
+    return maps.build(floor, ceiling=ceiling)
+
+
+def test_a_move_to_across_a_raised_block_rises_over_it_and_ends_at_the_target(
+    clock: Clock,
+) -> None:
+    start = (300.0, -80.0, 30.0, 0.0)
+    arm = FakeArm(pose=start)
+    workspace_map = maps.box_map()
+    path = planned(arm, TeleopCore(arm, clock, workspace_map=workspace_map), x=300, y=80, z=30, r=0)
+
+    assert path[-1] == (300.0, 80.0, 30.0, 0.0)
+    over_box = [z for x, y, z, _ in path if abs(y) <= 20]
+    assert over_box and min(over_box) >= maps.BOX_TOP + FLOOR_CLEARANCE_MM - 1e-6
+    assert max(z for *_, z, _ in path) <= maps.BOX_TOP + FLOOR_CLEARANCE_MM + 1e-6  # no higher
+    assert_over_the_floor(workspace_map, start, path)
+
+
+def test_a_low_start_and_target_climb_out_and_come_down_at_45_degrees(clock: Clock) -> None:
+    start = (300.0, -90.0, maps.TABLE_Z, 0.0)  # on the table, under its clearance
+    arm = FakeArm(pose=start)
+    workspace_map = block_map(0.0)
+    core = TeleopCore(arm, clock, workspace_map=workspace_map)
+    path = planned(arm, core, x=300, y=90, z=maps.TABLE_Z, r=0)
+
+    assert path[-1] == (300.0, 90.0, maps.TABLE_Z, 0.0)
+    assert min(z for x, y, z, _ in path if abs(y) <= 20) >= FLOOR_CLEARANCE_MM - 1e-6
+    assert_over_the_floor(workspace_map, start, path)
+    assert result_of(core) == ("move_to", "done", "")
+
+
+def test_a_clear_move_to_with_a_map_is_the_path_it_was_without_one(clock: Clock) -> None:
+    start, target = (300.0, -80.0, 60.0, 0.0), {"x": 300, "y": 80, "z": 60, "r": 0}
+    lifted_arm, plain_arm = FakeArm(pose=start), FakeArm(pose=start)
+    lifted = planned(
+        lifted_arm, TeleopCore(lifted_arm, clock, workspace_map=maps.box_map()), **target
+    )
+    assert lifted == planned(plain_arm, TeleopCore(plain_arm, clock), **target)
+
+
+@pytest.mark.parametrize(
+    ("workspace_map", "z_mm", "reason"),
+    [
+        (
+            block_map(maps.BOX_TOP, ceiling=((200.0, 40.0), (400.0, 40.0))),
+            30.0,
+            REASON_ABOVE_CEILING,
+        ),
+        (block_map(Z_MAX_MM - 5.0), 140.0, REASON_ABOVE_Z_MAX),
+    ],
+    ids=["reach_ceiling", "z_max"],
+)
+def test_a_lift_that_would_pass_the_ceiling_or_z_max_is_refused_and_says_where(
+    clock: Clock, workspace_map: MeasuredWorkspaceMap, z_mm: float, reason: str
+) -> None:
+    arm = FakeArm(pose=(300.0, -80.0, z_mm, 0.0))
+    core = TeleopCore(arm, clock, workspace_map=workspace_map)
+    why = refused_move_to(arm, core, x=300, y=80, z=z_mm, r=0)
+    assert why.startswith("point ") and why.endswith(reason)
+
+
+class ToothedFloor(PlaceholderWorkspaceMap):
+    """A table at 0 with a block from y = -100; before it, every other 5 mm cell is a tooth whose
+    top is 5 mm under the 45 deg climb from (300, -160, 0): the climb clears the cells between
+    by 10 mm, but not the teeth."""
+
+    def floor_height(self, x_mm: float, y_mm: float) -> float | None:
+        if y_mm >= -100:
+            return 60.0
+        return y_mm + 155.0 if math.floor(y_mm / 5) % 2 else 0.0
+
+
+def test_a_low_starts_climb_over_uneven_floor_is_exempt_all_the_way_up(clock: Clock) -> None:
+    # The climb crosses cells it happens to clear by 10 mm and cells it does not: all of it is
+    # the climb out of the low start.
+    arm = FakeArm(pose=(300.0, -160.0, 0.0, 0.0))
+    path = planned(
+        arm, TeleopCore(arm, clock, workspace_map=ToothedFloor()), x=300, y=-40, z=70, r=0
+    )
+    assert path[-1] == (300.0, -40.0, 70.0, 0.0)
+
+
+def test_a_clear_start_too_close_to_climb_over_a_block_at_45_degrees_is_refused(
+    clock: Clock,
+) -> None:
+    # The start is above its own clearance, so the climb gets no exemption: a 45 deg ramp from it
+    # clears the block's top, but not by 10 mm, before the block.
+    arm = FakeArm(pose=(300.0, -60.0, 28.0, 0.0))
+    core = TeleopCore(arm, clock, workspace_map=maps.box_map())
+    reason = refused_move_to(arm, core, x=300, y=80, z=30, r=0)
+    assert reason.startswith("point ") and reason.endswith(REASON_BELOW_CLEARANCE)
+    assert "too close to a raised Floor Surface to climb over at 45 deg" in reason
+    assert reason.endswith("jog away first")
+
+
+def test_with_no_map_a_move_to_across_where_a_block_would_be_is_not_lifted(clock: Clock) -> None:
+    arm = FakeArm(pose=(300.0, -80.0, 30.0, 0.0))  # the box map's block lies between the ends
+    path = planned(arm, TeleopCore(arm, clock), x=300, y=80, z=30, r=0)
+    assert path[-1] == (300.0, 80.0, 30.0, 0.0)
+    assert all(z == 30.0 for *_, z, _ in path)  # the plain path: z straight from start to target
+
+
+def test_a_lift_needing_more_points_than_a_path_may_carry_is_refused(
+    clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The ramp corners over the box come on top of the points of the path it lifts.
+    monkeypatch.setattr("hub.teleop.core.MOVE_PATH_MAX_POINTS", 8)
+    arm = FakeArm(pose=(300.0, -80.0, 30.0, 0.0))
+    reason = refused_move_to(
+        arm, TeleopCore(arm, clock, workspace_map=maps.box_map()), x=300, y=80, z=30, r=0
+    )
+    assert reason.endswith("over the 8 a path may carry")
+
+
+def test_a_lifted_path_never_has_more_points_than_a_move_path_may(
+    clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("hub.teleop.core.PLANNED_PATH_STEP_MM", 0.5)
+    start = (300.0, -80.0, 30.0, 0.0)
+    arm = FakeArm(pose=start)
+    path = planned(
+        arm, TeleopCore(arm, clock, workspace_map=maps.box_map()), x=300, y=80, z=30, r=0
+    )
+    assert len(path) <= MOVE_PATH_MAX_POINTS
+    assert max(z for *_, z, _ in path) >= maps.BOX_TOP + FLOOR_CLEARANCE_MM - 1e-6
