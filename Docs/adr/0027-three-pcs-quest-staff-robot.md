@@ -8,6 +8,8 @@ Amends [ADR-0001](0001-pc-orchestrator-hub.md), [ADR-0023](0023-lan-host-address
 
 Amended (2026-11-27): first lab day (#231) findings added to Consequences; no new decision.
 
+Amended (2026-12-08, #495): the conveyor motor is on **DO2**, not DO1, found when the Teleop Bridge first drove it on the real wiring. DO1 does not run the conveyor, so the legacy bridge's DO1 suction below never did either.
+
 Decided (team, 2026-11-25). Earlier docs put the Storefront and the Staff Console on one "Host PC". The real demo setup has three PCs on one LAN, each with one job:
 
 | PC | Runs | Network role |
@@ -23,7 +25,7 @@ Decided (team, 2026-11-25). Earlier docs put the Storefront and the Staff Consol
 
   | I/O | Use |
   |---|---|
-  | DO1 | Conveyor motor |
+  | DO2 | Conveyor motor (amended 2026-12-08; first written as DO1) |
   | DO9 | Pump sucks; stopping it keeps the Gem Piece held |
   | DO10 | Pump blows (pressure) to release the Gem Piece; see [ADR-0026](0026-teleop-controls-engage-toggle-pump-hand-menus.md) |
   | DI2 | Bag Sensor: a Gift Bag is in front of the arm |
