@@ -9,8 +9,7 @@ namespace JewelryShop.Storefront
     {
         private static Sprite s_dot, s_ring, s_pointer, s_rounded, s_rim;
 
-        public static Sprite Dot => s_dot != null ? s_dot : s_dot = Make(64, (x, y) =>
-            Mathf.Clamp01((1f - Mathf.Sqrt(x * x + y * y)) * 32f));
+        public static Sprite Dot => s_dot != null ? s_dot : s_dot = Make(64, Disc);
 
         public static Sprite Ring => s_ring != null ? s_ring : s_ring = Make(64, (x, y) =>
         {
@@ -27,8 +26,12 @@ namespace JewelryShop.Storefront
         public const int CornerPx = 32;
 
         /// <summary>A sliced rounded rectangle: the glass ground's shape.</summary>
-        public static Sprite Rounded => s_rounded != null ? s_rounded : s_rounded = Make(64,
-            (x, y) => Mathf.Clamp01((1f - Mathf.Sqrt(x * x + y * y)) * 32f), border: CornerPx);
+        public static Sprite Rounded => s_rounded != null ? s_rounded
+            : s_rounded = Make(64, Disc, border: CornerPx);
+
+        // A filled circle with a soft one-pixel edge.
+        private static float Disc(float x, float y) =>
+            Mathf.Clamp01((1f - Mathf.Sqrt(x * x + y * y)) * 32f);
 
         /// <summary>The outline of <see cref="Rounded"/>, about 2 sprite pixels wide.</summary>
         public static Sprite Rim => s_rim != null ? s_rim : s_rim = Make(64, (x, y) =>

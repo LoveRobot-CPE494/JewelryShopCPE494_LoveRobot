@@ -112,13 +112,15 @@ namespace JewelryShop.Storefront
         {
             if (_panelRect == null || _rows == null || _priceBorder == null) return;
             float unit = Unit;
-            float baseHeight = _panelSizeM.y * 1000f * unit;
-            var price = _priceBorder.rectTransform; // bottom-anchored
-            float priceTop = price.anchoredPosition.y + price.sizeDelta.y;
-            float needed = -_rows.anchoredPosition.y + (rowsHeightMm + RowGapMm) * unit + priceTop;
-            float height = Mathf.Max(baseHeight, needed);
-            _panelRect.sizeDelta = new Vector2(_panelRect.sizeDelta.x, height);
-            _panelRect.pivot = new Vector2(_panelRect.pivot.x, 1f - baseHeight * 0.5f / height);
+            float baseHeightUnits = _panelSizeM.y * 1000f * unit;
+            var price = _priceBorder.rectTransform; // bottom-anchored, bottom pivot
+            float priceTopUnits = price.anchoredPosition.y + price.sizeDelta.y;
+            float neededUnits = -_rows.anchoredPosition.y + (rowsHeightMm + RowGapMm) * unit
+                + priceTopUnits;
+            float heightUnits = Mathf.Max(baseHeightUnits, neededUnits);
+            _panelRect.sizeDelta = new Vector2(_panelRect.sizeDelta.x, heightUnits);
+            _panelRect.pivot = new Vector2(_panelRect.pivot.x,
+                1f - baseHeightUnits * 0.5f / heightUnits);
         }
 
         private void Set(TMP_Text text, string value, string name)
@@ -191,22 +193,22 @@ namespace JewelryShop.Storefront
             if (_headline == null || _info == null || _rows == null) return;
             float unit = Unit;
             float top = PanelPadMm * unit;
-            top = Place(_headline.rectTransform, Height(_headline, HeadlineMinMm * unit), top);
-            top = Place(_info.rectTransform, Height(_info, InfoMinMm * unit),
+            top = Place(_headline.rectTransform, HeightUnits(_headline, HeadlineMinMm * unit), top);
+            top = Place(_info.rectTransform, HeightUnits(_info, InfoMinMm * unit),
                 top + RowGapMm * unit);
             _rows.anchoredPosition = new Vector2(_rows.anchoredPosition.x,
                 -(top + RowGapMm * unit));
         }
 
-        private static float Height(TMP_Text text, float min) => Mathf.Max(min,
+        private static float HeightUnits(TMP_Text text, float minUnits) => Mathf.Max(minUnits,
             text.GetPreferredValues(text.text, text.rectTransform.rect.width, 0f).y);
 
-        // Puts a top-anchored rect at top with this height; returns its bottom.
-        private static float Place(RectTransform rect, float height, float top)
+        // Puts a top-anchored rect at topUnits (canvas units); returns its bottom.
+        private static float Place(RectTransform rect, float heightUnits, float topUnits)
         {
-            rect.sizeDelta = new Vector2(rect.sizeDelta.x, height);
-            rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, -top);
-            return top + height;
+            rect.sizeDelta = new Vector2(rect.sizeDelta.x, heightUnits);
+            rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, -topUnits);
+            return topUnits + heightUnits;
         }
 
         // Returns the rows' total height in millimetres.

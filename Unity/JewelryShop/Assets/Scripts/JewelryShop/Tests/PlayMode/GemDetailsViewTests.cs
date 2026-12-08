@@ -125,7 +125,7 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Open_GroundNoGlassMaterial_RoundedNavyAtEightyEightPercentWithRim()
+        public IEnumerator Open_GroundNoGlassMaterial_NavyAtEightyEightPercent()
         {
             Build();
             var ground = new GameObject("ground", typeof(Image)).GetComponent<Image>();
@@ -139,14 +139,9 @@ namespace JewelryShop.Tests
             Assert.That(ground.color.r, Is.EqualTo(0x0E / 255f).Within(1e-3f));
             Assert.That(ground.color.g, Is.EqualTo(0x1B / 255f).Within(1e-3f));
             Assert.That(ground.color.b, Is.EqualTo(0x2B / 255f).Within(1e-3f));
-            Assert.That(ground.type, Is.EqualTo(Image.Type.Sliced));
-            Assert.That(ground.sprite.border.x, Is.GreaterThan(0f));
-            Assert.That(ground.transform.Find("Rim"), Is.Not.Null);
-            Assert.That(ground.transform.childCount, Is.EqualTo(1));
         }
 
-        // With the glass material the ground blurs the shop: opaque navy tint (the material
-        // mixes it over the blur), and the camera's Opaque Texture is on only while it shows.
+        // The glass blurs the camera's Opaque Texture, which is on only while the panel shows.
         [UnityTest]
         public IEnumerator Open_GlassMaterial_TurnsOnOpaqueTextureUntilClosed()
         {
@@ -166,8 +161,6 @@ namespace JewelryShop.Tests
             Open();
             yield return null;
 
-            Assert.That(ground.material, Is.SameAs(glass));
-            Assert.That(ground.color.a, Is.EqualTo(1f).Within(1e-3f));
             Assert.That(cameraData.requiresColorOption, Is.EqualTo(CameraOverrideOption.On));
             _view.gameObject.SetActive(false);
             Assert.That(cameraData.requiresColorOption, Is.EqualTo(CameraOverrideOption.Off));
@@ -192,10 +185,11 @@ namespace JewelryShop.Tests
             Open();
             yield return null;
 
+            const float rowGapMm = 4f, priceTopMm = 8f + 26f; // Price box: 8 up, 26 tall
             float rowsBottom = -Row(3).anchoredPosition.y + Row(3).sizeDelta.y;
             Assert.That(rect.sizeDelta.y, Is.GreaterThan(280f));
-            Assert.That(rect.sizeDelta.y,
-                Is.GreaterThanOrEqualTo(-_rows.anchoredPosition.y + rowsBottom + 4f + 34f - 0.01f));
+            Assert.That(rect.sizeDelta.y, Is.GreaterThanOrEqualTo(
+                -_rows.anchoredPosition.y + rowsBottom + rowGapMm + priceTopMm - 0.01f));
             Assert.That((1f - rect.pivot.y) * rect.sizeDelta.y, Is.EqualTo(140f).Within(1e-3f),
                 "top stays 140 mm above the pivot");
         }

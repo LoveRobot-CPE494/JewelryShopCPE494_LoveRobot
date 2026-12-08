@@ -22,7 +22,7 @@ namespace JewelryShop.Tests
             hold.Reset(1.2f);
 
             Assert.That(hold.Next(1.5f, 0.1f),
-                Is.EqualTo(1.2f + PanelHeightHold.FollowMps * 0.1f).Within(1e-5f));
+                Is.EqualTo(1.2f + PanelHeightHold.FollowMPerS * 0.1f).Within(1e-5f));
         }
 
         [Test]
