@@ -750,8 +750,8 @@ MonoBehaviour:
   _cameraManager: {fileID: 1413008036}
   _virtualFloor: {fileID: 808699459}
   _controllerModels:
-  - {fileID: 2113448393}
-  - {fileID: 977540316}
+  - {fileID: 2052030575}
+  - {fileID: 2063053198}
   _startTimeoutSeconds: 3
 --- !u!4 &824988488
 Transform:
@@ -1768,6 +1768,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: db3f183a90e4e8540b6cd919a68d4ed5, type: 3}
   m_PrefabInstance: {fileID: 2052030573}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &2052030575 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: db3f183a90e4e8540b6cd919a68d4ed5, type: 3}
+  m_PrefabInstance: {fileID: 2052030573}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2063053196
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1836,6 +1841,11 @@ PrefabInstance:
 --- !u!4 &2063053197 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: a3f656ac300458c48b838c7b73711130, type: 3}
+  m_PrefabInstance: {fileID: 2063053196}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2063053198 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: a3f656ac300458c48b838c7b73711130, type: 3}
   m_PrefabInstance: {fileID: 2063053196}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &2113448393
