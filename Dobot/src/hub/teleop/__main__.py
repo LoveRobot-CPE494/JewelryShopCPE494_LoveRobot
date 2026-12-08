@@ -46,7 +46,6 @@ from hub.teleop.core import (
 )
 from hub.teleop.mg400_arm import MG400Arm
 from hub.teleop.pack import (
-    DEFAULT_TRANSIT_Z_MM,
     DEFAULT_WAIT_MS,
     PackError,
     PackSettings,
@@ -293,12 +292,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--points", type=Path, default=DEFAULT_POINTS, help="Points File for pack (CSV)"
     )
     parser.add_argument(
-        "--transit-z",
-        type=float,
-        default=DEFAULT_TRANSIT_Z_MM,
-        help="pack's Transit Z, the height it travels at (mm)",
-    )
-    parser.add_argument(
         "--suck-wait-ms",
         type=float,
         default=DEFAULT_WAIT_MS,
@@ -407,9 +400,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         conveyor_do=args.conveyor_do,
         conveyor_max_s=args.conveyor_max_s,
         workspace_map=workspace_map,
-        pack_settings=PackSettings(
-            args.points, args.transit_z, args.suck_wait_ms, args.blow_wait_ms
-        ),
+        pack_settings=PackSettings(args.points, args.suck_wait_ms, args.blow_wait_ms),
         dry_run=args.dry_run,
     )
 

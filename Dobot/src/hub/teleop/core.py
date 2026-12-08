@@ -65,10 +65,16 @@ REASON_OUTSIDE_J1 = "outside J1 limit"
 START_TOLERANCE_MM = 1.0
 PLANNED_PATH_STEP_MM = 20.0  # a Planned Path (ADR-0040) has a point about this far apart
 FLOOR_CLEARANCE_MM = 10.0  # a Planned Path lifts this far over the Floor Surface (ADR-0040)
-REASON_BELOW_CLEARANCE = (
-    "too close to a raised Floor Surface to climb over at 45 deg"
-    f" (under it + {FLOOR_CLEARANCE_MM:g} mm); jog away first"
-)
+
+
+def _reason_below_clearance(clearance_mm: float) -> str:
+    return (
+        "too close to a raised Floor Surface to climb over at 45 deg"
+        f" (under it + {clearance_mm:g} mm); jog away first"
+    )
+
+
+REASON_BELOW_CLEARANCE = _reason_below_clearance(FLOOR_CLEARANCE_MM)
 _HEIGHT_TOLERANCE_MM = 1e-6  # float noise only, in the lift and its clearance check
 
 # Safe workspace. The reach band: the reach limit with no Workspace Map, or while the arm's own
@@ -101,8 +107,8 @@ JOINT_LIMITS_DEG = {
 # Controller to arm mapping. Engage carries the scale; never above 1 (it magnifies tremor).
 MIN_SCALE, MAX_SCALE = 0.25, 1.0
 # The pose the arm reaches at joint angles 0, 0, 0, 0, read from Robot Status on the real MG400
-# on 2026-12-08. Home is a Planned Path here, never a JointMovJ (ADR-0040). Its Z is above the
-# usual Transit Z; the map's Reach Ceiling and Z_MAX_MM refuse it like any point, never clamped.
+# on 2026-12-08. Home is a Planned Path here, never a JointMovJ (ADR-0040). The map's Reach
+# Ceiling and Z_MAX_MM refuse it like any point, never clamped.
 HOME_POSE = (284.6, 0.0, 121.2, 0.0)
 DEFAULT_ROBOT_POSE = (300.0, 0.0, 50.0, 0.0)  # used when the arm pose cannot be read (dry-run)
 _DEFAULT_CONTROLLER_ORIGIN_M = (0.0, 1.0, 0.3)
@@ -176,7 +182,8 @@ class Arm(Protocol):
 class Preset:
     """One Preset Action; `reason` is non-empty when the load check rejected it (ADR-0024).
 
-    A step is ("move", x, y, z, r), ("pump", mode), ("wait", seconds) or ("home",).
+    A step is ("move", x, y, z, r), ("pump", mode), ("wait", seconds) or ("home",); a pack also
+    has ("line", x, y, z, r), ("path", points), ("gem", n) and ("empty", id) (`pack.build_steps`).
     """
 
     id: int
@@ -291,9 +298,13 @@ def _along_mm(path: Sequence[Pose]) -> list[float]:
 
 
 def _lifted_path(
-    start: Pose, target: Pose, turn_rad: float, floor_at: Callable[[float, float], float | None]
+    start: Pose,
+    target: Pose,
+    turn_rad: float,
+    floor_at: Callable[[float, float], float | None],
+    clearance_mm: float = FLOOR_CLEARANCE_MM,
 ) -> list[Pose]:
-    # `_planned_path`, lifted wherever the Floor Surface + FLOOR_CLEARANCE_MM is above it
+    # `_planned_path`, lifted wherever the Floor Surface + `clearance_mm` is above it
     # (ADR-0040). The lift rises and falls on 45 deg ramps (1 mm up per mm along the floor) and
     # never moves either end: out of a low start, or into a low target, it ramps at 45 deg from
     # that end, so it may run under the clearance there. With nothing above it the path is
@@ -306,7 +317,7 @@ def _lifted_path(
     line = [_around_base(start, target, turn_rad, i / count) for i in range(count)] + [target]
     along_mm = _along_mm(line)
     need_mm = [
-        -math.inf if (floor_mm := floor_at(x, y)) is None else floor_mm + FLOOR_CLEARANCE_MM
+        -math.inf if (floor_mm := floor_at(x, y)) is None else floor_mm + clearance_mm
         for x, y, *_ in line
     ]
     # The 45 deg ramps: each need also holds, 1 mm lower per mm away, on both sides of it.
@@ -483,7 +494,7 @@ class TeleopCore:
         off `conveyor_max_s` seconds after the last accepted On.
         `workspace_map`, when given, replaces the reach and Z clamps for every move, Presets
         included; the reach band still refuses while `arm.is_reach_checked` is False.
-        `pack_settings` names the CSV Points File `pack` reads, Transit Z and the waits (ADR-0041).
+        `pack_settings` names the CSV Points File `pack` reads and the waits (ADR-0041).
         A dry run never writes the file, and may pack from an unknown arm pose.
         """
         if suck_do == blow_do:
@@ -815,19 +826,62 @@ class TeleopCore:
             raise RefusedError("no points file")
         try:
             points = pack.load_points(settings.points_file)
-            pack.check_geometry(
-                points, settings.transit_z_mm, self.pack_point_refusal, self._segment_refusal
-            )
+            pack.check_geometry(points, self._pack_solver_refusal, self._segment_refusal)
             gems = pack.pick_gems(points, wanted)
             if not self._is_dry_run:
                 pack.check_writable(settings.points_file)  # before any motion
+            start = self._pack_start_pose()
+            # Every leg planned and checked now, before any motion; Home is planned when reached.
+            steps = pack.build_steps(
+                points,
+                gems,
+                settings,
+                start,
+                self._pack_leg,
+                self._pack_line_refusal,
+                empty_clearance_mm=FLOOR_CLEARANCE_MM,
+            )
         except pack.PackError as error:
             raise RefusedError(str(error)) from None
-        first_stop = gems[0].at(settings.transit_z_mm)
-        if reason := self._segment_refusal(self._pack_start_pose(), first_stop):
-            raise RefusedError(f"first leg: {reason}")
-        steps = pack.build_steps(points, gems, settings)
         self._start_run(Preset(0, "pack", steps), kind="pack", of=len(gems))
+
+    def _pack_solver_refusal(self, target: Pose) -> str | None:
+        # A pack point: `pack_point_refusal`, then the arm's own solver (None while it is off).
+        return self.pack_point_refusal(target) or self._arm.check_reach(*target)
+
+    def _pack_leg(self, start: Pose, target: Pose, clearance_mm: float) -> list[Pose]:
+        # One pack leg as a checked Planned Path keeping `clearance_mm` over the Floor Surface.
+        # Every point is also asked of the arm's solver.
+        try:
+            points = self._plan_from(start, target, clearance_mm)
+        except RefusedError as error:
+            raise pack.PackError(str(error)) from None
+        for index, point in enumerate(points):
+            if reason := self._arm.check_reach(*point):
+                raise pack.PackError(f"point {index} {_format_position_mm(point)}: {reason}")
+        return points
+
+    def _pack_line_refusal(self, start: Pose, end: Pose, clearance_mm: float) -> str | None:
+        # A straight pack MovL off the gem's hover (the push-out, the pull-in): both ends and the
+        # line between, as pack points and a leg, and nowhere under the Floor Surface plus
+        # `clearance_mm`.
+        reason = (
+            self._pack_solver_refusal(start)
+            or self._pack_solver_refusal(end)
+            or self._segment_refusal(start, end)
+        )
+        if reason or self._workspace_map is None:
+            return reason
+        samples = max(1, math.ceil(math.dist(start[:3], end[:3]) / MOVE_PATH_SAMPLE_MM))
+        for sample in range(samples + 1):
+            x, y, z, _ = (
+                from_value + (to_value - from_value) * sample / samples
+                for from_value, to_value in zip(start, end, strict=True)
+            )
+            if self._is_under_clearance(x, y, z, clearance_mm):
+                position = _format_position_mm((x, y, z, 0.0))
+                return f"{position} is under the Floor Surface + {clearance_mm:g} mm"
+        return None
 
     def _mark_empty(self, gem_id: int) -> None:
         # Written before the lift: a miss cannot be sensed, so the file must never say "full" for
@@ -866,12 +920,14 @@ class TeleopCore:
         step = run.preset.steps[run.index]
         if self._is_stopped:  # a stop may land from the UDP thread between ticks
             return
-        if step[0] in ("move", "line", "home"):
+        if step[0] in ("move", "line", "path", "home"):
             self._check_not_dragging()  # tick() ends the Preset on this refusal
         if step[0] == "move":
             self._arm.move_path(self._plan(self._bounded(*step[1:])))
         elif step[0] == "line":  # a pack leg: a straight MovL, so the checked line is the path
             self._arm.move_path([self._checked_target(*step[1:])])
+        elif step[0] == "path":  # a pack leg: the Planned Path checked when the pack started
+            self._arm.move_path(list(step[1]))
         elif step[0] == "pump":
             self._set_pump(step[1])
         elif step[0] == "empty":
@@ -938,13 +994,20 @@ class TeleopCore:
     def _plan(self, target: Pose) -> list[Pose]:
         # The checked Planned Path to the target (RefusedError when none works), also for a Preset
         # step, which is not a move_to and so skips `_check_can_move`.
-        start = self._planning_start()
+        return self._plan_from(self._planning_start(), target)
+
+    def _plan_from(
+        self, start: Pose, target: Pose, clearance_mm: float = FLOOR_CLEARANCE_MM
+    ) -> list[Pose]:
+        # The checked Planned Path from `start`, keeping `clearance_mm` over the Floor Surface.
         if reason := self._point_refusal(start, is_start=True):
             raise RefusedError(f"start {_format_position_mm(start)}: {reason}; jog out first")
         first_reason: str | None = None
         for turn_rad in _turns_rad(start, target):
-            points = self._path_over_map(start, target, turn_rad)
-            reason = self._path_refusal(start, points) or self._clearance_refusal(start, points)
+            points = self._path_over_map(start, target, turn_rad, clearance_mm)
+            reason = self._path_refusal(start, points) or self._clearance_refusal(
+                start, points, clearance_mm
+            )
             if reason is None:
                 break
             first_reason = first_reason or reason
@@ -952,25 +1015,33 @@ class TeleopCore:
             raise RefusedError(first_reason)
         return points
 
-    def _path_over_map(self, start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
+    def _path_over_map(
+        self, start: Pose, target: Pose, turn_rad: float, clearance_mm: float
+    ) -> list[Pose]:
         if self._workspace_map is None:
             return _planned_path(start, target, turn_rad)
-        return _lifted_path(start, target, turn_rad, self._workspace_map.floor_height)
+        return _lifted_path(start, target, turn_rad, self._workspace_map.floor_height, clearance_mm)
 
-    def _clearance_refusal(self, start: Pose, points: list[Pose]) -> str | None:
+    def _is_under_clearance(
+        self, x_mm: float, y_mm: float, z_mm: float, clearance_mm: float
+    ) -> bool:
+        # Below the Floor Surface + `clearance_mm`; never with no map or where it has no floor.
+        if self._workspace_map is None:
+            return False
+        floor_mm = self._workspace_map.floor_height(x_mm, y_mm)
+        return floor_mm is not None and z_mm < floor_mm + clearance_mm - _HEIGHT_TOLERANCE_MM
+
+    def _clearance_refusal(
+        self, start: Pose, points: list[Pose], clearance_mm: float
+    ) -> str | None:
         # No point under the Floor Surface + clearance, except on the climb out of a start, or
         # the descent into a target, that is itself under it (ADR-0040): the points from that end
         # on or over its 45 deg ramp. A lift too close to a clear end to rise over the Floor
         # Surface + clearance at 45 deg ends up here, when the map's own check lets it pass.
         if self._workspace_map is None:
             return None
-        floor_at = self._workspace_map.floor_height
         path = [start, *points]
-        low_flags = [
-            (floor_mm := floor_at(x, y)) is not None
-            and z < floor_mm + FLOOR_CLEARANCE_MM - _HEIGHT_TOLERANCE_MM
-            for x, y, z, _ in path
-        ]
+        low_flags = [self._is_under_clearance(x, y, z, clearance_mm) for x, y, z, _ in path]
         along_mm = _along_mm(path)
         climb_end_index, descent_start_index = 0, len(path)
         while (
@@ -991,7 +1062,8 @@ class TeleopCore:
         for index in range(climb_end_index, descent_start_index):
             if low_flags[index]:  # path index 0 is the start, never refused here
                 point = path[index]
-                return f"point {index - 1} {_format_position_mm(point)}: {REASON_BELOW_CLEARANCE}"
+                reason = _reason_below_clearance(clearance_mm)
+                return f"point {index - 1} {_format_position_mm(point)}: {reason}"
         return None
 
     def _planning_start(self) -> Pose:

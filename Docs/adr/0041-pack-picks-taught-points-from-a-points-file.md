@@ -4,6 +4,19 @@ status: accepted
 
 # Pack: the Bridge picks Gem Pieces and a Bow Rod from taught points in a CSV file
 
+Amended (grill, 2026-12-08, [#518](https://github.com/LoveRobot-CPE494/JewelryShopCPE494_LoveRobot/issues/518)): **`pack` no longer uses one Transit Z.** With the real Gem Tray and Drop Point no single height works: the far tray corner, 442 mm from the base, allows about 21 mm under the Reach Ceiling, while the Drop Point is taught at z +138, so its hover would pass Z_MAX. The tray and the Drop Point cannot move, so the way `pack` travels changes:
+
+- **Picks stay vertical.** A gem is still reached straight down from 50 mm above it and lifted straight back up 50 mm, at its taught R.
+- **Between points the arm takes Planned Paths** ([ADR-0040](0040-planned-path-over-the-workspace-map.md)) with a clearance over the Floor Surface: **30 mm while it carries a gem** (the gem hangs below the tip), **10 mm when empty**. The height comes from the map, not from a setting; `--transit-z` is removed from the Bridge (the grid sweep keeps its own).
+- **No hover over the Drop Point.** The carrying path goes straight to the Drop Point itself and leaves it the same way; the drop is no longer vertical.
+- **Pulled-in point.** A gem farther from the base than the Drop Point is reached and left through a point on its own angle at the Drop Point's distance, at hover height: the arm takes the Planned Path to that point, goes straight out to the hover (push-out, 10 mm clearance) and, after the pick, straight back in (pull-in, 30 mm) before the carrying path. A path that swings round the base while stretched out would otherwise leave the Reach Edge.
+- **R:** every point is reached at exactly its taught R; along a path R turns linearly, so the arm arrives already lined up over the bag.
+- **Checked whole before any motion**, as before: every point, hover, vertical leg, push-out, pull-in and Planned Path leg of the run, against the Workspace Map, Reach Edge, Reach Ceiling, Z_MAX and the arm's own solver. One failure refuses the run, naming the row and the leg. Nothing is clamped.
+- **Bows (#456) follow the same rule** with a 50 mm carrying clearance (the bow is about 30 mm tall); the Bow Standby to Bow Point line, the hook and the line back out stay straight at the Bow Point's R.
+- **Consequence:** the carrying path clears what the map knows. A Gift Bag that was not on the conveyor when the map was recorded is not in it: record its rim into the map, or keep the Drop Point high enough above it.
+
+The bullets below that mention Transit Z, the hover over the Drop Point and "every drop is vertical" are replaced by this amendment.
+
 Amends [ADR-0016](0016-mg400-io-runs-conveyor-uno-only-bag-closer.md) (no UNO) and [ADR-0005](0005-paper-gift-bag.md) (the arm adds a Bow; the ribbon stays a hand step), answering [Q-01 #15](https://github.com/LoveRobot-CPE494/JewelryShopCPE494_LoveRobot/issues/15) again.
 
 The real Gem Stock (2026-12-06) is a **Gem Tray** with 12 **Tray Holes**, one Gem Piece in each. Four **Bow Spots** each hold a **Bow Rod**: a rod with a rabbit bow held on it by a magnet. A magnet on the Gift Bag pulls the Bow off the rod, and the empty rod goes into the **Rod Bin**. The arm must lift each piece straight up 5 cm before moving sideways, and drop it at the same point every time.

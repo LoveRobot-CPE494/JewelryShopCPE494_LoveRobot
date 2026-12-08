@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-DEFAULT_TRANSIT_Z_MM = 120.0  # Transit Z: the height the arm travels between points
 DEFAULT_WAIT_MS = 300.0  # the suck wait and the blow wait
-HOVER_MM = 50.0  # every pick and drop goes straight down from here and straight back up
+HOVER_MM = 50.0  # every gem pick goes straight down from here and straight back up
+CARRY_CLEARANCE_MM = 30.0  # a Planned Path carrying a gem keeps this far over the Floor Surface
 COLUMNS = ("kind", "id", "name", "x", "y", "z", "r", "full")
 KINDS = ("gem", "bow", "drop", "standby", "bowpoint", "bin")
 _TRAYS = ("gem", "bow")  # the kinds that have many rows, an id, a name and a `full` flag
@@ -25,6 +25,12 @@ _TRAYS = ("gem", "bow")  # the kinds that have many rows, an id, a name and a `f
 Pose = tuple[float, float, float, float]
 Refusal = Callable[[Pose], str | None]
 LegRefusal = Callable[[Pose, Pose], str | None]
+# Why a straight MovL from start to end, kept the clearance (mm) over the Floor Surface, is
+# refused; None when it is not.
+LineRefusal = Callable[[Pose, Pose, float], str | None]
+# Plans a checked Planned Path from start to target keeping the clearance (mm) over the Floor
+# Surface; returns its points, or raises PackError with the reason.
+Planner = Callable[[Pose, Pose, float], Sequence[Pose]]
 
 
 class PackError(Exception):
@@ -33,10 +39,9 @@ class PackError(Exception):
 
 @dataclass(frozen=True)
 class PackSettings:
-    """The Bridge's pack settings: the Points File, Transit Z and the two waits."""
+    """The Bridge's pack settings: the Points File and the two waits."""
 
     points_file: Path
-    transit_z_mm: float = DEFAULT_TRANSIT_Z_MM
     suck_wait_ms: float = DEFAULT_WAIT_MS
     blow_wait_ms: float = DEFAULT_WAIT_MS
 
@@ -133,29 +138,18 @@ def load_points(path: Path) -> list[Point]:
 
 
 def check_geometry(
-    points: Sequence[Point], transit_z_mm: float, point_refusal: Refusal, leg_refusal: LegRefusal
+    points: Sequence[Point], point_refusal: Refusal, leg_refusal: LegRefusal
 ) -> None:
-    """Check every point, hover and Transit Z leg; raise PackError naming the row, clamp nothing."""
-    drop = next(point for point in points if point.kind == "drop")
+    """Check every point, and every hover and vertical leg but the Drop Point's; raise PackError."""
     for point in points:
-        if transit_z_mm < point.z + HOVER_MM:
-            raise PackError(
-                f"row {point.row}: Transit Z {transit_z_mm:g} is below its hover "
-                f"{point.z + HOVER_MM:g}"
-            )
-        for label, z in (
-            ("point", point.z),
-            ("hover", point.z + HOVER_MM),
-            ("Transit Z", transit_z_mm),
-        ):
-            if why := point_refusal(point.at(z)):
-                raise PackError(f"row {point.row}: {label} {why}")
-        if why := leg_refusal(point.at(transit_z_mm), point.at(point.z)):
+        if why := point_refusal(point.at(point.z)):
+            raise PackError(f"row {point.row}: point {why}")
+        if point.kind == "drop":
+            continue
+        if why := point_refusal(point.at(point.z + HOVER_MM)):
+            raise PackError(f"row {point.row}: hover {why}")
+        if why := leg_refusal(point.at(point.z + HOVER_MM), point.at(point.z)):
             raise PackError(f"row {point.row}: vertical leg {why}")
-        if point.kind == "gem" and (
-            why := leg_refusal(point.at(transit_z_mm), drop.at(transit_z_mm))
-        ):
-            raise PackError(f"row {point.row}: Transit Z leg to the drop point {why}")
 
 
 def pick_gems(points: Sequence[Point], wanted: Sequence[int | str]) -> list[Point]:
@@ -182,27 +176,66 @@ def pick_gems(points: Sequence[Point], wanted: Sequence[int | str]) -> list[Poin
 
 
 def build_steps(
-    points: Sequence[Point], gems: Sequence[Point], settings: PackSettings
+    points: Sequence[Point],
+    gems: Sequence[Point],
+    settings: PackSettings,
+    start: Pose,
+    plan: Planner,
+    line_refusal: LineRefusal,
+    *,
+    empty_clearance_mm: float,
 ) -> tuple[tuple[Any, ...], ...]:
-    """Return the Preset-style steps of one pack.
-
-    They are ("gem", n), ("line", x, y, z, r) (a straight MovL), ("pump", mode), ("wait", s),
-    ("empty", id) and ("home",). The hole is written empty just before the lift. Home at the end
-    is a joint move, as in a Preset.
-    """
-    transit = settings.transit_z_mm
+    """Return the Preset-style steps of one pack, every leg planned and checked; see the README."""
     suck_s, blow_s = settings.suck_wait_ms / 1000, settings.blow_wait_ms / 1000
     drop = next(point for point in points if point.kind == "drop")
-    over_drop = [("line", *drop.at(z)) for z in (transit, drop.z + HOVER_MM, drop.z)]
+    at_drop = drop.at(drop.z)
+    drop_reach_mm = math.hypot(drop.x, drop.y)
+
+    def leg(
+        gem: Point, name: str, here: Pose, target: Pose, clearance_mm: float
+    ) -> tuple[Any, ...]:
+        try:
+            return ("path", tuple(plan(here, target, clearance_mm)))
+        except PackError as error:
+            raise PackError(f"row {gem.row}: {name}: {error}") from None
+
+    def line(gem: Point, name: str, here: Pose, target: Pose, clearance_mm: float) -> list[Any]:
+        if why := line_refusal(here, target, clearance_mm):
+            raise PackError(f"row {gem.row}: {name}: {why}")
+        return [("line", *target)]
+
+    empty_mm, carry_mm = empty_clearance_mm, CARRY_CLEARANCE_MM
     steps: list[tuple[Any, ...]] = []
+    here, from_name = start, "first leg, from the arm"
     for number, gem in enumerate(gems, 1):
-        hover = ("line", *gem.at(gem.z + HOVER_MM))
-        steps += [("gem", number)]
-        steps += [("line", *gem.at(z)) for z in (transit, gem.z + HOVER_MM, gem.z)]
-        steps += [("pump", "suck"), ("wait", suck_s)]
-        steps += [("empty", gem.id), hover, ("line", *gem.at(transit))]  # empty, then lift
-        steps += over_drop + [("pump", "blow"), ("wait", blow_s), ("pump", "off")]
-        steps += [over_drop[1], over_drop[0]]
+        hover = gem.at(gem.z + HOVER_MM)
+        if (reach_mm := math.hypot(gem.x, gem.y)) > drop_reach_mm:
+            scale = drop_reach_mm / reach_mm
+            inward = (gem.x * scale, gem.y * scale, hover[2], gem.r)
+            push_out = line(gem, "push-out, toward its hover", inward, hover, empty_mm)
+            to_hover = [leg(gem, f"{from_name} to its pulled-in point", here, inward, empty_mm)]
+            to_hover += push_out
+            carry_out = line(
+                gem, "pull-in, from its hover toward the base", hover, inward, carry_mm
+            )
+            carry_out.append(
+                leg(
+                    gem,
+                    "carrying leg, from the pull-in to the drop point",
+                    inward,
+                    at_drop,
+                    carry_mm,
+                )
+            )
+        else:
+            to_hover = [leg(gem, f"{from_name} to its hover", here, hover, empty_mm)]
+            carry_out = [
+                leg(gem, "carrying leg, from its hover to the drop point", hover, at_drop, carry_mm)
+            ]
+        here, from_name = at_drop, "leg from the drop point"
+        steps += [("gem", number), *to_hover, ("line", *gem.at(gem.z))]
+        steps += [("pump", "suck"), ("wait", suck_s), ("empty", gem.id), ("line", *hover)]
+        steps += [*carry_out, ("pump", "blow"), ("wait", blow_s), ("pump", "off")]
     return (*steps, ("home",))
 
 
