@@ -21,8 +21,14 @@ python -m hub.teleop --dry-run --trace-follow
 python -m hub.teleop --dry-run --trace-follow --linear-follow
 ```
 
-`--linear-follow` uses checked Planned Paths (MovL) during Engage and raises targets to the
-Workspace Map floor when needed. It waits for the path to complete before sending another.
+`--linear-follow` streams the Controller during Engage as blended MovL moves (`CP`), 25 times a
+second, without waiting for each to finish (mode B in
+[the command-mode note](../Docs/research/mg400-teleop-command-mode.md)). At most 2 targets are
+left ahead of the arm, so a lost stream coasts that far at most, and nothing is sent from a pose
+older than 0.2 s. A 1-euro filter on real time replaces the per-tick smoothing, with a 1 mm
+deadband. Every target and the straight line to it from the last one are checked against the
+Workspace Map, and targets under the floor are raised onto it. When Engage ends, the Bridge waits
+for the queued moves before anything else moves. Without the flag, follow is a blocking MovJ.
 `--trace-follow` logs time from pose receipt to follow, preparation time, and time in the arm
 call. Dry-run logs measure Bridge work. Actual movement and stopping times require the real
 arm with the [remote-run safety rule](../Docs/lan/LAN_SETUP.md#1-remote-run-safety-rule-read-first).

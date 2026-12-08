@@ -206,6 +206,14 @@ class DryRunArm:
         for index, point in enumerate(points):
             _log_call(f"  point {index}", *point)
 
+    def stream_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+        """Log one streamed MovL; it is done at once."""
+        _log_call("stream_to", x_mm, y_mm, z_mm, r_deg)
+
+    def end_stream(self) -> None:
+        """Log the end of a stream."""
+        _log_call("end_stream")
+
     def move_joints(self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) -> None:
         """Log JointMovJ."""
         _log_call("move_joints", j1_deg, j2_deg, j3_deg, j4_deg)
@@ -328,7 +336,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--linear-follow",
         action="store_true",
-        help="use checked MovL paths for headset poses during Engage",
+        help="stream headset poses as blended MovL moves, not waited for, during Engage",
     )
     parser.add_argument(
         "--trace-follow",

@@ -24,6 +24,9 @@ from hub.teleop.core import (
     R_MAX_DEG,
     R_MIN_DEG,
     REASON_BELOW_CLEARANCE,
+    STREAM_PENDING_MAX_S,
+    STREAM_QUEUE,
+    STREAM_STALE_S,
     Z_MAX_MM,
     Z_MIN_MM,
     ArmRefusedError,
@@ -105,6 +108,14 @@ class FakeArm:
         if self.path_error:
             raise self.path_error
 
+    def stream_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+        self.calls.append(("stream_to", x_mm, y_mm, z_mm, r_deg))
+        if self.move_error:
+            raise self.move_error
+
+    def end_stream(self) -> None:
+        self.calls.append(("end_stream",))
+
     def move_joints(self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) -> None:
         self.calls.append(("move_joints", j1_deg, j2_deg, j3_deg, j4_deg))
 
@@ -143,6 +154,10 @@ class FakeArm:
     @property
     def moves(self) -> list[tuple[object, ...]]:
         return [call[1:] for call in self.calls if call[0] == "move_to"]
+
+    @property
+    def streamed(self) -> list[tuple[object, ...]]:
+        return [call[1:] for call in self.calls if call[0] == "stream_to"]
 
     @property
     def ends(self) -> list[tuple[float, ...]]:
@@ -1763,36 +1778,94 @@ def send_headset_pose(core: TeleopCore, right_m: float, **extra: object) -> None
     core.tick()
 
 
-def test_linear_follow_sends_a_checked_path_along_the_floor(clock: Clock) -> None:
-    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))
-    core = TeleopCore(arm, clock, workspace_map=maps.box_map(), linear_follow=True)
-    send(core, type="engage", x=0.0, y=1.0, z=0.3)
-    send(core, type="pose", frame="headset", x=-0.01, y=0.98, z=0.3)
-    core.tick()
-
-    assert arm.moves == []
-    assert arm.ends == [approx((300.0, 80.0, maps.TABLE_Z, 0.0))]
-
-
-@pytest.mark.parametrize("event", ["release", "stop"])
-def test_linear_follow_drops_a_path_if_cancelled_while_planning(clock: Clock, event: str) -> None:
-    class ArmDuringPlanning(FakeArm):
-        def get_pose(self) -> Sequence[float] | None:
-            if cancel:
-                send(core, type=event)
-            return super().get_pose()
-
-    cancel = False
-    arm = ArmDuringPlanning(pose=(300.0, 70.0, 50.0, 0.0))
+def stream_core(clock: Clock) -> tuple[FakeArm, TeleopCore]:
+    arm = FakeArm(pose=(300.0, 70.0, 50.0, 0.0))
     core = TeleopCore(arm, clock, linear_follow=True)
     send(core, type="engage", x=0.0, y=1.0, z=0.3)
     core.tick()
-    cancel = True
-    send_headset_pose(core, -0.02)
+    return arm, core
+
+
+def stream_pose(core: TeleopCore, clock: Clock, right_m: float, **extra: object) -> None:
+    clock.now += 0.04
+    send(core, type="pose", frame="headset", x=right_m, y=1.0, z=0.3, **extra)
     core.tick()
 
-    assert arm.paths == []
-    assert arm.moves == []
+
+def test_linear_follow_streams_movl_without_a_blocking_move(clock: Clock) -> None:
+    arm, core = stream_core(clock)
+    stream_pose(core, clock, -0.02)
+
+    assert arm.moves == [] and arm.paths == []
+    assert arm.streamed == [approx((300.0, 90.0, 50.0, 0.0))]
+
+    stream_pose(core, clock, -0.04)  # the 1-euro filter is on its way toward y = 110
+    assert 90.0 < arm.streamed[-1][1] < 110.0  # type: ignore[operator]
+
+
+def test_linear_follow_keeps_at_most_the_queue_depth_ahead_of_the_arm(clock: Clock) -> None:
+    arm, core = stream_core(clock)
+    for step in range(1, 6):  # the arm (its pose) never moves
+        stream_pose(core, clock, -0.01 * step)
+    assert len(arm.streamed) == STREAM_QUEUE
+
+    arm.pose = (*arm.streamed[-1][:3], 0.0)  # the arm reached the last target
+    stream_pose(core, clock, -0.06)
+    assert len(arm.streamed) == STREAM_QUEUE + 1
+
+
+def test_linear_follow_drops_a_target_never_seen_reached(clock: Clock) -> None:
+    arm, core = stream_core(clock)
+    for step in range(1, 4):
+        stream_pose(core, clock, -0.01 * step)
+    assert len(arm.streamed) == STREAM_QUEUE
+
+    clock.now += STREAM_PENDING_MAX_S
+    stream_pose(core, clock, -0.05)
+    assert len(arm.streamed) == STREAM_QUEUE + 1
+
+
+def test_linear_follow_sends_nothing_from_a_pose_older_than_the_stream_watchdog(
+    clock: Clock,
+) -> None:
+    arm, core = stream_core(clock)
+    send(core, type="pose", frame="headset", x=-0.02, y=1.0, z=0.3)
+    clock.now += STREAM_STALE_S
+    core.tick()
+
+    assert arm.streamed == []
+
+
+@pytest.mark.parametrize("event", ["release", "stop"])
+def test_linear_follow_ends_the_stream_when_engage_ends(clock: Clock, event: str) -> None:
+    arm, core = stream_core(clock)
+    stream_pose(core, clock, -0.02)
+    send(core, type=event)
+    core.tick()
+    stream_pose(core, clock, -0.04)
+
+    assert arm.calls_without_outputs.count(("end_stream",)) == 1
+    assert len(arm.streamed) == 1
+
+
+def test_linear_follow_refuses_a_target_the_map_refuses(clock: Clock) -> None:
+    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))
+    core = TeleopCore(arm, clock, workspace_map=maps.box_map(), linear_follow=True)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+    for _ in range(20):  # the filter settles on y = 0, inside the box
+        stream_pose(core, clock, 0.07)
+
+    assert result_of(core)[:2] == ("pose", "refused")
+    assert all(y > 25.0 for _, y, _, _ in arm.streamed)
+
+
+def test_linear_follow_holds_a_still_hand_without_sending(clock: Clock) -> None:
+    arm, core = stream_core(clock)
+    for _ in range(10):
+        stream_pose(core, clock, 0.0)
+
+    assert arm.streamed == []
 
 
 def test_follow_trace_reports_pose_age_and_time_in_arm_call(

@@ -43,6 +43,20 @@ DEADBAND_MM = 3.0  # smaller moves are not sent (jitter)
 R_DEADBAND_DEG = 2.0
 SMOOTHING = 0.5  # 0 = no filter, near 1 = smooth but slow to follow
 STALE_S = 0.5  # a pose older than this is not followed
+# Streamed follow (--linear-follow; Docs/research/mg400-teleop-command-mode.md, mode B): each
+# tick queues one blended MovL without waiting, and at most STREAM_QUEUE of them are left
+# unreached on the arm, so a lost stream coasts that far at most. None of these is measured on
+# the real arm yet.
+STREAM_HZ = 25
+STREAM_STALE_S = 0.2  # the stream watchdog: no fresh pose for this long, nothing more is sent
+STREAM_QUEUE = 2
+STREAM_ARRIVE_MM = 3.0  # a queued target this near the arm counts as reached
+STREAM_PENDING_MAX_S = 1.0  # a queued target not seen reached by then is dropped from the count
+STREAM_DEADBAND_MM = 1.0
+# 1-euro filter (Casiez et al., CHI 2012): cutoff = min + beta * speed (mm/s), on real time.
+ONE_EURO_MIN_CUTOFF_HZ = 1.5
+ONE_EURO_BETA = 0.02
+ONE_EURO_D_CUTOFF_HZ = 1.0
 # The two-mode pump (ADR-0026): defaults for the Bridge's --suck-do and --blow-do.
 PUMP_SUCK_DO = 9
 PUMP_BLOW_DO = 10
@@ -144,6 +158,16 @@ class Arm(Protocol):
             ArmRefusedError: the arm's own check refused a pose ("point <index>: <reason>");
                 nothing was sent.
         """
+
+    def stream_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+        """Queue one MovL blended into the last one and return at once (a streamed follow).
+
+        Raises:
+            ArmRefusedError: the arm's own check refused the pose; nothing was sent.
+        """
+
+    def end_stream(self) -> None:
+        """Wait for the streamed moves still queued, then blend as little as possible again."""
 
     def move_joints(self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) -> None:
         """Move to joint angles (JointMovJ) and return when it is done."""
@@ -482,6 +506,42 @@ def load_presets(
     return sorted(presets.values(), key=lambda p: p.id)
 
 
+def _smoothing_alpha(cutoff_hz: float, dt_s: float) -> float:
+    tau_s = 1.0 / (2 * math.pi * cutoff_hz)
+    return 1.0 / (1.0 + tau_s / dt_s)
+
+
+class _OneEuroFilter:
+    """A 1-euro low-pass per axis on real time: steady when the hand is still, quick when not."""
+
+    def __init__(self) -> None:
+        self._value: Pose | None = None
+        self._speed: tuple[float, ...] = (0.0, 0.0, 0.0, 0.0)
+        self._time_s = 0.0
+
+    def reset(self) -> None:
+        self._value = None
+
+    def filter(self, value: Pose, time_s: float) -> Pose:
+        previous = self._value
+        dt_s = time_s - self._time_s
+        if previous is None or dt_s <= 0:
+            if previous is None:
+                self._value, self._speed, self._time_s = value, (0.0, 0.0, 0.0, 0.0), time_s
+            return self._value  # the same sample twice: nothing new to filter
+        speed_alpha = _smoothing_alpha(ONE_EURO_D_CUTOFF_HZ, dt_s)
+        speed = tuple(
+            s + speed_alpha * ((v - p) / dt_s - s)
+            for v, p, s in zip(value, previous, self._speed, strict=True)
+        )
+        filtered = tuple(
+            p + _smoothing_alpha(ONE_EURO_MIN_CUTOFF_HZ + ONE_EURO_BETA * abs(s), dt_s) * (v - p)
+            for v, p, s in zip(value, previous, speed, strict=True)
+        )
+        self._value, self._speed, self._time_s = filtered, speed, time_s
+        return filtered
+
+
 class TeleopCore:
     """Turns Teleop messages into safe arm moves."""
 
@@ -511,7 +571,8 @@ class TeleopCore:
         included; the reach band still refuses while `arm.is_reach_checked` is False.
         `pack_settings` names the CSV Points File `pack` reads and the waits (ADR-0041).
         A dry run never writes the file, and may pack from an unknown arm pose.
-        Linear follow uses checked MovL paths for headset poses.
+        Linear follow streams headset poses as blended MovL moves that are not waited for, at
+        most STREAM_QUEUE ahead of the arm, ticking STREAM_HZ times a second.
         Follow tracing logs host-side timing for each motion call.
         """
         if suck_do == blow_do:
@@ -534,6 +595,9 @@ class TeleopCore:
         self._events: deque[dict[str, Any]] = deque()
         self._latest_pose: tuple[dict[str, Any], float] | None = None
         self._follow_generation = 0  # release/stop invalidates a pose being planned
+        self._is_streaming = False  # streamed MovL moves were queued since Engage
+        self._stream_pending: deque[tuple[Pose, float]] = deque()  # queued target, sent at
+        self._one_euro = _OneEuroFilter()
         self._is_engaged = False  # headset poses are followed only after engage
         self._is_stopped = False  # after stop nothing moves until resume or the next engage
         self._is_disabled = False  # after disable nothing moves until enable
@@ -585,9 +649,13 @@ class TeleopCore:
                 reason or "",
             )
         pose = self._latest_pose
-        if pose and self._clock() - pose[1] < STALE_S:
-            reason = self._safe(lambda message: self._follow(message, pose[1], generation), pose[0])
-            if reason and (self._linear_follow or reason == REASON_DRAG_MODE):
+        is_stream = (
+            self._linear_follow and pose is not None and pose[0].get("frame", "robot") == "headset"
+        )
+        if pose and self._clock() - pose[1] < (STREAM_STALE_S if is_stream else STALE_S):
+            follow = self._stream_follow if is_stream else self._follow
+            reason = self._safe(lambda message: follow(message, pose[1], generation), pose[0])
+            if reason and (is_stream or reason == REASON_DRAG_MODE):
                 self._last_result = ("pose", "refused", reason)
         name = self._running.kind if self._running else "preset"
         reason = self._safe(self._step_preset, {"type": "preset"})
@@ -642,8 +710,8 @@ class TeleopCore:
         }
 
     def run(self, sleep: Callable[[float], None] = time.sleep) -> None:
-        """Tick CONTROL_HZ times a second, forever; this is the move-rate limit."""
-        period_s = 1.0 / CONTROL_HZ
+        """Tick CONTROL_HZ (streamed: STREAM_HZ) times a second, forever: the move-rate limit."""
+        period_s = 1.0 / (STREAM_HZ if self._linear_follow else CONTROL_HZ)
         while True:
             start = self._clock()
             self.tick()
@@ -746,9 +814,20 @@ class TeleopCore:
         # Whenever Engage ends the pump holds (ADR-0026); nothing ever blows on its own.
         self._is_engaged = False
         self._set_pump("off")
+        self._end_stream()
+
+    def _end_stream(self) -> None:
+        # The streamed moves still queued run out first, so no later move starts from an
+        # unknown point; then the arm stops blending.
+        if self._is_streaming:
+            self._is_streaming = False
+            self._stream_pending.clear()
+            self._arm.end_stream()
 
     def _restart_motion(self) -> None:
         self._last_sent = self._filtered = None
+        self._stream_pending.clear()
+        self._one_euro.reset()
 
     def _check_not_dragging(self) -> None:
         # Asked right before every move goes to the arm: a move sent during a drag would wait 30 s
@@ -1202,6 +1281,7 @@ class TeleopCore:
             self._halt()  # the arm was reset in receive(); outputs stay on this thread
             self._force_conveyor_off()
             self._set_pump("off")
+            self._end_stream()  # the reset emptied the queue: this only stops the blending
         elif kind in ("pump", "grip"):
             if kind == "pump":
                 mode = _pump_mode(event.get("mode"))
@@ -1317,9 +1397,7 @@ class TeleopCore:
         if self._is_stopped or self._is_disabled or self._running:
             return
         started_at = self._clock()
-        is_headset = message.get("frame", "robot") == "headset"
-        linear = self._linear_follow and is_headset
-        if is_headset:
+        if message.get("frame", "robot") == "headset":
             if not self._is_engaged:
                 return  # Grip not held: the Deadman
             x, y, z = self._map_controller_to_robot(
@@ -1330,18 +1408,15 @@ class TeleopCore:
             x, y, z = float(message["x"]), float(message["y"]), float(message["z"])
             r = float(message.get("r", 0))
         target = self._bounded(x, y, z, r)
-        if linear:
-            target = self._raise_to_floor(target)
 
         previous = self._filtered
-        smoothed = (
+        filtered = (
             target
             if previous is None
             else tuple(
                 SMOOTHING * p + (1 - SMOOTHING) * t for p, t in zip(previous, target, strict=True)
             )
         )
-        filtered = self._raise_to_floor(smoothed) if linear else smoothed
         # The map checks the filtered pose, the one that would be sent. A refused one is
         # skipped, and the filter stays where it was, so it never drifts toward it.
         reason = self._map_refusal(filtered)
@@ -1364,12 +1439,11 @@ class TeleopCore:
                     self._end_engage()
                     self._restart_motion()
                     raise
-                points = self._plan(filtered) if linear else None
                 if generation != self._follow_generation or self._clock() - received_at >= STALE_S:
                     return
                 self._last_sent = filtered  # set first: a target that errors is not resent
-                self._send_follow_move(filtered, points, received_at, started_at)
-            self._filtered = smoothed
+                self._send_follow_move(filtered, received_at, started_at)
+            self._filtered = filtered
             if self._last_result[:2] == ("pose", "refused"):
                 self._last_result = ("pose", "done", "")
 
@@ -1377,23 +1451,94 @@ class TeleopCore:
             self._set_pump(_on_off_mode(_number(message["grip"])))
 
     def _send_follow_move(
-        self, target: Pose, points: Sequence[Pose] | None, received_at: float, started_at: float
+        self, target: Pose, received_at: float, started_at: float, *, is_stream: bool = False
     ) -> None:
         motion_at = self._clock()
         try:
-            if points is None:
-                self._arm.move_to(*target)
+            if is_stream:
+                self._arm.stream_to(*target)
             else:
-                self._arm.move_path(points)
+                self._arm.move_to(*target)
         finally:
             if self._trace_follow:
                 logger.info(
-                    "[follow] mode=%s pose_age_ms=%.1f prepare_ms=%.1f arm_call_ms=%.1f",
-                    "MovJ" if points is None else "MovL",
+                    "[follow] mode=%s pose_age_ms=%.1f prepare_ms=%.1f arm_call_ms=%.1f%s",
+                    "MovL-stream" if is_stream else "MovJ",
                     1000 * (started_at - received_at),
                     1000 * (motion_at - started_at),
                     1000 * (self._clock() - motion_at),
+                    f" queued={len(self._stream_pending)}" if is_stream else "",
                 )
+
+    def _stream_follow(self, message: dict[str, Any], received_at: float, generation: int) -> None:
+        # Mode B of Docs/research/mg400-teleop-command-mode.md: the newest headset pose, mapped
+        # and 1-euro filtered, goes out as one blended MovL that is not waited for, while the arm
+        # has fewer than STREAM_QUEUE targets left to reach. The map checks the target and the
+        # straight line to it from the last one sent, the line the MovL runs.
+        if self._is_stopped or self._is_disabled or self._running or not self._is_engaged:
+            return  # not Engaged: the Deadman
+        started_at = self._clock()
+        if "grip" in message and generation == self._follow_generation:  # only while Engaged
+            self._set_pump(_on_off_mode(_number(message["grip"])))
+        x, y, z = self._map_controller_to_robot(
+            float(message["x"]), float(message["y"]), float(message["z"])
+        )
+        r = float(message.get("r", self._origin_r_deg))  # R stays where it was
+        target = self._raise_to_floor(self._bounded(x, y, z, r))
+        filtered = self._raise_to_floor(self._one_euro.filter(target, received_at))
+        last = self._last_sent or self._current_robot_pose()  # first: where the arm is
+        if (
+            math.dist(filtered[:3], last[:3]) <= STREAM_DEADBAND_MM
+            and abs(filtered[3] - last[3]) <= R_DEADBAND_DEG
+        ):
+            return
+        if self._stream_queue_depth() >= STREAM_QUEUE:
+            return  # the arm is still behind: the next tick sends a newer pose
+        reason = self._map_refusal(filtered) or self._segment_refusal(last, filtered)
+        if reason:
+            raise RefusedError(reason)  # skipped; a later pose may be allowed again
+        try:
+            self._check_not_dragging()
+        except RefusedError:
+            self._end_engage()  # the Engage mapping no longer matches a hand-moved arm
+            self._restart_motion()
+            raise
+        if generation != self._follow_generation or self._clock() - received_at >= STREAM_STALE_S:
+            return
+        self._is_streaming = True
+        self._last_sent = filtered  # set first: a target that errors is not resent
+        self._stream_pending.append((filtered, self._clock()))
+        self._send_follow_move(filtered, received_at, started_at, is_stream=True)
+        if self._last_result[:2] == ("pose", "refused"):
+            self._last_result = ("pose", "done", "")
+
+    def _stream_queue_depth(self) -> int:
+        # How many streamed targets the arm has not reached yet. The 4-axis feedback has no
+        # command id, so this compares them with the arm's pose: the oldest is reached when the
+        # arm is near it, or nearer the next one than the oldest is. One never seen reached is
+        # dropped after STREAM_PENDING_MAX_S, and with no pose to read (a dry run) none waits.
+        pending = self._stream_pending
+        now = self._clock()
+        while pending and now - pending[0][1] > STREAM_PENDING_MAX_S:
+            pending.popleft()
+        if not pending:
+            return 0
+        pose = self._arm.get_pose()
+        if not pose or len(pose) < 3:
+            if getattr(self._arm, "is_dry_run", False):
+                pending.clear()
+            return len(pending)
+        while pending:
+            oldest = pending[0][0]
+            following = pending[1][0] if len(pending) > 1 else None
+            if math.dist(pose[:3], oldest[:3]) <= STREAM_ARRIVE_MM or (
+                following is not None
+                and math.dist(pose[:3], following[:3]) <= math.dist(oldest[:3], following[:3])
+            ):
+                pending.popleft()
+            else:
+                break
+        return len(pending)
 
     def _safe(
         self, handler: Callable[[dict[str, Any]], None], message: dict[str, Any]
@@ -1410,6 +1555,7 @@ class TeleopCore:
         except RobotError as error:
             logger.warning("[arm error] %s; skipped, waiting for the next value", error)
             self._filtered = None
+            self._stream_pending.clear()  # a recovery empties the arm's queue
             return str(error)
         except OSError as error:
             logger.warning("[link] %s; retrying next tick", error)
