@@ -46,6 +46,7 @@ namespace JewelryShop.Storefront
         private bool _isStickCentered = true;
         private RightHandMenuBehaviour _handMenu;
         private CanvasGroup _panelFade;
+        private PanelHeightHold _height;
 
         /// <summary>The rules; subscribe to its Opened event (004-02, 004-03).</summary>
         public GemDetailsFlow Flow => _flow;
@@ -166,7 +167,11 @@ namespace JewelryShop.Storefront
                 : _sideOffsetM;
             float sideM = _isPanelOnRight ? offsetM : -offsetM;
             var panel = _panel.transform;
-            panel.position = anchor + _panelRight * sideM;
+            var position = anchor + _panelRight * sideM;
+            // Left, right and depth follow the Gem; height holds unless the Gem moves far.
+            if (!isAlreadyShown) _height.Reset(position.y);
+            position.y = _height.Next(position.y, Time.unscaledDeltaTime);
+            panel.position = position;
             if (head == null) return;
             var toPanel = panel.position - head.position;
             if (toPanel != Vector3.zero) panel.rotation = Quaternion.LookRotation(toPanel);

@@ -26,6 +26,12 @@ namespace JewelryShop.Storefront
         [SerializeField] private string _cutGrade;
         [Tooltip("Plain words after the Clarity, e.g. minor inclusions at 10x.")]
         [SerializeField] private string _clarityExplanation;
+        [Tooltip("The mineral, e.g. Corundum (the headline already names the gem).")]
+        [SerializeField] private string _species;
+        [Tooltip("Mohs hardness as text, e.g. 7.5–8.")]
+        [SerializeField] private string _mohs;
+        [Tooltip("Treatment in plain words, never trade codes, e.g. Heated.")]
+        [SerializeField] private string _treatment;
         [Tooltip("Non-zero seed that places this Gem's Inclusions the same way every time.")]
         [SerializeField] private int _inclusionSeed;
         [SerializeField] private InclusionCount[] _inclusions;
@@ -33,7 +39,7 @@ namespace JewelryShop.Storefront
         /// <summary>This entry's facts, as Gem Details and the Certificate read them.</summary>
         public GemDetails Details => new GemDetails(
             GemName, Key, Carat, Clarity, PriceBaht, ColorQuality, ColorGrade, CutGrade,
-            ClarityExplanation);
+            ClarityExplanation, Species, Mohs, Treatment, Origin);
 
         /// <summary>Display name only; code never identifies a Gem by it.</summary>
         public string GemName => _gemName;
@@ -67,6 +73,15 @@ namespace JewelryShop.Storefront
 
         /// <summary>Plain-words meaning of the Clarity, without brackets.</summary>
         public string ClarityExplanation => _clarityExplanation ?? "";
+
+        /// <summary>The mineral, e.g. "Corundum".</summary>
+        public string Species => _species ?? "";
+
+        /// <summary>Mohs hardness as text, e.g. "7.5–8".</summary>
+        public string Mohs => _mohs ?? "";
+
+        /// <summary>Treatment in plain words, e.g. "Heated".</summary>
+        public string Treatment => _treatment ?? "";
 
         /// <summary>Seed for the Loupe View's Inclusion layout.</summary>
         public int InclusionSeed => _inclusionSeed;

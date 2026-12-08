@@ -24,6 +24,9 @@ MonoBehaviour:
   _colorGrade: F
   _cutGrade: Excellent
   _clarityExplanation: minor inclusions at 10x
+  _species: Diamond (carbon)
+  _mohs: "10"
+  _treatment: Untreated
   _inclusionSeed: 101
   _inclusions:
   - Kind: 0

@@ -16,14 +16,17 @@ MonoBehaviour:
   _cut: 1
   _color: 5
   _carat: 1.3
-  _clarity: Eye-clean
+  _clarity: Slightly included
   _origin: Colombia
   _priceBaht: 49000
   _startingStockCount: 2
   _colorQuality: Vivid green
   _colorGrade: 
   _cutGrade: 
-  _clarityExplanation: no inclusions visible to the naked eye
+  _clarityExplanation: small inclusions you can see when you look closely
+  _species: Beryl
+  _mohs: "7.5\u20138"
+  _treatment: Oiled (minor)
   _inclusionSeed: 107
   _inclusions:
   - Kind: 3
