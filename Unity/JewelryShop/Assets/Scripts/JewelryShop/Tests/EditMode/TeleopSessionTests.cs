@@ -59,6 +59,27 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void Tick_ChosenScale_IsSentWithTheNextEngage()
+        {
+            _session.Scale = 0.25f;
+            Press(Button.Engage);
+
+            Assert.That(_sent[0],
+                Is.EqualTo(TeleopMessages.Engage(HandX, HandY, HandZ, 0f, 0.25f)));
+        }
+
+        [TestCase(1.5f)]
+        [TestCase(0f)]
+        [TestCase(0.3f)]
+        public void Scale_NotOnOffer_IsIgnored(float scale)
+        {
+            _session.Scale = 0.5f;
+            _session.Scale = scale;
+
+            Assert.That(_session.Scale, Is.EqualTo(0.5f));
+        }
+
+        [Test]
         public void Tick_AHeldOverManyFrames_EngagesOnce()
         {
             _frame.IsEngageHeld = true;

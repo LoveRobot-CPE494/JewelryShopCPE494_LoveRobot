@@ -67,6 +67,10 @@ public class MG400Teleop : MonoBehaviour
         + "Home; leaving AR Mode ends Engage first. Empty = the one found in the scene.")]
     [SerializeField] private RightHandMenuBehaviour _rightHandMenu;
 
+    [Tooltip("The left Hand Menu (the Robot Panel) in this scene: opening it ends Engage; its "
+        + "commands go to the Robot Address on 9000. Empty = the one found in the scene.")]
+    [SerializeField] private LeftHandMenuBehaviour _leftHandMenu;
+
     [Header("Thumbstick ขึ้น-ลง")]
     [Tooltip("ความเร็วขึ้น-ลงเมื่อดัน Thumbstick สุด (เมตร/วินาที ของ Controller)")]
     public float thumbstickSpeed = 0.05f;
@@ -177,6 +181,36 @@ public class MG400Teleop : MonoBehaviour
         discovery.Refresh(Time.realtimeSinceStartupAsDouble);
         Retarget();
         WireHandMenu();
+        WireLeftHandMenu();
+    }
+
+    private void WireLeftHandMenu()
+    {
+        if (_leftHandMenu == null)
+            _leftHandMenu = FindFirstObjectByType<LeftHandMenuBehaviour>();
+        if (_leftHandMenu == null || _leftHandMenu.Menu == null)
+        {
+            Debug.LogWarning("[MG400] no left Hand Menu (Robot Panel): its commands are not "
+                + "sent and opening it will not end Engage.", this);
+            return;
+        }
+        _leftHandMenu.Menu.Opened += _session.MenuOpened;
+        _leftHandMenu.Menu.Closed += OnLeftMenuClosed;
+        _leftHandMenu.CommandRequested += SendBytes;
+        if (_leftHandMenu.Menu.IsOpen) _session.MenuOpened();
+    }
+
+    // Closing one menu while the other is still open keeps Engage waiting.
+    private void OnLeftMenuClosed()
+    {
+        if (_rightHandMenu == null || _rightHandMenu.Menu == null || !_rightHandMenu.Menu.IsOpen)
+            _session.MenuClosed();
+    }
+
+    private void OnRightMenuClosed()
+    {
+        if (_leftHandMenu == null || _leftHandMenu.Menu == null || !_leftHandMenu.Menu.IsOpen)
+            _session.MenuClosed();
     }
 
     private void WireHandMenu()
@@ -190,7 +224,7 @@ public class MG400Teleop : MonoBehaviour
             return;
         }
         _rightHandMenu.Menu.Opened += _session.MenuOpened;
-        _rightHandMenu.Menu.Closed += _session.MenuClosed;
+        _rightHandMenu.Menu.Closed += OnRightMenuClosed;
         _rightHandMenu.HomeSelected += _session.Home;
         _rightHandMenu.SwitchRequested += OnSwitchRequested;
         if (_rightHandMenu.Menu.IsOpen) _session.MenuOpened();
@@ -244,6 +278,9 @@ public class MG400Teleop : MonoBehaviour
         _session.RecenterSettleSeconds = _recenterSettleSeconds;
         _session.PoseHz = sendHz;
         _session.NudgeSpeed = thumbstickSpeed;
+        // The Robot Panel's pick, for the next Engage; 1x without a left Hand Menu.
+        if (_leftHandMenu != null && _leftHandMenu.Choices != null)
+            _session.Scale = _leftHandMenu.Choices.Scale;
         _session.Tick(ReadFrame());
 
         SetStatus(Describe());
@@ -398,12 +435,13 @@ public class MG400Teleop : MonoBehaviour
         status = s;
     }
 
-    void Send(string json)
+    void Send(string json) => SendBytes(Encoding.UTF8.GetBytes(json));
+
+    void SendBytes(byte[] bytes)
     {
         if (udp == null) return;   // no valid Robot Address (warned once in Retarget)
         try
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(json);
             udp.Send(bytes, bytes.Length);
             sendTracker.MarkSent(Clock());
         }
@@ -433,9 +471,15 @@ public class MG400Teleop : MonoBehaviour
         if (_rightHandMenu != null && _rightHandMenu.Menu != null)
         {
             _rightHandMenu.Menu.Opened -= _session.MenuOpened;
-            _rightHandMenu.Menu.Closed -= _session.MenuClosed;
+            _rightHandMenu.Menu.Closed -= OnRightMenuClosed;
             _rightHandMenu.HomeSelected -= _session.Home;
             _rightHandMenu.SwitchRequested -= OnSwitchRequested;
+        }
+        if (_leftHandMenu != null && _leftHandMenu.Menu != null)
+        {
+            _leftHandMenu.Menu.Opened -= _session.MenuOpened;
+            _leftHandMenu.Menu.Closed -= OnLeftMenuClosed;
+            _leftHandMenu.CommandRequested -= SendBytes;
         }
         udp?.Close();
         discovery?.Dispose();

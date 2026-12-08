@@ -1118,6 +1118,26 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": true,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""LeftHandMenuToggle"",
+                    ""type"": ""Button"",
+                    ""id"": ""8d565ce1-613c-45f0-95e4-ff9212c8d4b9"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
+                    ""name"": ""LeftHandMenuStick"",
+                    ""type"": ""Value"",
+                    ""id"": ""3ca70481-1bc4-4f6a-9e7f-ff2515a12c1f"",
+                    ""expectedControlType"": ""Vector2"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -1294,6 +1314,94 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""Engage"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""f85a23fe-a733-4ecf-af82-705cd3426b0e"",
+                    ""path"": ""<Keyboard>/v"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""LeftHandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""f9c2ab6f-210d-4db9-b518-1317d4d722be"",
+                    ""path"": ""<XRController>{LeftHand}/{Primary2DAxisClick}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""LeftHandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": ""Numpad"",
+                    ""id"": ""6254a16f-6fca-4085-995b-a604ce810281"",
+                    ""path"": ""2DVector"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""LeftHandMenuStick"",
+                    ""isComposite"": true,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": ""up"",
+                    ""id"": ""d8df5390-2eb1-4cdc-960a-0beaa1347f9e"",
+                    ""path"": ""<Keyboard>/numpad8"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""LeftHandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""down"",
+                    ""id"": ""68bff939-73ac-4aec-a9bf-af026f7a1631"",
+                    ""path"": ""<Keyboard>/numpad2"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""LeftHandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""left"",
+                    ""id"": ""fdb0d74d-5fba-4d77-9ae3-b31954b9b96d"",
+                    ""path"": ""<Keyboard>/numpad4"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""LeftHandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""right"",
+                    ""id"": ""23f7be2f-a27b-4c3a-8a8a-d7d965cfb331"",
+                    ""path"": ""<Keyboard>/numpad6"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""LeftHandMenuStick"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""6d4f9602-51d5-422d-9b98-6fce9c76f039"",
+                    ""path"": ""<XRController>{LeftHand}/{Primary2DAxis}"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""LeftHandMenuStick"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6714,6 +6822,8 @@ namespace JewelryShop.ShortcutConfig
             m_Teleop_Position = m_Teleop.FindAction("Position", throwIfNotFound: true);
             m_Teleop_HandMenuToggle = m_Teleop.FindAction("HandMenuToggle", throwIfNotFound: true);
             m_Teleop_Engage = m_Teleop.FindAction("Engage", throwIfNotFound: true);
+            m_Teleop_LeftHandMenuToggle = m_Teleop.FindAction("LeftHandMenuToggle", throwIfNotFound: true);
+            m_Teleop_LeftHandMenuStick = m_Teleop.FindAction("LeftHandMenuStick", throwIfNotFound: true);
             // Controller Model
             m_ControllerModel = asset.FindActionMap("Controller Model", throwIfNotFound: true);
             m_ControllerModel_LeftGripPosition = m_ControllerModel.FindAction("Left Grip Position", throwIfNotFound: true);
@@ -7589,6 +7699,8 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Teleop_Position;
         private readonly InputAction m_Teleop_HandMenuToggle;
         private readonly InputAction m_Teleop_Engage;
+        private readonly InputAction m_Teleop_LeftHandMenuToggle;
+        private readonly InputAction m_Teleop_LeftHandMenuStick;
         /// <summary>
         /// Provides access to input actions defined in input action map "Teleop".
         /// </summary>
@@ -7636,6 +7748,14 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Teleop/Engage".
             /// </summary>
             public InputAction @Engage => m_Wrapper.m_Teleop_Engage;
+            /// <summary>
+            /// Provides access to the underlying input action "Teleop/LeftHandMenuToggle".
+            /// </summary>
+            public InputAction @LeftHandMenuToggle => m_Wrapper.m_Teleop_LeftHandMenuToggle;
+            /// <summary>
+            /// Provides access to the underlying input action "Teleop/LeftHandMenuStick".
+            /// </summary>
+            public InputAction @LeftHandMenuStick => m_Wrapper.m_Teleop_LeftHandMenuStick;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -7689,6 +7809,12 @@ namespace JewelryShop.ShortcutConfig
                 @Engage.started += instance.OnEngage;
                 @Engage.performed += instance.OnEngage;
                 @Engage.canceled += instance.OnEngage;
+                @LeftHandMenuToggle.started += instance.OnLeftHandMenuToggle;
+                @LeftHandMenuToggle.performed += instance.OnLeftHandMenuToggle;
+                @LeftHandMenuToggle.canceled += instance.OnLeftHandMenuToggle;
+                @LeftHandMenuStick.started += instance.OnLeftHandMenuStick;
+                @LeftHandMenuStick.performed += instance.OnLeftHandMenuStick;
+                @LeftHandMenuStick.canceled += instance.OnLeftHandMenuStick;
             }
 
             /// <summary>
@@ -7727,6 +7853,12 @@ namespace JewelryShop.ShortcutConfig
                 @Engage.started -= instance.OnEngage;
                 @Engage.performed -= instance.OnEngage;
                 @Engage.canceled -= instance.OnEngage;
+                @LeftHandMenuToggle.started -= instance.OnLeftHandMenuToggle;
+                @LeftHandMenuToggle.performed -= instance.OnLeftHandMenuToggle;
+                @LeftHandMenuToggle.canceled -= instance.OnLeftHandMenuToggle;
+                @LeftHandMenuStick.started -= instance.OnLeftHandMenuStick;
+                @LeftHandMenuStick.performed -= instance.OnLeftHandMenuStick;
+                @LeftHandMenuStick.canceled -= instance.OnLeftHandMenuStick;
             }
 
             /// <summary>
@@ -11074,6 +11206,20 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnEngage(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "LeftHandMenuToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnLeftHandMenuToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "LeftHandMenuStick" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnLeftHandMenuStick(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Controller Model" which allows adding and removing callbacks.

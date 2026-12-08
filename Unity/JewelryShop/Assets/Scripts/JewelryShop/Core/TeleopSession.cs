@@ -80,6 +80,7 @@ namespace JewelryShop.Core
         private int _untrackedFrames;
         private int _trackingGraceFrames = 2;
         private bool _isMenuOpen;
+        private float _scale = 1f;
         private float _yawDeg;
         private float _zOffset;
         private bool _isTriggerLive;   // pressed during this Engage and still held
@@ -129,9 +130,15 @@ namespace JewelryShop.Core
         /// <summary>The pump mode last asked of the Bridge; Off is holding.</summary>
         public PumpMode Pump { get; private set; }
 
-        /// <summary>The scale sent with Engage. TODO(#238): fixed 1× until 019-04 adds the choice.
+        /// <summary>
+        /// The scale sent with the next Engage: 0.25, 0.5 or 1 (the Bridge never accepts more than
+        /// 1x). A value that is not one of them is ignored.
         /// </summary>
-        public float Scale => 1f;
+        public float Scale
+        {
+            get => _scale;
+            set { if (TeleopChoices.IsScale(value)) _scale = value; }
+        }
 
         /// <summary>Why the last Engage ended; None before the first end.</summary>
         public TeleopEndReason LastEnd { get; private set; }
