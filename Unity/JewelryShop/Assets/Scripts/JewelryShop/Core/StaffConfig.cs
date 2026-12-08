@@ -160,6 +160,10 @@ namespace JewelryShop.Core
         /// <summary>Physics layer of walls and ceilings, the only camera blockers.</summary>
         public const int CameraBlockingLayer = 6;
 
+        // The safe bounds of any configured zoom distance; keeps the camera out of her head.
+        private const float MinZoomMeters = 0.5f;
+        private const float MaxZoomMeters = 10f;
+
         // No [FormerlySerializedAs("PivotHeightMeters")]: Core has no UnityEngine, and the old
         // value (0.9, mid-body) must not become the eye height; 0 reads as unset and defaults.
         /// <summary>Camera height above the feet: third-person pivot, first-person eye.</summary>
@@ -198,8 +202,16 @@ namespace JewelryShop.Core
         public float HeadClearMeters;
         /// <summary>Shoulder Views: sideways distance from the eye pivot, mirrored.</summary>
         public float ShoulderSideMeters;
-        /// <summary>Shoulder Views: distance behind the eye pivot along the camera heading.</summary>
-        public float ShoulderBackMeters;
+        /// <summary>Third Person: closest wheel zoom, radius from the eye pivot.</summary>
+        public float ThirdPersonMinMeters;
+        /// <summary>Third Person: widest wheel zoom, and the distance a fresh scene starts at.</summary>
+        public float ThirdPersonMaxMeters;
+        /// <summary>Shoulder Views: closest wheel zoom, distance behind the eye pivot.</summary>
+        public float ShoulderBackMinMeters;
+        /// <summary>Shoulder Views: widest wheel zoom, and where a fresh scene starts.</summary>
+        public float ShoulderBackMaxMeters;
+        /// <summary>Distance one wheel notch moves the camera.</summary>
+        public float ZoomStepMeters;
         /// <summary>Shoulder Views: height above the eye pivot; 0 is valid.</summary>
         public float ShoulderHeightMeters;
 
@@ -224,7 +236,11 @@ namespace JewelryShop.Core
             MinHeadroomMeters = 0.3f,
             HeadClearMeters = 0.45f,
             ShoulderSideMeters = 0.45f,
-            ShoulderBackMeters = 1f,
+            ThirdPersonMinMeters = 1.2f,
+            ThirdPersonMaxMeters = 2.5f,
+            ShoulderBackMinMeters = 0.9f,
+            ShoulderBackMaxMeters = 1.5f,
+            ZoomStepMeters = 0.1f,
             ShoulderHeightMeters = 0f,
         };
 
@@ -255,6 +271,14 @@ namespace JewelryShop.Core
                 liftedMin = d.LiftedMinPitchDegrees;
                 liftedMax = d.LiftedMaxPitchDegrees;
             }
+
+            // 0 is what an asset saved before the zoom fields existed reads: warn and default.
+            var (thirdMin, thirdMax) = ZoomRange(nameof(ThirdPersonMinMeters),
+                ThirdPersonMinMeters, nameof(ThirdPersonMaxMeters), ThirdPersonMaxMeters,
+                d.ThirdPersonMinMeters, d.ThirdPersonMaxMeters, warnings);
+            var (backMin, backMax) = ZoomRange(nameof(ShoulderBackMinMeters),
+                ShoulderBackMinMeters, nameof(ShoulderBackMaxMeters), ShoulderBackMaxMeters,
+                d.ShoulderBackMinMeters, d.ShoulderBackMaxMeters, warnings);
 
             return new CameraSettings
             {
@@ -296,15 +320,57 @@ namespace JewelryShop.Core
                     MinHeadroomMeters, 0f, 2f, d.MinHeadroomMeters, warnings),
                 HeadClearMeters = ConfigRule.Clamp(nameof(HeadClearMeters),
                     HeadClearMeters, 0f, 2f, d.HeadClearMeters, warnings),
-                // 0 side or back is what an asset saved before #285 reads: warn and default.
+                // 0 side is what an asset saved before #285 reads: warn and default.
                 ShoulderSideMeters = ConfigRule.ClampUnsetToDefault(nameof(ShoulderSideMeters),
                     ShoulderSideMeters, 0.05f, 2f, d.ShoulderSideMeters, warnings),
-                ShoulderBackMeters = ConfigRule.ClampUnsetToDefault(nameof(ShoulderBackMeters),
-                    ShoulderBackMeters, 0.1f, 5f, d.ShoulderBackMeters, warnings),
+                ThirdPersonMinMeters = thirdMin,
+                ThirdPersonMaxMeters = thirdMax,
+                ShoulderBackMinMeters = backMin,
+                ShoulderBackMaxMeters = backMax,
+                ZoomStepMeters = ConfigRule.DefaultIfOutside(nameof(ZoomStepMeters),
+                    ZoomStepMeters, 0.01f, 1f, d.ZoomStepMeters, warnings),
                 ShoulderHeightMeters = ConfigRule.Clamp(nameof(ShoulderHeightMeters),
                     ShoulderHeightMeters, -1f, 2f, d.ShoulderHeightMeters, warnings),
             };
         }
+
+        // Unset (0) or out-of-range ends fall back to the default range; an inverted pair too.
+        private static (float Min, float Max) ZoomRange(string minName, float min, string maxName,
+            float max, float defaultMin, float defaultMax, List<string> warnings)
+        {
+            var safeMin = ConfigRule.DefaultIfOutside(minName, min, MinZoomMeters, MaxZoomMeters,
+                defaultMin, warnings);
+            var safeMax = ConfigRule.DefaultIfOutside(maxName, max, MinZoomMeters, MaxZoomMeters,
+                defaultMax, warnings);
+            if (safeMin <= safeMax)
+                return (safeMin, safeMax);
+            warnings.Add($"{minName} {safeMin} is above {maxName} {safeMax}; using the default " +
+                "zoom range.");
+            return (defaultMin, defaultMax);
+        }
+    }
+
+    /// <summary>The mouse wheel's zoom: whole notches, clamped to a distance range.</summary>
+    public static class CameraZoom
+    {
+        // Windows reports a notch as +-120 and other platforms as +-1; 100 splits them.
+        private const float RawNotchThreshold = 100f;
+        private const float RawNotchSize = 120f;
+
+        /// <summary>Whole notches of a raw scroll value; positive is wheel up. 0 when idle.</summary>
+        public static int Notches(float scrollY)
+        {
+            if (float.IsNaN(scrollY) || scrollY == 0f) return 0;
+            var magnitude = Math.Abs(scrollY);
+            var notches = Math.Max(1, (int)Math.Round(magnitude >= RawNotchThreshold ?
+                magnitude / RawNotchSize : magnitude));
+            return scrollY > 0f ? notches : -notches;
+        }
+
+        /// <summary>The distance after the notches; wheel up (positive) moves closer.</summary>
+        public static float Apply(float meters, int notches, float stepMeters, float minMeters,
+            float maxMeters) =>
+            Math.Min(maxMeters, Math.Max(minMeters, meters - notches * stepMeters));
     }
 
     /// <summary>One gesture: a number-row key digit (1-6) and the Animator state it plays.</summary>

@@ -89,6 +89,7 @@ namespace JewelryShop.Tests
         [TestCase("ResetLook", "<Keyboard>/r")]
         [TestCase("ClickWalkToggle", "<Keyboard>/m")]
         [TestCase("CameraCut", "<Keyboard>/v")]
+        [TestCase("CameraZoom", "<Mouse>/scroll")]
         [TestCase("MicToggle", "<Keyboard>/t")]
         [TestCase("LookHold", "<Mouse>/rightButton")]
         [TestCase("Look", "<Mouse>/delta")]
@@ -257,7 +258,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Staff_Map_HasNoOtherActions()
         {
-            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(28));
+            Assert.That(_shortcuts.Staff.Get().actions.Count, Is.EqualTo(29));
         }
 
         [Test]

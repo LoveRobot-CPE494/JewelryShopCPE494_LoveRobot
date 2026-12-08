@@ -272,26 +272,123 @@ namespace JewelryShop.Tests
             var warnings = new List<string>();
             var v = CameraSettings.Defaults.Validated(warnings);
             Assert.That(v.ShoulderSideMeters, Is.EqualTo(0.45f));
-            Assert.That(v.ShoulderBackMeters, Is.EqualTo(1f));
+            Assert.That(v.ShoulderBackMinMeters, Is.EqualTo(0.9f));
+            Assert.That(v.ShoulderBackMaxMeters, Is.EqualTo(1.5f));
+            Assert.That(v.ThirdPersonMinMeters, Is.EqualTo(1.2f));
+            Assert.That(v.ThirdPersonMaxMeters, Is.EqualTo(2.5f));
+            Assert.That(v.ZoomStepMeters, Is.EqualTo(0.1f));
             Assert.That(v.ShoulderHeightMeters, Is.EqualTo(0f));
             Assert.That(warnings, Is.Empty);
         }
 
         [Test]
-        public void CameraShoulder_OldAssetZeros_SideAndBackDefaultWithWarning_HeightKept()
+        public void CameraShoulder_OldAssetZeros_SideDefaultsWithWarning_HeightKept()
         {
             var s = CameraSettings.Defaults;
             s.ShoulderSideMeters = 0f; // what an asset saved before the fields existed reads
-            s.ShoulderBackMeters = 0f;
             s.ShoulderHeightMeters = 0f;
             var warnings = new List<string>();
             var v = s.Validated(warnings);
             Assert.That(v.ShoulderSideMeters, Is.EqualTo(0.45f));
-            Assert.That(v.ShoulderBackMeters, Is.EqualTo(1f));
             Assert.That(v.ShoulderHeightMeters, Is.EqualTo(0f));
-            Assert.That(warnings, Has.Count.EqualTo(2));
+            Assert.That(warnings, Has.Count.EqualTo(1));
             Assert.That(warnings[0], Does.Contain("ShoulderSideMeters"));
-            Assert.That(warnings[1], Does.Contain("ShoulderBackMeters"));
+        }
+
+        [Test]
+        public void CameraZoom_LegacyZeros_UseDefaultsWithWarnings()
+        {
+            var s = CameraSettings.Defaults;
+            s.ThirdPersonMinMeters = s.ThirdPersonMaxMeters = 0f;
+            s.ShoulderBackMinMeters = s.ShoulderBackMaxMeters = 0f;
+            s.ZoomStepMeters = 0f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            var d = CameraSettings.Defaults;
+            Assert.That(v.ThirdPersonMinMeters, Is.EqualTo(d.ThirdPersonMinMeters));
+            Assert.That(v.ThirdPersonMaxMeters, Is.EqualTo(d.ThirdPersonMaxMeters));
+            Assert.That(v.ShoulderBackMinMeters, Is.EqualTo(d.ShoulderBackMinMeters));
+            Assert.That(v.ShoulderBackMaxMeters, Is.EqualTo(d.ShoulderBackMaxMeters));
+            Assert.That(v.ZoomStepMeters, Is.EqualTo(d.ZoomStepMeters));
+            Assert.That(warnings, Has.Count.EqualTo(5));
+        }
+
+        [Test]
+        public void CameraZoom_ValidCustomRange_IsKeptWithoutWarnings()
+        {
+            var s = CameraSettings.Defaults;
+            s.ThirdPersonMinMeters = 1.5f;
+            s.ThirdPersonMaxMeters = 1.5f; // equal ends: zoom is simply fixed
+            s.ShoulderBackMinMeters = 0.6f;
+            s.ShoulderBackMaxMeters = 2f;
+            s.ZoomStepMeters = 0.25f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.ThirdPersonMinMeters, Is.EqualTo(1.5f));
+            Assert.That(v.ThirdPersonMaxMeters, Is.EqualTo(1.5f));
+            Assert.That(v.ShoulderBackMinMeters, Is.EqualTo(0.6f));
+            Assert.That(v.ShoulderBackMaxMeters, Is.EqualTo(2f));
+            Assert.That(v.ZoomStepMeters, Is.EqualTo(0.25f));
+            Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
+        public void CameraZoom_InvertedRange_ResetsThatRangeToDefaults()
+        {
+            var s = CameraSettings.Defaults;
+            s.ThirdPersonMinMeters = 3f;
+            s.ThirdPersonMaxMeters = 2f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.ThirdPersonMinMeters, Is.EqualTo(1.2f));
+            Assert.That(v.ThirdPersonMaxMeters, Is.EqualTo(2.5f));
+            Assert.That(v.ShoulderBackMinMeters, Is.EqualTo(0.9f), "the other range is untouched");
+            Assert.That(warnings, Has.Count.EqualTo(1));
+            Assert.That(warnings[0], Does.Contain("ThirdPersonMinMeters"));
+        }
+
+        [Test]
+        public void CameraZoom_NegativeTooSmallHugeOrNaN_RecoverToSafeRanges()
+        {
+            var s = CameraSettings.Defaults;
+            s.ThirdPersonMinMeters = -1f;
+            s.ThirdPersonMaxMeters = 99f;
+            s.ShoulderBackMinMeters = 0.1f; // inside her head
+            s.ShoulderBackMaxMeters = float.NaN;
+            s.ZoomStepMeters = 5f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            var d = CameraSettings.Defaults;
+            Assert.That(v.ThirdPersonMinMeters, Is.EqualTo(d.ThirdPersonMinMeters));
+            Assert.That(v.ThirdPersonMaxMeters, Is.EqualTo(d.ThirdPersonMaxMeters));
+            Assert.That(v.ShoulderBackMinMeters, Is.EqualTo(d.ShoulderBackMinMeters));
+            Assert.That(v.ShoulderBackMaxMeters, Is.EqualTo(d.ShoulderBackMaxMeters));
+            Assert.That(v.ZoomStepMeters, Is.EqualTo(d.ZoomStepMeters));
+            Assert.That(warnings, Has.Count.EqualTo(5));
+        }
+
+        [TestCase(0f, 0)]
+        [TestCase(1f, 1)]
+        [TestCase(-1f, -1)]
+        [TestCase(120f, 1)]
+        [TestCase(-120f, -1)]
+        [TestCase(240f, 2)]
+        [TestCase(0.1f, 1)]
+        [TestCase(-0.1f, -1)]
+        [TestCase(3f, 3)]
+        [TestCase(float.NaN, 0)]
+        public void CameraZoomNotches_AreWholeNotchesWhateverThePlatformScale(float raw, int notches)
+        {
+            Assert.That(CameraZoom.Notches(raw), Is.EqualTo(notches));
+        }
+
+        [Test]
+        public void CameraZoomApply_WheelUpCloser_WheelDownFarther_ClampedAtBothEnds()
+        {
+            Assert.That(CameraZoom.Apply(2f, 1, 0.1f, 1.2f, 2.5f), Is.EqualTo(1.9f).Within(1e-5f));
+            Assert.That(CameraZoom.Apply(2f, -2, 0.1f, 1.2f, 2.5f), Is.EqualTo(2.2f).Within(1e-5f));
+            Assert.That(CameraZoom.Apply(1.25f, 5, 0.1f, 1.2f, 2.5f), Is.EqualTo(1.2f));
+            Assert.That(CameraZoom.Apply(2.45f, -5, 0.1f, 1.2f, 2.5f), Is.EqualTo(2.5f));
         }
 
         [Test]
@@ -299,14 +396,12 @@ namespace JewelryShop.Tests
         {
             var s = CameraSettings.Defaults;
             s.ShoulderSideMeters = -3f;
-            s.ShoulderBackMeters = 50f;
             s.ShoulderHeightMeters = 9f;
             var warnings = new List<string>();
             var v = s.Validated(warnings);
             Assert.That(v.ShoulderSideMeters, Is.EqualTo(0.05f));
-            Assert.That(v.ShoulderBackMeters, Is.EqualTo(5f));
             Assert.That(v.ShoulderHeightMeters, Is.EqualTo(2f));
-            Assert.That(warnings, Has.Count.EqualTo(3));
+            Assert.That(warnings, Has.Count.EqualTo(2));
         }
 
         [Test]

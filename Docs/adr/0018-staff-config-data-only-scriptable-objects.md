@@ -49,12 +49,20 @@ Decided:
   - V cycles the Camera Views: Third-Person, First-Person, Left Shoulder, Right Shoulder, then back
     (#285). Each cut is at once and keeps the look direction; the Staff Console starts in
     Third-Person View and a respawn keeps the chosen view. The first-person fallback never changes the choice.
-  - A Shoulder View sits `ShoulderSideMeters` (0.45) to one side, `ShoulderBackMeters` (1.0) behind
+  - A Shoulder View sits `ShoulderSideMeters` (0.45) to one side, the requested shoulder zoom
+    (`ShoulderBackMinMeters` 0.9 to `ShoulderBackMaxMeters` 1.5) behind
     and `ShoulderHeightMeters` (0.0) above the eye pivot, relative to the camera heading, level at zero
     pitch, with the base field of view. Both sides share the values. Walls pull it in and it eases
     out at the relax speed; it has no wall lift, FOV boost or side swap. Within `HeadClearMeters` of
     the eye pivot, first person shows until there is room.
     - Side and back read 0 on an older asset and get the default with a warning; height accepts 0.
+  - The mouse wheel zooms Third Person (orbit radius `ThirdPersonMinMeters` 1.2 to
+    `ThirdPersonMaxMeters` 2.5) and both Shoulder Views (one shared back offset) by `ZoomStepMeters`
+    (0.1) per notch (#529). The scene starts at both wide ends; V and respawn keep each requested
+    distance; First Person and the pointer over UI ignore the wheel. Walls still pull the camera in,
+    and it returns to the requested distance once clear.
+    - Each end must lie in 0.5–10 m and the step in 0.01–1 m; 0, NaN or out-of-range values get the
+      default with a warning, and a min above max resets that range to its defaults.
   - The first V press still cuts from third to first person. The Staff Avatar's head and hair stay visible.
   - The Jewelry shop camera collider uses the solid part of the shell mesh. The exterior glass
     stays in the avatar's collision mesh and the camera can pass through it for a wide view.

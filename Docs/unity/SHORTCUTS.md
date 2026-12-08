@@ -22,6 +22,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | ResetLook | R [Keyboard] | - |
 | ClickWalkToggle | M [Keyboard] | - |
 | CameraCut | V [Keyboard] | - |
+| CameraZoom | Scroll [Mouse] | - |
 | MicToggle | T [Keyboard] | - |
 | LookHold | Right Button [Mouse] | - |
 | Look | Delta [Mouse] | - |

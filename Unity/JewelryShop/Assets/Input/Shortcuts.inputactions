@@ -150,6 +150,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "CameraZoom",
+                    "type": "Value",
+                    "id": "4115230c-3ffa-4a1f-83a7-820b7cb3950b",
+                    "expectedControlType": "Vector2",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "MicToggle",
                     "type": "Button",
                     "id": "d8304318-86d5-45d5-b523-48e12ba95c27",
@@ -487,6 +496,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "CameraCut",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "3b1e8152-9de5-43b7-b981-139e5e1bc791",
+                    "path": "<Mouse>/scroll",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "CameraZoom",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
