@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from hub.teleop.__main__ import DEFAULT_WORKSPACE_MAP, DryRunArm, load_workspace_map_or_warn
-from hub.teleop.core import PUMP_BLOW_DO, PUMP_SUCK_DO, Preset, RobotError, TeleopCore
+from hub.teleop.core import HOME_POSE, PUMP_BLOW_DO, PUMP_SUCK_DO, Preset, RobotError, TeleopCore
 from hub.teleop.pack import PackSettings
 from hub.teleop.workspace_map import (
     REASON_OUTSIDE_BAND,
@@ -67,9 +67,9 @@ def points_core(
 
 
 def lines(arm: FakeArm) -> list[tuple[float, ...]]:
-    """The one-point MovL legs a pack sent."""
-    assert all(len(path) == 1 for path in arm.paths)
-    return [path[0] for path in arm.paths]
+    """The one-point MovL legs a pack sent; the final Home is a longer Planned Path."""
+    assert all(len(path) == 1 or path[-1] == HOME_POSE for path in arm.paths)
+    return [path[0] for path in arm.paths if len(path) == 1]
 
 
 def pack(core: TeleopCore, gems: object) -> None:
@@ -95,7 +95,7 @@ def test_pack_runs_the_path_per_gem_and_goes_home(
     assert core.status()["pack"] == {"phase": "gem", "n": 1, "of": 1}
     finish(core, clock)
 
-    assert [c for c in arm.calls if c[0] in ("move_path", "move_joints")] == [
+    assert [c for c in arm.calls if c[0] == "move_path"][:-1] == [
         ("move_path", (((300, -30, 120, 0),))),
         ("move_path", (((300, -30, 60, 0),))),
         ("move_path", (((300, -30, 10, 0),))),
@@ -106,8 +106,9 @@ def test_pack_runs_the_path_per_gem_and_goes_home(
         ("move_path", (((300, 90, 0, 0),))),
         ("move_path", (((300, 90, 50, 0),))),
         ("move_path", (((300, 90, 120, 0),))),
-        ("move_joints", 0, 0, 0, 0),
     ]
+    assert arm.ends[-1] == HOME_POSE  # the final Home is a Planned Path, not a JointMovJ
+    assert not any(c[0] == "move_joints" for c in arm.calls)
     assert arm.outputs == [
         (SUCK, False), (BLOW, False),  # starts with the pump off
         (BLOW, False), (SUCK, True),  # suck at the hole
@@ -521,7 +522,7 @@ def test_the_shipped_points_file_packs_against_the_real_workspace_map(
     assert core.status()["pack"] == {"phase": "gem", "n": 1, "of": 12}
 
 
-def test_every_pack_leg_is_a_straight_movl_and_only_home_is_a_joint_move(
+def test_every_pack_leg_is_a_straight_movl_and_home_is_a_planned_path(
     arm: FakeArm, clock: Clock, tmp_path: Path
 ) -> None:
     core = points_core(arm, clock, tmp_path)
@@ -530,8 +531,10 @@ def test_every_pack_leg_is_a_straight_movl_and_only_home_is_a_joint_move(
     finish(core, clock)
 
     assert arm.moves == []  # no MovJ arc that could leave the checked region
-    assert len(arm.paths) == 20
-    assert [c for c in arm.calls if c[0] == "move_joints"] == [("move_joints", 0, 0, 0, 0)]
+    assert len(arm.paths) == 21
+    assert all(len(path) == 1 for path in arm.paths[:-1])
+    assert arm.ends[-1] == HOME_POSE
+    assert not any(c[0] == "move_joints" for c in arm.calls)
 
 
 def test_the_first_leg_from_the_arms_pose_is_checked_as_a_line(
