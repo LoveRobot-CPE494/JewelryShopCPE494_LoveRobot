@@ -143,8 +143,24 @@ The virtual device on the Checkout Counter that shows the Order's total and take
 _Avoid_: POS, reader, payment machine, EDC
 
 **Receipt**:
-The slip the Card Terminal gives the Customer after an approved Checkout, listing the Order's Gems, their Prices and its total
+The paper slip the Card Terminal prints after an approved Checkout, which the Customer takes and can read. It lists the Order's Gems, their Prices and its total
 _Avoid_: bill, invoice, slip
+
+**Customer's Belongings**:
+The things the Customer carries: the Loupe, the Payment Card and the Receipts, each in its own pocket, and the Gift Bags. A belonging held in one hand cannot be taken by the other hand ([ADR-0044](Docs/adr/0044-customers-belongings-receipt-pocket-belongings-menu.md))
+_Avoid_: inventory (the robot's storage is the Gem Stock), items, Pack (that is the Teleop Bridge command)
+
+**Receipt Pocket**:
+The Customer's right shirt pocket, where the Receipts ride, newest on top
+_Avoid_: receipt slot, wallet
+
+**Belongings Menu**:
+The radial menu at the left Controller in Game Mode, labelled "Bag", from which the Customer takes any of the Customer's Belongings into a free hand
+_Avoid_: inventory, backpack, Pack
+
+**Gift Bag Contents Panel**:
+The floating panel beside a held virtual Gift Bag that names each Gem inside with its Gem Details and Price
+_Avoid_: bag info, contents list
 
 **Staff**:
 The real person who serves the Customer live from the Staff Console, appearing in the Storefront as the Staff Avatar. Does not control the robot arm
@@ -388,6 +404,7 @@ _Avoid_: quantity, stock level
 
 **Gift Bag**:
 The paper bag on the conveyor. One bag receives every Gem Piece of one Order. Its ribbon is attached by hand before it goes onto the conveyor ([ADR-0005](Docs/adr/0005-paper-gift-bag.md)); the arm adds the Bow ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md))
+In the Storefront, a virtual Gift Bag shows the Gems of one approved Order and becomes one of the Customer's Belongings once picked up
 _Avoid_: gift box, box
 
 **Suction Cup**:
@@ -485,7 +502,7 @@ The state in which the arm follows the Maintenance Operator's right Controller i
 _Avoid_: Deadman (the retired press-and-hold), enable (that is the MG400's Enable), control mode
 
 **Hand Menu**:
-A radial menu at one Controller. The right one switches between AR Mode and Game Mode; the left one, in AR Mode only, is the Robot Panel ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
+A radial menu at one Controller. The right one switches between AR Mode and Game Mode; the left one is the Robot Panel in AR Mode and the Belongings Menu in Game Mode ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md), [ADR-0044](Docs/adr/0044-customers-belongings-receipt-pocket-belongings-menu.md))
 _Avoid_: action menu, pie menu, wheel, wrist panel
 
 **AR Mode**:
