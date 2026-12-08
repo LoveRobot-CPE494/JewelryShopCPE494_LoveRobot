@@ -7,8 +7,8 @@ namespace JewelryShop.Networking
     /// <summary>
     /// Host side: spawns Cheryll's networked copy where the Staff's own Cheryll stands and
     /// despawns it. Answer sends the Staff's Cheryll to the Serving Spot (she stays if already in
-    /// the Storefront, runs if a route exists, else warps); hang-up warps her to the Staff Rest
-    /// Area. The copy follows her.
+    /// the Storefront, runs if a route exists, else warps); Hang Up runs her back out through the
+    /// Staff Door to the Staff Rest Area (never stays; warps if no route). The copy follows her.
     /// The prefab must be registered on both ends (StaffLinkBehaviour does it).
     /// </summary>
     internal sealed class NetcodeCheryllSpawner : ICheryllSpawner
@@ -35,7 +35,8 @@ namespace JewelryShop.Networking
                 Debug.LogWarning("NetcodeCheryllSpawner: no Storefront Zone; Answer treats Cheryll "
                     + "as outside the Storefront.");
             if (_runner == null)
-                Debug.LogWarning("NetcodeCheryllSpawner: Cheryll has no runner; Answer warps her.");
+                Debug.LogWarning(
+                    "NetcodeCheryllSpawner: Cheryll has no runner; Answer and Hang Up warp her.");
         }
 
         public void Spawn()
@@ -62,6 +63,8 @@ namespace JewelryShop.Networking
 
         public void GoToServingSpot()
         {
+            // Cancel first: a run back must not carry on when she stays or warps.
+            _runner?.CancelRun();
             if (_source == null || _servingSpot == null) return;
             var isInStorefront = _zone != null && _zone.Contains(_source.position);
             // Only ask for a route when she is leaving: starting a run is the route check.
@@ -75,7 +78,15 @@ namespace JewelryShop.Networking
 
         public void GoToStaffRestArea()
         {
+            // Cancel first: a failed TryRunTo does not stop a run already under way.
             _runner?.CancelRun();
+            if (_source == null || _roomPoint == null) return;
+            var isRouteFound = _runner != null && _runner.TryRunTo(_roomPoint.position);
+            // Hang Up never stays, so where she stands does not matter.
+            if (CheryllGoTo.Decide(false, isRouteFound, isAnswer: false) != CheryllMove.Warp)
+                return;
+            Debug.LogWarning(
+                "NetcodeCheryllSpawner: no route to the Staff Rest Area; warping Cheryll.");
             Warp(_source, _roomPoint);
         }
 
