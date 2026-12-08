@@ -1,26 +1,29 @@
 // MG400Teleop.cs  —  Remote Maintenance (Teleop): Controller ขวาของ Quest 3 -> mg400_bridge.py (UDP)
 // ใช้กับโปรเจกต์ Unity 6 + XR Interaction Toolkit 3 + OpenXR (ตาม ADR-0003)
 //
-// ปุ่ม (ตามตาราง 4.3 ในรายงาน):
-//   Trigger ค้าง = แขนตาม Controller — ปล่อยแล้วแขนหยุดทันที
-//                  ทุกครั้งที่กด Trigger ใหม่ ตำแหน่ง Controller ตอนนั้น = ตำแหน่งแขนตอนนั้น (แขนไม่กระโดด)
-//   Grip ค้าง    = หัวดูดทำงาน, ปล่อย = ปล่อยของ
-//   A            = กลับ Home
-//   B            = หยุดฉุกเฉิน (ต้องปล่อยแล้วกด Trigger ใหม่ถึงบังคับต่อได้)
-//   Thumbstick   = ขยับขึ้น-ลงทีละน้อย (ขณะกด Trigger)
+// Teleop input v2 (ADR-0026, #237). The rules live in Core/TeleopSession; this component only
+// reads the input into a TeleopFrame and carries out what the session asks (UDP, haptics).
+//   A            = Engage on; press again to end it
+//   Trigger ค้าง = pump sucks, ปล่อย = pump holds   (only while Engaged)
+//   Grip ค้าง    = pump blows, ปล่อย = pump holds    (only while Engaged)
+//   Trigger + Grip ค้างพร้อมกัน = pump sucks (suck wins)
+//   B            = Stop (sent 3 times) and Engage ends
+//   Thumbstick   = nudge Z up/down while Engaged
+//   Right Hand Menu: opening it ends Engage; its Home slot sends the arm Home
 //
 // ทดสอบใน Editor ด้วย XR Interaction Simulator (ไม่ใส่แว่น) ใช้คีย์บอร์ด:
-//   T ค้าง = Trigger (บังคับแขน), G ค้าง = Grip (หัวดูด), H = Home, Space = Stop, R / F = ขึ้น / ลง
+//   E = Engage, T ค้าง = Trigger, G ค้าง = Grip, H = Home, Space = Stop, R / F = ขึ้น / ลง
 //   (ตำแหน่งยังมาจาก Right Controller ที่ Simulator ขยับให้)
 
-// shortcut: teammate's Teleop, ported with its controls unchanged (#210); the message text
-// lives in Core/TeleopMessages (pinned by tests). Naming and typed messages (ADR-0008) are
-// owed when it is brought up to standard (ADR-0017); the controls change in #237.
+// shortcut: teammate's Teleop, ported (#210) and given the v2 controls through TeleopSession
+// (#237). Naming and typed messages (ADR-0008) are owed when it is brought up to standard
+// (ADR-0017).
 
 using System;
 using System.Net.Sockets;
 using System.Text;
 using JewelryShop.Core;
+using JewelryShop.HandMenus;
 using JewelryShop.Networking;
 using JewelryShop.ShortcutConfig;
 using UnityEngine;
@@ -28,6 +31,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.XR;
 using InputDevice = UnityEngine.XR.InputDevice;   // ชื่อซ้ำกับ UnityEngine.InputSystem
+using XrUsages = UnityEngine.XR.CommonUsages;
 
 namespace JewelryShop.Teleop
 {
@@ -43,6 +47,15 @@ public class MG400Teleop : MonoBehaviour
     [Tooltip("ลาก XR Origin > Camera Offset > Right Controller มาใส่ (เว้นว่างได้ จะอ่านจากอุปกรณ์ตรง ๆ)")]
     public Transform rightController;
 
+    [Tooltip("Untracked frames in a row that Engage survives; it ends on the next one. Tune on "
+        + "the headset (ADR-0026).")]
+    [SerializeField, Range(0, TeleopSession.MaxTrackingGraceFrames)]
+    private int _trackingGraceFrames = 2;
+
+    [Tooltip("The right Hand Menu in this scene: opening it ends Engage; its Home slot sends "
+        + "Home; leaving AR Mode ends Engage first. Empty = the one found in the scene.")]
+    [SerializeField] private RightHandMenuBehaviour _rightHandMenu;
+
     [Header("Thumbstick ขึ้น-ลง")]
     [Tooltip("ความเร็วขึ้น-ลงเมื่อดัน Thumbstick สุด (เมตร/วินาที ของ Controller)")]
     public float thumbstickSpeed = 0.05f;
@@ -51,11 +64,16 @@ public class MG400Teleop : MonoBehaviour
     public TMPro.TMP_Text statusText;
 
     const int FallbackTeleopPort = 9000;
+    private const float EngagePulseAmplitude = 0.4f;
+    private const float EngagePulseSeconds = 0.1f;
+    private const float StopPulseAmplitude = 1f;
+    private const float StopPulseSeconds = 0.3f;
 
     UdpClient udp;
     HostDiscovery discovery;   // own one: the Teleop scene has no Staff Link
     readonly TeleopTarget target = new TeleopTarget();
     readonly TeleopSendTracker sendTracker = new TeleopSendTracker();
+    private readonly TeleopSession _session = new TeleopSession();
 
     /// <summary>Clock for the "has sent" window (tests may swap it).</summary>
     public Func<double> Clock { get; set; } = () => Time.realtimeSinceStartupAsDouble;
@@ -68,12 +86,26 @@ public class MG400Teleop : MonoBehaviour
     /// </summary>
     public double LastSentTime => sendTracker.LastSentTime;
 
-    InputDevice right;   // ใช้สั่งสั่นเท่านั้น
+    /// <summary>The app (in the Editor, the Editor itself) has focus; tests may swap it.</summary>
+    public Func<bool> HasFocus { get; set; }
+
+    InputDevice right;   // ใช้สั่งสั่นและอ่านทิศเท่านั้น
+    private InputDevice _head;    // userPresence only
     Shortcuts shortcuts;
-    float nextSend;
-    bool engaged, wasArmHeld, wasSuctionHeld, lastA, lastB;
-    float zOffset;
-    string status = "พร้อม — กด Trigger ค้างเพื่อบังคับแขน";
+    private bool _hasFocus = true;
+    private bool _hasSeenController;   // a real right Controller, at any time
+    string status = "";
+
+    void Awake()
+    {
+        _session.Sent += Send;
+        _session.HapticRequested += Haptic;
+#if UNITY_EDITOR
+        HasFocus ??= () => UnityEditorInternal.InternalEditorUtility.isApplicationActive;
+#else
+        HasFocus ??= () => _hasFocus;
+#endif
+    }
 
     void OnEnable()
     {
@@ -83,7 +115,7 @@ public class MG400Teleop : MonoBehaviour
         // คีย์บอร์ดใช้เฉพาะทดสอบใน Editor
         shortcuts.bindingMask = InputBinding.MaskByGroup(shortcuts.XRScheme.bindingGroup);
 #endif
-        // On until OnDestroy: turning it off with the component would drop a held Trigger for a
+        // On until OnDestroy: turning it off with the component would drop a held A for a
         // frame on re-enable, and that frame reads as a new press (a second Engage).
         shortcuts.Teleop.Enable();
     }
@@ -96,6 +128,29 @@ public class MG400Teleop : MonoBehaviour
         discovery = new HostDiscovery(hostAddressConfig);
         discovery.Refresh(Time.realtimeSinceStartupAsDouble);
         Retarget();
+        WireHandMenu();
+    }
+
+    private void WireHandMenu()
+    {
+        if (_rightHandMenu == null)
+            _rightHandMenu = FindFirstObjectByType<RightHandMenuBehaviour>();
+        if (_rightHandMenu == null || _rightHandMenu.Menu == null)
+        {
+            Debug.LogWarning("[MG400] no right Hand Menu: opening it will not end Engage and "
+                + "Home is on the H key only.", this);
+            return;
+        }
+        _rightHandMenu.Menu.Opened += _session.MenuOpened;
+        _rightHandMenu.Menu.Closed += _session.MenuClosed;
+        _rightHandMenu.HomeSelected += _session.Home;
+        _rightHandMenu.SwitchRequested += OnSwitchRequested;
+        if (_rightHandMenu.Menu.IsOpen) _session.MenuOpened();
+    }
+
+    private void OnSwitchRequested(AppMode mode)
+    {
+        if (mode != AppMode.Ar) _session.LeaveArMode();
     }
 
     // The one place Teleop learns where to send: the resolved Robot Address, discovered
@@ -108,12 +163,12 @@ public class MG400Teleop : MonoBehaviour
     // Picks up a changed Robot Address (typed or discovered) without restarting the app.
     void Retarget()
     {
-        if (!target.TryRetarget(ResolveRobotAddress(), engaged, out var releaseOld)) return;
+        if (!target.TryRetarget(ResolveRobotAddress(), _session.IsEngaged, out _)) return;
 
-        if (releaseOld) Send(TeleopMessages.Release);   // ไม่ทิ้งแขนค้างไว้ที่ปลายทางเก่า
+        // Pump hold and Release go to the old target: it is never left following.
+        _session.Interrupt();
         udp?.Close();
         udp = null;
-        engaged = false;
 
         var address = target.Address;
         if (address == null)
@@ -132,74 +187,78 @@ public class MG400Teleop : MonoBehaviour
     {
         discovery.Tick(Time.realtimeSinceStartupAsDouble);
         Retarget();
-        if (!right.isValid)
-            right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        if (!right.isValid) right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        if (!_head.isValid) _head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
 
-        // Index finger moves the arm, middle finger runs the suction: Trigger and Grip are
-        // swapped from table 4.3 (ADR-0026, amended 2026-12-04).
-        bool isArmHeld = IsHeld(shortcuts.Teleop.Trigger);
-        bool isSuctionHeld = IsHeld(shortcuts.Teleop.Grip);
-        bool a = IsHeld(shortcuts.Teleop.Home);
-        bool b = IsHeld(shortcuts.Teleop.Stop);
-        float stickY = Stick();
+        _session.TrackingGraceFrames = _trackingGraceFrames;
+        _session.PoseHz = sendHz;
+        _session.NudgeSpeed = thumbstickSpeed;
+        _session.Tick(ReadFrame());
 
-        if (!TryGetPosition(out Vector3 pos))
-        {
-            SetStatus("ไม่เจอ Controller ขวา");
-            return;
-        }
-
-        // ----- B: หยุดฉุกเฉิน (ส่ง 3 ครั้งกัน UDP หาย) -----
-        if (b && !lastB)
-        {
-            for (int i = 0; i < 3; i++) Send(TeleopMessages.Stop);
-            engaged = false;
-            Haptic(1f, 0.3f);
-            SetStatus("หยุดฉุกเฉิน — ปล่อย Trigger แล้วกดใหม่เพื่อบังคับต่อ");
-        }
-
-        // ----- A: กลับ Home -----
-        if (a && !lastA)
-        {
-            Send(TeleopMessages.Home);
-            engaged = false;
-            SetStatus("กลับ Home — กด Trigger ใหม่เพื่อบังคับต่อ");
-        }
-
-        // ----- Trigger: กดค้างให้แขนตาม -----
-        if (isArmHeld && !wasArmHeld)
-        {
-            zOffset = 0f;
-            Send(TeleopMessages.Engage(pos.x, pos.y, pos.z));
-            engaged = true;
-            Haptic(0.4f, 0.1f);
-            SetStatus("กำลังบังคับแขน");
-        }
-        else if (!isArmHeld && wasArmHeld && engaged)
-        {
-            Send(TeleopMessages.Release);
-            engaged = false;
-            SetStatus("ปล่อยแล้ว แขนหยุด");
-        }
-
-        // ----- Grip: หัวดูด -----
-        if (isSuctionHeld != wasSuctionHeld)
-            Send(TeleopMessages.Grip(isSuctionHeld));
-
-        // ----- ส่งตำแหน่งขณะบังคับ -----
-        if (engaged)
-        {
-            zOffset += stickY * thumbstickSpeed * Time.deltaTime;
-            if (Time.time >= nextSend)
-            {
-                nextSend = Time.time + 1f / sendHz;
-                Send(TeleopMessages.Pose(pos.x, pos.y + zOffset, pos.z));
-            }
-        }
-
-        wasArmHeld = isArmHeld; wasSuctionHeld = isSuctionHeld; lastA = a; lastB = b;
+        SetStatus(Describe());
         if (statusText) statusText.text = status;
     }
+
+    private TeleopFrame ReadFrame()
+    {
+        var frame = new TeleopFrame
+        {
+            Time = Time.unscaledTimeAsDouble,
+            IsEngageHeld = IsHeld(shortcuts.Teleop.Engage),
+            IsStopHeld = IsHeld(shortcuts.Teleop.Stop),
+            IsTriggerHeld = IsHeld(shortcuts.Teleop.Trigger),
+            IsGripHeld = IsHeld(shortcuts.Teleop.Grip),
+            IsHomeHeld = IsHeld(shortcuts.Teleop.Home),
+            StickY = Stick(),
+            IsUserPresent = IsUserPresent(),
+            HasFocus = HasFocus(),
+        };
+        if (IsTracked() && TryGetPosition(out var pos))
+        {
+            frame.IsTracked = true;
+            frame.X = pos.x;
+            frame.Y = pos.y;
+            frame.Z = pos.z;
+            var forward = Forward();
+            frame.ForwardX = forward.x;
+            frame.ForwardZ = forward.z;
+        }
+        return frame;
+    }
+
+    private string Describe()
+    {
+        var engage = _session.IsEngaged ? "Engaged"
+            : _session.LastEnd == TeleopEndReason.None ? "กด A เพื่อบังคับแขน"
+            : $"Engage ended ({_session.LastEnd}) — กด A เพื่อบังคับต่อ";
+        var mode = _rightHandMenu != null ? _rightHandMenu.Mode : AppMode.Ar;
+        return $"{mode} | {engage} | pump {PumpLabel(_session.Pump)} | "
+            + $"scale {_session.Scale:0.##}x";
+    }
+
+    private static string PumpLabel(PumpMode mode) =>
+        mode == PumpMode.Suck ? "sucking" : mode == PumpMode.Blow ? "blowing" : "holding";
+
+    // The real right Controller's own tracking flag. With no such device (the Editor with the
+    // Simulator or keys) a wired Controller counts as tracked, until a real one has been seen:
+    // after that, and always in a build, no device means untracked.
+    private bool IsTracked()
+    {
+        foreach (var control in shortcuts.Teleop.Position.controls)
+            if (!IsSimulated(control) && control.device is TrackedDevice tracked)
+            {
+                // Engaged without it: its pose would make the arm jump.
+                if (!_hasSeenController) _session.Interrupt();
+                _hasSeenController = true;
+                return tracked.isTracked.isPressed;
+            }
+        return Application.isEditor && !_hasSeenController;
+    }
+
+    // Not reported by every headset: then the headset counts as worn.
+    private bool IsUserPresent() =>
+        !_head.isValid || !_head.TryGetFeatureValue(XrUsages.userPresence, out bool present)
+        || present;
 
     // ตำแหน่งใน tracking space (หน่วยเมตร) — ใช้ localPosition เพื่อไม่ขึ้นกับว่า XR Origin วางตรงไหนในฉาก
     bool TryGetPosition(out Vector3 pos)
@@ -223,8 +282,18 @@ public class MG400Teleop : MonoBehaviour
         return false;
     }
 
+    // Where the Controller points, in the same tracking space as its position (ADR-0026 yaw).
+    private Vector3 Forward()
+    {
+        if (rightController) return rightController.localRotation * Vector3.forward;
+        if (right.isValid
+            && right.TryGetFeatureValue(XrUsages.deviceRotation, out Quaternion rotation))
+            return rotation * Vector3.forward;
+        return Vector3.forward;   // yaw 0, the Bridge's own default
+    }
+
     // Asks the bound controls, not IsPressed(): IsPressed() drops for a moment when any bound
-    // device connects or leaves, and that would Engage again past the Stop latch.
+    // device connects or leaves, and that would read as a new press of A or B.
     static bool IsHeld(InputAction action)
     {
         foreach (var control in action.controls)
@@ -234,7 +303,7 @@ public class MG400Teleop : MonoBehaviour
     }
 
     // The Simulator's own keys press its fake Controller (Space can toggle Grip there, so Space
-    // would Stop and Engage at once). Teleop uses its keyboard bindings instead, as before.
+    // would Stop and pump at once). Teleop uses its keyboard bindings instead, as before.
     static bool IsSimulated(InputControl control) =>
         control.device.layout == "XRSimulatedController";
 
@@ -247,9 +316,13 @@ public class MG400Teleop : MonoBehaviour
         return Mathf.Clamp(y + shortcuts.Teleop.UpDown.ReadValue<float>(), -1f, 1f);
     }
 
-    void Haptic(float amp, float sec)
+    private void Haptic(TeleopHaptic kind)
     {
-        if (right.isValid) right.SendHapticImpulse(0, amp, sec);
+        if (!right.isValid) return;
+        if (kind == TeleopHaptic.Stop)
+            right.SendHapticImpulse(0, StopPulseAmplitude, StopPulseSeconds);
+        else
+            right.SendHapticImpulse(0, EngagePulseAmplitude, EngagePulseSeconds);
     }
 
     void SetStatus(string s)
@@ -273,16 +346,28 @@ public class MG400Teleop : MonoBehaviour
         }
     }
 
+    void OnApplicationFocus(bool focused) => _hasFocus = focused;
+
+    void OnApplicationPause(bool paused)
+    {
+        _hasFocus = !paused;
+        if (paused) _session.Interrupt();   // no Update runs while paused
+    }
+
     void OnDisable()
     {
-        if (!engaged) return;
-        Send(TeleopMessages.Release);
-        engaged = false;   // a Trigger still held on re-enable must be pressed again
-        SetStatus("ปล่อยแล้ว แขนหยุด");
+        _session.Interrupt();   // an A still held on re-enable must be pressed again
     }
 
     void OnDestroy()
     {
+        if (_rightHandMenu != null && _rightHandMenu.Menu != null)
+        {
+            _rightHandMenu.Menu.Opened -= _session.MenuOpened;
+            _rightHandMenu.Menu.Closed -= _session.MenuClosed;
+            _rightHandMenu.HomeSelected -= _session.Home;
+            _rightHandMenu.SwitchRequested -= OnSwitchRequested;
+        }
         udp?.Close();
         discovery?.Dispose();
         shortcuts?.Teleop.Disable();

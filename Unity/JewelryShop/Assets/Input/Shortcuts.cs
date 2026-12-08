@@ -1108,6 +1108,16 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": false,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""Engage"",
+                    ""type"": ""Button"",
+                    ""id"": ""dbbb4ada-c26d-4e11-a3c4-2005f85a1155"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -1162,17 +1172,6 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
-                    ""action"": ""Home"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""810629a8-1fff-478e-9b51-4320f912ba2a"",
-                    ""path"": ""<XRController>{RightHand}/primaryButton"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": ""XR"",
                     ""action"": ""Home"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
@@ -1273,6 +1272,28 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""HandMenuToggle"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""2bb02d4f-d773-4370-8114-11489401f0f8"",
+                    ""path"": ""<Keyboard>/e"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""Engage"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""cd53ea29-f804-41b3-9723-379f744a7a2b"",
+                    ""path"": ""<XRController>{RightHand}/primaryButton"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""Engage"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6692,6 +6713,7 @@ namespace JewelryShop.ShortcutConfig
             m_Teleop_StickNudge = m_Teleop.FindAction("StickNudge", throwIfNotFound: true);
             m_Teleop_Position = m_Teleop.FindAction("Position", throwIfNotFound: true);
             m_Teleop_HandMenuToggle = m_Teleop.FindAction("HandMenuToggle", throwIfNotFound: true);
+            m_Teleop_Engage = m_Teleop.FindAction("Engage", throwIfNotFound: true);
             // Controller Model
             m_ControllerModel = asset.FindActionMap("Controller Model", throwIfNotFound: true);
             m_ControllerModel_LeftGripPosition = m_ControllerModel.FindAction("Left Grip Position", throwIfNotFound: true);
@@ -7566,6 +7588,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Teleop_StickNudge;
         private readonly InputAction m_Teleop_Position;
         private readonly InputAction m_Teleop_HandMenuToggle;
+        private readonly InputAction m_Teleop_Engage;
         /// <summary>
         /// Provides access to input actions defined in input action map "Teleop".
         /// </summary>
@@ -7609,6 +7632,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Teleop/HandMenuToggle".
             /// </summary>
             public InputAction @HandMenuToggle => m_Wrapper.m_Teleop_HandMenuToggle;
+            /// <summary>
+            /// Provides access to the underlying input action "Teleop/Engage".
+            /// </summary>
+            public InputAction @Engage => m_Wrapper.m_Teleop_Engage;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -7659,6 +7686,9 @@ namespace JewelryShop.ShortcutConfig
                 @HandMenuToggle.started += instance.OnHandMenuToggle;
                 @HandMenuToggle.performed += instance.OnHandMenuToggle;
                 @HandMenuToggle.canceled += instance.OnHandMenuToggle;
+                @Engage.started += instance.OnEngage;
+                @Engage.performed += instance.OnEngage;
+                @Engage.canceled += instance.OnEngage;
             }
 
             /// <summary>
@@ -7694,6 +7724,9 @@ namespace JewelryShop.ShortcutConfig
                 @HandMenuToggle.started -= instance.OnHandMenuToggle;
                 @HandMenuToggle.performed -= instance.OnHandMenuToggle;
                 @HandMenuToggle.canceled -= instance.OnHandMenuToggle;
+                @Engage.started -= instance.OnEngage;
+                @Engage.performed -= instance.OnEngage;
+                @Engage.canceled -= instance.OnEngage;
             }
 
             /// <summary>
@@ -11034,6 +11067,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnHandMenuToggle(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Engage" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnEngage(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Controller Model" which allows adding and removing callbacks.
