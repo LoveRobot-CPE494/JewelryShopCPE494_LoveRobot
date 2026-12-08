@@ -79,24 +79,8 @@ A natural mark inside a Gem, such as a pinpoint or needle, visible in the Loupe 
 _Avoid_: flaw, defect, blemish (that is on the surface)
 
 **Loupe View**:
-The enlarged copy of the held Gem Model, with its Inclusions, shown inside the Loupe's lens while the Loupe is held up to the Gem Model, with its Callouts. See [ADR-0029](Docs/adr/0029-loupe-view-enlarged-gem-with-generated-inclusions.md), [ADR-0032](Docs/adr/0032-hand-held-loupe-in-the-loupe-pocket.md), [ADR-0043](Docs/adr/0043-loupe-view-halo-ring-depth-stages-facing-arc.md)
+The enlarged copy of the held Gem Model, with its Inclusions, shown just behind the Loupe, as if seen through it, while the Loupe is held up to the Gem Model. See [ADR-0029](Docs/adr/0029-loupe-view-enlarged-gem-with-generated-inclusions.md)
 _Avoid_: magnifier, zoom, 10x view
-
-**Callout**:
-A label in the Loupe View naming one Cut part or one Inclusion kind, with a line to a real point on the copy
-_Avoid_: tooltip, annotation, tag
-
-**Halo Ring**:
-The ring just outside the Loupe View's copy or the Loupe's rim, whichever is bigger, on which every Callout label sits. See [ADR-0043](Docs/adr/0043-loupe-view-halo-ring-depth-stages-facing-arc.md)
-_Avoid_: label circle, orbit
-
-**Depth Stage**:
-How much the Loupe View labels, set by how far the held Gem Model is behind the lens: Far (legend only), Middle (Cut parts), Close (Callouts inside the Facing Arc)
-_Avoid_: zoom level, LOD
-
-**Facing Arc**:
-The part of the Halo Ring on the side of the Gem facing the eye; in the Close Depth Stage only Callouts there are labelled, and the rest show as diamonds on it
-_Avoid_: front sector, view cone
 
 **Loupe**:
 The jeweler's small hand-held tool for seeing a Gem enlarged, carried by the Customer in the Loupe Pocket

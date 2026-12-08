@@ -54,7 +54,7 @@ namespace JewelryShop.Tests
             yield return Settle(() => Mathf.Abs(_lensCenter.position.z - 0.4628f) < 0.0005f);
             Assert.That(_loupe.Copy, Is.Not.Null);
             var size = _loupe.Copy.GetComponentInChildren<MeshRenderer>().bounds.size;
-            var expectedSize = 0.08f * _loupe.Copy.localScale.x; // root scale 1 = the lens
+            var expectedSize = 0.048f * _loupe.Copy.localScale.x;
             Assert.That(Mathf.Max(size.x, Mathf.Max(size.y, size.z)),
                 Is.EqualTo(expectedSize).Within(0.001f));
             Assert.That(_legend.text, Is.EqualTo("Inclusions: pinpoints, needle"));
@@ -275,41 +275,32 @@ namespace JewelryShop.Tests
                     Is.GreaterThan(label.transform.position.y + label.rectTransform.rect.height * 0.5f));
             }
             var copy = _loupe.Copy;
+            var silk = labels[5];
+            Assert.That(silk.transform.position.x, Is.LessThan(copy.position.x));
+            Assert.That(silk.transform.position.y,
+                Is.EqualTo(labels[4].transform.position.y).Within(0.001f));
             Assert.That(_legend.text, Is.EqualTo("Inclusions: silk"));
             var lines = copy.GetComponentsInChildren<LineRenderer>();
             Assert.That(lines.Length, Is.EqualTo(6));
             var tableLabel = labels[0].transform;
             var tableLine = lines[0];
-            var ringRadius = Vector3.Distance(tableLine.GetPosition(1), copy.position);
-            var lensRadius = 0.04f;
-            Assert.That(ringRadius, Is.GreaterThanOrEqualTo(lensRadius), "ring clears the rim");
-            Assert.That(ringRadius, Is.GreaterThanOrEqualTo(0.04f * copy.localScale.x),
-                "ring clears the copy");
-            foreach (var line in lines)
-                Assert.That(Vector3.Distance(line.GetPosition(1), copy.position),
-                    Is.EqualTo(ringRadius).Within(0.001f), "every line ends on one ring");
-            foreach (var label in labels)
-                Assert.That(Vector3.Distance(label.transform.position, copy.position),
-                    Is.GreaterThan(ringRadius), "labels sit outside the ring");
-            // Table is the top of the Gem: its label is straight up from the copy center.
-            Assert.That(tableLabel.position.y, Is.GreaterThan(copy.position.y + ringRadius));
-            Assert.That(tableLine.GetPosition(0).y, Is.GreaterThan(copy.position.y));
-            var initialAngle = Mathf.Atan2(tableLabel.position.y - copy.position.y,
-                tableLabel.position.x - copy.position.x);
+            var initialLabelOffset = tableLabel.position - copy.position;
+            var initialAnchorOffset = tableLine.GetPosition(0) - copy.position;
 
+            _head.rotation = Quaternion.Euler(20f, 15f, 0f);
             _gem.transform.Find("Visual").localRotation = Quaternion.Euler(0f, 0f, 90f);
             yield return null;
 
             foreach (var label in labels)
                 Assert.That(Vector3.Angle(label.transform.forward,
                     label.transform.position - _head.position), Is.LessThan(0.1f));
-            var turnedAngle = Mathf.Atan2(tableLabel.position.y - copy.position.y,
-                tableLabel.position.x - copy.position.x);
-            Assert.That(Mathf.Abs(Mathf.DeltaAngle(initialAngle * Mathf.Rad2Deg,
-                turnedAngle * Mathf.Rad2Deg)), Is.GreaterThan(45f),
-                "label slides round the ring");
-            Assert.That(Vector3.Distance(tableLine.GetPosition(1), copy.position),
-                Is.EqualTo(ringRadius).Within(0.001f));
+            var labelOffset = tableLabel.position - copy.position;
+            Assert.That(labelOffset.x, Is.EqualTo(initialLabelOffset.x).Within(0.001f));
+            Assert.That(labelOffset.y, Is.EqualTo(initialLabelOffset.y).Within(0.001f));
+            Assert.That(Vector3.Distance(tableLine.GetPosition(0) - copy.position,
+                initialAnchorOffset), Is.GreaterThan(0.01f));
+            Assert.That(Vector3.Distance(tableLine.GetPosition(1), tableLabel.position),
+                Is.LessThan(0.0001f));
         }
 
         [UnityTest]

@@ -98,11 +98,8 @@ A 3 × 3 grid of cards, one shape per card. Each shape is drawn as a top-view ve
 | Glass panel | `rgba(14,21,36,.86)`, border `rgba(170,200,240,.3)` |
 | Accent (ice blue) | `#8FD3FF` |
 | Primary button | Fill `#1D6FB8`, border `#8FD3FF` |
-| Girdle highlight (ice blue, a Cut part) | `#8FD3FF` |
-| Inclusion (amber) | `#F2B54A` |
+| Girdle highlight (gold) | `#F2D49B` |
 | All text | `#FFFFFF` |
-
-One color, one meaning across the shop ([ADR-0043](../adr/0043-loupe-view-halo-ring-depth-stages-facing-arc.md)): ice blue marks Cut parts (the Girdle included) and amber marks Inclusions, so neither is used for anything else.
 
 All text was set to white as requested. The primary button therefore uses a deeper blue (`#1D6FB8`) so its white label stays readable. Reference pins are dark circles with a white ring so they do not blend into the pale stone.
 
