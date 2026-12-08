@@ -36,7 +36,6 @@ namespace JewelryShop.Storefront
             + "interpolation.")]
         [SerializeField] private Transform _visuals;
 
-        private readonly GemSelectFilter _selectFilter = new GemSelectFilter();
         private XRGrabInteractable _grab;
         private TextMeshPro _soldOutTag;
         private Rigidbody _body;
@@ -127,7 +126,6 @@ namespace JewelryShop.Storefront
             _grab.selectEntered.AddListener(OnGrabbed);
             _grab.selectExited.AddListener(OnReleased);
             _grab.hoverEntered.AddListener(OnHovered);
-            _grab.selectFilters.Add(_selectFilter);
         }
 
         private void OnDisable()
@@ -137,7 +135,6 @@ namespace JewelryShop.Storefront
                 _grab.selectEntered.RemoveListener(OnGrabbed);
                 _grab.selectExited.RemoveListener(OnReleased);
                 _grab.hoverEntered.RemoveListener(OnHovered);
-                _grab.selectFilters.Remove(_selectFilter);
             }
             _timer.Grab();
             if (_isFlying) Fly(1f, true); // land it home, not locked in mid-air

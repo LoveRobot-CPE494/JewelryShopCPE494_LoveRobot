@@ -70,6 +70,40 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
+        public IEnumerator GrabbedInPocket_EitherHandTakesLoupeOut([Values(0, 1)] int handIndex)
+        {
+            Build();
+            yield return null;
+            var hand = handIndex == 0 ? _left : _right;
+
+            Select(hand, _loupe);
+            yield return null;
+
+            Assert.That(Holds(hand, Grab(_loupe.gameObject)), Is.True);
+            Assert.That(_loupe.IsHome, Is.False);
+        }
+
+        // ADR-0044: changing hands means letting go first.
+        [UnityTest]
+        public IEnumerator LoupeHeld_OtherHandCannotTakeIt_UntilLetGo()
+        {
+            Build();
+            yield return null;
+            var grab = Grab(_loupe.gameObject);
+            Select(_left, _loupe);
+
+            Select(_right, _loupe);
+            yield return null;
+            Assert.That(Holds(_left, grab), Is.True);
+            Assert.That(Holds(_right, grab), Is.False);
+
+            _manager.SelectExit((IXRSelectInteractor)_left, (IXRSelectInteractable)grab);
+            Select(_right, _loupe);
+            yield return null;
+            Assert.That(Holds(_right, grab), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator HeadTurnedOrPitched_PocketFollowsYawNotPitch()
         {
             Build();
@@ -139,6 +173,9 @@ namespace JewelryShop.Tests
             yield return null; // a second frame must not warn again
             Assert.That(go.GetComponent<Pocket>().Pose.position, Is.EqualTo(go.transform.position));
         }
+
+        private static bool Holds(IXRSelectInteractor hand, IXRSelectInteractable item) =>
+            hand.IsSelecting(item);
 
         private static XRGrabInteractable Grab(GameObject go) =>
             go.GetComponent<XRGrabInteractable>();

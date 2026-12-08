@@ -15,8 +15,9 @@ namespace JewelryShop.Storefront
         /// <summary>The child that holds the drawn parts of a held object.</summary>
         public const string VisualChildName = "Visual";
 
-        /// <summary>Sets Velocity Tracking, the velocity caps and Far Attach Mode Near; adds the
-        /// leash if the prefab has none (silently: the caller warns if it wants to). Body
+        /// <summary>Sets Velocity Tracking, the velocity caps, Far Attach Mode Near and the
+        /// one-hand select filter; adds the leash if the prefab has none (silently: the caller
+        /// warns if it wants to). Call once, from Awake. Body
         /// interpolation is the caller's: it must stay off while code writes the transform.
         /// </summary>
         public static void Configure(XRGrabInteractable grab,
@@ -31,6 +32,8 @@ namespace JewelryShop.Storefront
             grab.smoothRotation = false;
             // A ray grab pulls it to the Controller: held out on the ray, a shake drifts it (#376).
             grab.farAttachMode = InteractableFarAttachMode.Near;
+            // The other hand cannot take it: let go first (ADR-0044).
+            grab.selectFilters.Add(new OneHandSelectFilter());
             if (!grab.TryGetComponent(out HeldObjectLeashBehaviour _))
                 grab.gameObject.AddComponent<HeldObjectLeashBehaviour>();
         }

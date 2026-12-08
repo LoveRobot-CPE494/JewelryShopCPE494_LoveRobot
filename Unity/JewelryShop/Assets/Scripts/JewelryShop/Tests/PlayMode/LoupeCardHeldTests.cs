@@ -115,6 +115,40 @@ namespace JewelryShop.Tests
             Assert.That(Physics.GetIgnoreCollision(itemCollider, neighborCollider), Is.False);
         }
 
+        // ADR-0044: a held item stays in the first hand; letting go lets the other hand take it.
+        [UnityTest]
+        public IEnumerator Grab_OtherHandTriesToTakeHeldItem_StaysInFirstHand(
+            [Values("Loupe", "Card")] string kind)
+        {
+            var item = NewItem(kind, Vector3.zero);
+            var otherHand = NewHand("other");
+            yield return null;
+            Hold(item);
+
+            _manager.SelectEnter((IXRSelectInteractor)otherHand, (IXRSelectInteractable)Grab(item));
+            yield return null;
+
+            Assert.That(Holds(_controller, Grab(item)), Is.True);
+            Assert.That(Holds(otherHand, Grab(item)), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Grab_AfterLetGo_OtherHandCanTakeItem(
+            [Values("Loupe", "Card")] string kind)
+        {
+            var item = NewItem(kind, Vector3.zero);
+            var otherHand = NewHand("other");
+            yield return null;
+            Hold(item);
+            _manager.SelectExit(
+                (IXRSelectInteractor)_controller, (IXRSelectInteractable)Grab(item));
+
+            _manager.SelectEnter((IXRSelectInteractor)otherHand, (IXRSelectInteractable)Grab(item));
+            yield return null;
+
+            Assert.That(Holds(otherHand, Grab(item)), Is.True);
+        }
+
         // Criterion: tapping the Card Terminal with a held Payment Card still pays.
         [UnityTest]
         public IEnumerator Grab_PaymentCardMovedIntoTerminalZone_TapCounts()
@@ -137,6 +171,17 @@ namespace JewelryShop.Tests
 
             Assert.That(taps, Is.GreaterThan(0));
         }
+
+        private XRDirectInteractor NewHand(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(_root.transform);
+            go.AddComponent<SphereCollider>().isTrigger = true;
+            return go.AddComponent<XRDirectInteractor>();
+        }
+
+        private static bool Holds(IXRSelectInteractor hand, IXRSelectInteractable item) =>
+            hand.IsSelecting(item);
 
         private static XRGrabInteractable Grab(GameObject item) =>
             item.GetComponent<XRGrabInteractable>();
