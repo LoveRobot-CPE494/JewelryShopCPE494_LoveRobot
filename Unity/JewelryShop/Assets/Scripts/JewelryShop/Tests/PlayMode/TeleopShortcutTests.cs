@@ -33,6 +33,8 @@ namespace JewelryShop.Tests
                 { ""name"": ""thumbstick"", ""layout"": ""Vector2"", ""usage"": ""Primary2DAxis"" }
             ] }";
 
+        private const int FullTracking = (int)(UnityEngine.XR.InputTrackingState.Position
+            | UnityEngine.XR.InputTrackingState.Rotation);
         private static readonly Vector3 s_hand = new Vector3(0.1f, 0.2f, 0.3f);
         private static readonly string s_engage =
             TeleopMessages.Engage(s_hand.x, s_hand.y, s_hand.z, 0f, 1f);
@@ -52,6 +54,7 @@ namespace JewelryShop.Tests
         private HostAddressConfig _config;
         private UdpClient _bridge;
         private Keyboard _keyboard;
+        private XRSimulatedController _simulated;
         private MG400Teleop _teleop;
 
         [SetUp]
@@ -76,6 +79,15 @@ namespace JewelryShop.Tests
             InputSystem.RegisterLayout(ControllerLayoutJson);
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _devices.Add(_keyboard);
+            _simulated = InputSystem.AddDevice<XRSimulatedController>();
+            _devices.Add(_simulated);
+            InputSystem.SetDeviceUsage(_simulated, CommonUsages.RightHand);
+            InputSystem.QueueStateEvent(_simulated, new XRSimulatedControllerState
+            {
+                isTracked = true,
+                trackingState = FullTracking,
+                devicePosition = s_hand,
+            });
 
             _bridge = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             var port = ((IPEndPoint)_bridge.Client.LocalEndPoint).Port;
@@ -95,7 +107,7 @@ namespace JewelryShop.Tests
             var hand = new GameObject("Hand").transform;
             hand.SetParent(_root.transform, false);
             hand.localPosition = s_hand;
-            _teleop.rightController = hand;
+            _teleop.RightControllerAim = hand;
         }
 
         [TearDown]
@@ -329,37 +341,61 @@ namespace JewelryShop.Tests
         [UnityTest]
         public IEnumerator Update_SimulatedControllerPrimaryButton_IsIgnored()
         {
-            var simulated = InputSystem.AddDevice<XRSimulatedController>();
-            _devices.Add(simulated);
-            InputSystem.SetDeviceUsage(simulated, CommonUsages.RightHand);
             yield return Begin();
 
-            InputSystem.QueueStateEvent(simulated,
-                new XRSimulatedControllerState().WithButton(ControllerButton.PrimaryButton));
+            var state = new XRSimulatedControllerState
+            {
+                isTracked = true,
+                trackingState = FullTracking,
+                devicePosition = s_hand,
+            };
+            InputSystem.QueueStateEvent(_simulated, state.WithButton(ControllerButton.PrimaryButton));
             yield return Wait();
 
-            Assert.That(simulated.primaryButton.isPressed, Is.True, "precondition");
+            Assert.That(_simulated.primaryButton.isPressed, Is.True, "precondition");
             Assert.That(Received(), Is.Empty);
         }
 
         [UnityTest]
-        public IEnumerator Update_NoHandWired_EngagesOnlyOnceTheControllerHasAPose()
+        public IEnumerator Update_AimAndGripDiffer_SendsGripPositionWithAimYaw()
         {
-            _teleop.rightController = null;
+            var controller = AddTrackedController();
+            var grip = new Vector3(0.4f, 0.5f, 0.6f);
+            _teleop.RightControllerAim.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            _root.transform.position = new Vector3(5f, 6f, 7f);
+            yield return Begin();
+            Queue(controller, "devicePosition", grip);
+            yield return Wait();
+
+            yield return Hold(Key.E);
+
+            var messages = Received();
+            Assert.That(messages, Is.Not.Empty);
+            Assert.That(messages[0],
+                Is.EqualTo(TeleopMessages.Engage(grip.x, grip.y, grip.z, 90f, 1f)));
+            Assert.That(messages, Does.Contain(TeleopMessages.Pose(grip.x, grip.y, grip.z)));
+        }
+
+        [UnityTest]
+        public IEnumerator Update_GripPoseMissingOrLost_SuppressesMotionAndReleases()
+        {
             var controller = AddTrackedController();
             yield return Begin();
+            Queue(controller, "devicePosition", Vector3.zero);
+            yield return Wait();
 
-            Queue(controller, "primaryButton", 1f);
-            yield return Wait();
-            Queue(controller, "primaryButton", 0f);
-            yield return Wait();
+            yield return Hold(Key.E);
             Assert.That(Received(), Is.Empty);
+            yield return Hold();
             Queue(controller, "devicePosition", s_hand);
             yield return Wait();
-            Queue(controller, "primaryButton", 1f);
+            yield return Hold(Key.E);
+            AssertEngagedStream(Received());
+
+            Queue(controller, "devicePosition", Vector3.zero);
             yield return Wait();
 
-            AssertEngagedStream(Received());
+            Assert.That(Received(), Is.EqualTo(s_releases));
         }
 
         [UnityTest]
@@ -419,7 +455,15 @@ namespace JewelryShop.Tests
             var controller = InputSystem.AddDevice(ControllerLayout);
             _devices.Add(controller);
             InputSystem.SetDeviceUsage(controller, CommonUsages.RightHand);
-            Queue(controller, "isTracked", 1f);
+            using (StateEvent.From(controller, out var eventPtr))
+            {
+                ((InputControl<float>)controller["isTracked"]).WriteValueIntoEvent(1f, eventPtr);
+                ((InputControl<int>)controller["trackingState"])
+                    .WriteValueIntoEvent(FullTracking, eventPtr);
+                ((InputControl<Vector3>)controller["devicePosition"])
+                    .WriteValueIntoEvent(s_hand, eventPtr);
+                InputSystem.QueueEvent(eventPtr);
+            }
             return controller;
         }
 
