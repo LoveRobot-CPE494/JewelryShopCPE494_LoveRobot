@@ -4,6 +4,8 @@ status: accepted
 
 # Three PCs on one LAN: the Quest PC, the Staff PC (host) and the Robot PC
 
+Amended (2026-12-09, [ADR-0045](0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md)): the Hub is the Teleop Bridge, not a separate program; Orders go to it over UDP 9000 as Tray Hole ids, and the Bag Sensor is not used.
+
 Amends [ADR-0001](0001-pc-orchestrator-hub.md), [ADR-0023](0023-lan-host-address-and-udp-discovery.md), [ADR-0024](0024-robot-panel-presets-and-robot-status.md), [ADR-0010](0010-staff-call-direct-netcode-link.md) and [ADR-0016](0016-mg400-io-runs-conveyor-uno-only-bag-closer.md).
 
 Amended (2026-11-27): first lab day (#231) findings added to Consequences; no new decision.
