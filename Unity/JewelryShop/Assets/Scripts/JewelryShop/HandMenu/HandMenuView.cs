@@ -27,7 +27,10 @@ namespace JewelryShop.HandMenus
         private const float CentreFontSize = 8f;
         private const float TextScale = 0.01f;
 
+        [Tooltip("The right Hand Menu this view draws. Leave empty on the left one.")]
         [SerializeField] private RightHandMenuBehaviour _menu;
+        [Tooltip("Any other Hand Menu to draw (the Left Hand Menu Behaviour); needs IHandMenuSource.")]
+        [SerializeField] private MonoBehaviour _source;
         [Tooltip("The Controller that opens the menu (Right Controller). Empty = in front of the head.")]
         [SerializeField] private Transform _anchor;
         [Tooltip("Where the menu floats relative to the anchor, in metres, in world axes.")]
@@ -40,6 +43,7 @@ namespace JewelryShop.HandMenus
         [SerializeField] private Material _wedgeMaterial;
         [SerializeField] private TMP_FontAsset _font;
 
+        private IHandMenuSource _menuSource;
         private readonly List<Wedge> _wedges = new List<Wedge>();
         private Transform _root;
         private TextMeshPro _centreText;
@@ -55,7 +59,12 @@ namespace JewelryShop.HandMenus
 
         private void Awake()
         {
-            if (_menu == null) _menu = GetComponentInParent<RightHandMenuBehaviour>();
+            // Unity's "null" for an empty slot is not a C# null: test with ==, not ??.
+            if (_source != null && !(_source is IHandMenuSource))
+                Debug.LogWarning("HandMenuView: Source is not a Hand Menu; it is ignored.", this);
+            if (_source is IHandMenuSource source) _menuSource = source;
+            else if (_menu != null) _menuSource = _menu;
+            else _menuSource = GetComponentInParent<IHandMenuSource>();
             _baseMaterial = _wedgeMaterial != null ? _wedgeMaterial
                 : new Material(Shader.Find("Sprites/Default"));
             _root = new GameObject("HandMenuRoot").transform;
@@ -65,25 +74,25 @@ namespace JewelryShop.HandMenus
 
         private void Start()
         {
-            if (_menu == null)
+            if (_menuSource == null)
             {
-                Debug.LogWarning("HandMenuView: no RightHandMenuBehaviour; nothing is drawn.", this);
+                Debug.LogWarning("HandMenuView: no Hand Menu; nothing is drawn.", this);
                 enabled = false;
                 return;
             }
             if (_anchor == null)
                 Debug.LogWarning("HandMenuView: Controller anchor not wired; the menu floats in "
                     + "front of the head.", this);
-            _menu.Menu.Opened += OnOpened;
-            _menu.Menu.Closed += OnClosed;
+            _menuSource.Menu.Opened += OnOpened;
+            _menuSource.Menu.Closed += OnClosed;
         }
 
         private void OnDestroy()
         {
-            if (_menu != null && _menu.Menu != null)
+            if (_menuSource != null && _menuSource.Menu != null)
             {
-                _menu.Menu.Opened -= OnOpened;
-                _menu.Menu.Closed -= OnClosed;
+                _menuSource.Menu.Opened -= OnOpened;
+                _menuSource.Menu.Closed -= OnClosed;
             }
             ClearWedges();
             if (_wedgeMaterial == null && _baseMaterial != null) Destroy(_baseMaterial);
@@ -95,7 +104,7 @@ namespace JewelryShop.HandMenus
 
         private void LateUpdate()
         {
-            var model = _menu.Menu;
+            var model = _menuSource.Menu;
             if (!model.IsOpen) return;
             Place();
             if (_builtVersion != model.LevelVersion) Rebuild(model);

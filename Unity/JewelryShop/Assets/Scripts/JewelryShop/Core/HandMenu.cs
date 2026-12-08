@@ -145,6 +145,16 @@ namespace JewelryShop.Core
             Closed?.Invoke();
         }
 
+        /// <summary>
+        /// The slots of the shown levels changed under the menu (live Robot Status): the view
+        /// redraws and the stick starts over, so no stale highlight picks a slot that moved.
+        /// </summary>
+        public void Refresh()
+        {
+            ClearStick();
+            LevelVersion++;
+        }
+
         public void Toggle()
         {
             if (IsOpen) Close(); else Open();
