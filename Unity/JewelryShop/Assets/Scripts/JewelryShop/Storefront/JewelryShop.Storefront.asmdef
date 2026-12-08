@@ -10,7 +10,8 @@
         "UnityEngine.UI",
         "Unity.XR.Interaction.Toolkit",
         "Unity.InputSystem",
-        "JewelryShop.Shortcuts"
+        "JewelryShop.Shortcuts",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

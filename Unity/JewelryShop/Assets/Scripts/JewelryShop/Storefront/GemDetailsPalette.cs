@@ -20,7 +20,7 @@ namespace JewelryShop.Storefront
         public static readonly Color TagFill = new Color32(0xFF, 0xEF, 0xD9, 0xFF);
         /// <summary>Grade Tag text.</summary>
         public static readonly Color TagText = Ground;
-        /// <summary>Glass opacity of the ground: a fake frost, no real-time blur.</summary>
+        /// <summary>Ground opacity when the blur glass material is unwired.</summary>
         public const float GroundAlpha = 0.88f;
     }
 }

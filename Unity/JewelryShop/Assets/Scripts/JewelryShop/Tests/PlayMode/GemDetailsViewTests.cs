@@ -8,6 +8,7 @@ using JewelryShop.Storefront;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -124,7 +125,7 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Open_WithGround_NavyAtEightyEightPercentWithEdgeAndNoise()
+        public IEnumerator Open_GroundNoGlassMaterial_RoundedNavyAtEightyEightPercentWithRim()
         {
             Build();
             var ground = new GameObject("ground", typeof(Image)).GetComponent<Image>();
@@ -138,9 +139,63 @@ namespace JewelryShop.Tests
             Assert.That(ground.color.r, Is.EqualTo(0x0E / 255f).Within(1e-3f));
             Assert.That(ground.color.g, Is.EqualTo(0x1B / 255f).Within(1e-3f));
             Assert.That(ground.color.b, Is.EqualTo(0x2B / 255f).Within(1e-3f));
-            Assert.That(ground.transform.Find("Top edge"), Is.Not.Null);
-            Assert.That(ground.transform.Find("Noise"), Is.Not.Null);
-            Assert.That(ground.transform.childCount, Is.EqualTo(2));
+            Assert.That(ground.type, Is.EqualTo(Image.Type.Sliced));
+            Assert.That(ground.sprite.border.x, Is.GreaterThan(0f));
+            Assert.That(ground.transform.Find("Rim"), Is.Not.Null);
+            Assert.That(ground.transform.childCount, Is.EqualTo(1));
+        }
+
+        // With the glass material the ground blurs the shop: opaque navy tint (the material
+        // mixes it over the blur), and the camera's Opaque Texture is on only while it shows.
+        [UnityTest]
+        public IEnumerator Open_GlassMaterial_TurnsOnOpaqueTextureUntilClosed()
+        {
+            Build();
+            var camera = new GameObject("camera", typeof(Camera)) { tag = "MainCamera" };
+            camera.transform.SetParent(_root.transform, false);
+            var cameraData = camera.GetComponent<Camera>().GetUniversalAdditionalCameraData();
+            cameraData.requiresColorOption = CameraOverrideOption.Off;
+            var ground = new GameObject("ground", typeof(Image)).GetComponent<Image>();
+            ground.transform.SetParent(_root.transform, false);
+            var glass = new Material(Shader.Find("JewelryShop/GemPanelGlass"));
+            Set(_view, "_ground", ground);
+            Set(_view, "_glassMaterial", glass);
+            _view.gameObject.SetActive(false); // re-enable so it reads the camera
+            _view.gameObject.SetActive(true);
+            yield return null;
+            Open();
+            yield return null;
+
+            Assert.That(ground.material, Is.SameAs(glass));
+            Assert.That(ground.color.a, Is.EqualTo(1f).Within(1e-3f));
+            Assert.That(cameraData.requiresColorOption, Is.EqualTo(CameraOverrideOption.On));
+            _view.gameObject.SetActive(false);
+            Assert.That(cameraData.requiresColorOption, Is.EqualTo(CameraOverrideOption.Off));
+            Object.Destroy(glass);
+        }
+
+        [UnityTest]
+        public IEnumerator Open_LongGemName_HeadlineWrapsAndPushesInfoAndRowsDown()
+        {
+            Build();
+            var headline = _headline.rectTransform;
+            headline.SetParent(_root.transform, false);
+            headline.anchorMin = new Vector2(0f, 1f);
+            headline.anchorMax = new Vector2(0f, 1f);
+            headline.pivot = new Vector2(0f, 1f);
+            headline.sizeDelta = new Vector2(144f, 18f);
+            Set(_gem.Entry, "_gemName", "Vivid Pinkish Purple Sapphire Of Many Words");
+            yield return null;
+            Open();
+            yield return null;
+
+            var info = Field<TMP_Text>(_view, "_info").rectTransform;
+            Assert.That(_headline.textWrappingMode, Is.EqualTo(TextWrappingModes.Normal));
+            Assert.That(headline.sizeDelta.y, Is.GreaterThan(18f + 1f));
+            Assert.That(-info.anchoredPosition.y,
+                Is.GreaterThanOrEqualTo(-headline.anchoredPosition.y + headline.sizeDelta.y));
+            Assert.That(-_rows.anchoredPosition.y,
+                Is.GreaterThanOrEqualTo(-info.anchoredPosition.y + info.sizeDelta.y));
         }
 
         [UnityTest]

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using JewelryShop.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 namespace JewelryShop.Storefront
@@ -9,10 +10,13 @@ namespace JewelryShop.Storefront
     /// <summary>The Gem Details Panel's look (spec #336, Pinned grade layout, Complementary
     /// palette): headline, info line, four grade rows built at runtime, Price. Every reference
     /// is optional: a missing one warns once and is skipped, the rest still shows. The panel has
-    /// no buttons (ADR-0031) and no real-time blur: the glass is a translucent ground.</summary>
+    /// no buttons (ADR-0031). The glass is a rounded ground with a light rim; with the glass
+    /// material wired it blurs the shop behind it, otherwise it is a translucent navy.</summary>
     public class GemDetailsView : MonoBehaviour
     {
-        private const float PanelPadMm = 8f, RowGapMm = 4f, EdgeMm = 0.6f;
+        private const float PanelPadMm = 8f, RowGapMm = 4f, CornerMm = 12f;
+        // The header's one-line heights; a wrapped Gem name or info line grows past them.
+        private const float HeadlineMinMm = 18f, InfoMinMm = 20f;
 
         [SerializeField] private TMP_Text _headline;
         [Tooltip("Species · Mohs · Treatment · origin.")]
@@ -21,9 +25,12 @@ namespace JewelryShop.Storefront
         [Tooltip("Rows, dots and Grade Tags are built under this rect at run time. Its top-left "
             + "corner is where the first row starts; it is as wide as the panel's content.")]
         [SerializeField] private RectTransform _rows;
-        [Tooltip("The panel's ground image: gets the navy colour at 88 % opacity, a light top "
-            + "edge and a faint noise child.")]
+        [Tooltip("The panel's ground image: gets rounded corners, a light rim child and the "
+            + "navy colour.")]
         [SerializeField] private Image _ground;
+        [Tooltip("JewelryShop/GemPanelGlass material: blurs the shop behind the ground. Empty = "
+            + "no blur, the ground is navy at 88 % opacity.")]
+        [SerializeField] private Material _glassMaterial;
         [Tooltip("The Price box's border graphic: gets the amber colour.")]
         [SerializeField] private Graphic _priceBorder;
 
@@ -47,14 +54,42 @@ namespace JewelryShop.Storefront
         private readonly List<GemDetailsRowView> _rowViews = new List<GemDetailsRowView>();
         private GemDetailsContent? _shown;
         private bool _hasGlass;
+        private UniversalAdditionalCameraData _blurCamera;
+        private CameraOverrideOption _blurCameraWas;
 
         private float Unit => 0.001f / _canvasScale;
 
         private void OnEnable()
         {
+            RequestSceneColor();
             ApplySizes();
             // Show runs before the panel is active, when TextMeshPro cannot measure yet.
             if (_shown.HasValue) Show(_shown.Value);
+        }
+
+        private void OnDisable()
+        {
+            if (_blurCamera == null) return;
+            _blurCamera.requiresColorOption = _blurCameraWas;
+            _blurCamera = null;
+        }
+
+        // The glass blurs URP's Opaque Texture; it is turned on for the camera only while the
+        // panel shows, so the copy costs nothing the rest of the time.
+        private void RequestSceneColor()
+        {
+            if (_glassMaterial == null || _blurCamera != null) return;
+            var camera = Camera.main;
+            if (camera == null)
+            {
+                if (_warned.Add("camera"))
+                    Debug.LogWarning("GemDetailsView: no main camera; the glass shows no blur.",
+                        this);
+                return;
+            }
+            _blurCamera = camera.GetUniversalAdditionalCameraData();
+            _blurCameraWas = _blurCamera.requiresColorOption;
+            _blurCamera.requiresColorOption = CameraOverrideOption.On;
         }
 
         /// <summary>Draws the content into the wired texts and builds its rows.</summary>
@@ -66,6 +101,7 @@ namespace JewelryShop.Storefront
             Set(_info, content.Info, "info");
             Set(_price, content.Price, "price");
             ApplyPalette();
+            StackHeader();
             ShowRows(new[] { content.Cut, content.Color, content.Clarity, content.Carat });
         }
 
@@ -86,7 +122,11 @@ namespace JewelryShop.Storefront
             float unit = Unit;
             if (_panelRect != null) _panelRect.sizeDelta = _panelSizeM * 1000f * unit;
             float body = _bodyTextMm * unit, head = _headlineMm * unit;
-            if (_headline != null) _headline.fontSize = head;
+            if (_headline != null)
+            {
+                _headline.fontSize = head;
+                _headline.textWrappingMode = TextWrappingModes.Normal; // a long Gem name wraps
+            }
             if (_price != null) _price.fontSize = head;
             if (_info != null)
             {
@@ -103,23 +143,54 @@ namespace JewelryShop.Storefront
             if (_priceBorder != null) _priceBorder.color = GemDetailsPalette.Amber;
             if (_ground == null) { Warn("ground"); return; }
             var ground = GemDetailsPalette.Ground;
-            ground.a = GemDetailsPalette.GroundAlpha;
+            if (_glassMaterial != null) _ground.material = _glassMaterial; // tint set on it
+            else ground.a = GemDetailsPalette.GroundAlpha;
             _ground.color = ground;
             if (_hasGlass) return;
             _hasGlass = true;
+            float multiplier = CornerMultiplier(_ground);
+            _ground.sprite = GemDetailsSprites.Rounded;
+            _ground.type = Image.Type.Sliced;
+            _ground.pixelsPerUnitMultiplier = multiplier;
+            var rim = NewChild("Rim", _ground.rectTransform, GemDetailsSprites.Rim);
+            rim.type = Image.Type.Sliced;
+            rim.pixelsPerUnitMultiplier = multiplier;
+            rim.color = new Color(1f, 1f, 1f, 0.35f); // a light glass edge
+            rim.transform.SetAsFirstSibling(); // drawn under the text
+            Stretch(rim.rectTransform);
+        }
+
+        // Sliced corners are CornerPx sprite pixels; scale them to CornerMm on the panel.
+        private float CornerMultiplier(Image image)
+        {
+            float referencePpu = image.canvas != null ? image.canvas.referencePixelsPerUnit : 100f;
+            float spritePpu = GemDetailsSprites.Rounded.pixelsPerUnit / referencePpu;
+            return GemDetailsSprites.CornerPx / (CornerMm * Unit * spritePpu);
+        }
+
+        // Headline, info line, then the rows, each below the last: a Gem name that wraps to two
+        // lines pushes the rest down instead of running into it.
+        private void StackHeader()
+        {
+            if (_headline == null || _info == null || _rows == null) return;
             float unit = Unit;
-            var noise = NewChild("Noise", _ground.rectTransform, GemDetailsSprites.Noise);
-            noise.type = Image.Type.Tiled;
-            noise.color = new Color(1f, 1f, 1f, 0.05f); // very subtle
-            Stretch(noise.rectTransform);
-            var edge = NewChild("Top edge", _ground.rectTransform, null);
-            edge.color = new Color(1f, 1f, 1f, 0.3f); // faint light edge along the top border
-            var rect = edge.rectTransform;
-            rect.anchorMin = new Vector2(0f, 1f);
-            rect.anchorMax = Vector2.one;
-            rect.pivot = new Vector2(0.5f, 1f);
-            rect.sizeDelta = new Vector2(0f, EdgeMm * unit);
-            rect.anchoredPosition = Vector2.zero;
+            float top = PanelPadMm * unit;
+            top = Place(_headline.rectTransform, Height(_headline, HeadlineMinMm * unit), top);
+            top = Place(_info.rectTransform, Height(_info, InfoMinMm * unit),
+                top + RowGapMm * unit);
+            _rows.anchoredPosition = new Vector2(_rows.anchoredPosition.x,
+                -(top + RowGapMm * unit));
+        }
+
+        private static float Height(TMP_Text text, float min) => Mathf.Max(min,
+            text.GetPreferredValues(text.text, text.rectTransform.rect.width, 0f).y);
+
+        // Puts a top-anchored rect at top with this height; returns its bottom.
+        private static float Place(RectTransform rect, float height, float top)
+        {
+            rect.sizeDelta = new Vector2(rect.sizeDelta.x, height);
+            rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, -top);
+            return top + height;
         }
 
         private void ShowRows(GemRow[] rows)

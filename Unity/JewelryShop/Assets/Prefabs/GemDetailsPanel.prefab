@@ -643,6 +643,7 @@ MonoBehaviour:
   _price: {fileID: 7525664954798585508}
   _rows: {fileID: 4218605826487077017}
   _ground: {fileID: 1747293141237026945}
+  _glassMaterial: {fileID: 2100000, guid: e560125f3489f5845808bf1936c57128, type: 2}
   _priceBorder: {fileID: 8196387300699266978}
   _panelRect: {fileID: 5553703912103190984}
   _canvasScale: 0.001

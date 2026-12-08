@@ -2,11 +2,12 @@ using UnityEngine;
 
 namespace JewelryShop.Storefront
 {
-    /// <summary>Small generated sprites (dot, ring, pointer, noise): no texture assets to wire.
+    /// <summary>Small generated sprites (dot, ring, pointer, rounded glass and its rim):
+    /// no texture assets to wire.
     /// </summary>
     internal static class GemDetailsSprites
     {
-        private static Sprite s_dot, s_ring, s_pointer, s_noise;
+        private static Sprite s_dot, s_ring, s_pointer, s_rounded, s_rim;
 
         public static Sprite Dot => s_dot != null ? s_dot : s_dot = Make(64, (x, y) =>
             Mathf.Clamp01((1f - Mathf.Sqrt(x * x + y * y)) * 32f));
@@ -21,23 +22,29 @@ namespace JewelryShop.Storefront
         public static Sprite Pointer => s_pointer != null ? s_pointer : s_pointer = Make(32,
             (x, y) => Mathf.Clamp01(((y + 1f) / 2f - Mathf.Abs(x) + 0.02f) * 16f));
 
-        public static Sprite Noise
-        {
-            get
-            {
-                if (s_noise != null) return s_noise;
-                var random = new System.Random(7);
-                return s_noise = Make(64, (x, y) => (float)random.NextDouble(), repeat: true);
-            }
-        }
+        /// <summary>Border, in sprite pixels, of the sliced <see cref="Rounded"/> and
+        /// <see cref="Rim"/>: the corner radius.</summary>
+        public const int CornerPx = 32;
 
-        // alpha(x, y) runs over -1..1 on both axes; the colour is white.
+        /// <summary>A sliced rounded rectangle: the glass ground's shape.</summary>
+        public static Sprite Rounded => s_rounded != null ? s_rounded : s_rounded = Make(64,
+            (x, y) => Mathf.Clamp01((1f - Mathf.Sqrt(x * x + y * y)) * 32f), border: CornerPx);
+
+        /// <summary>The outline of <see cref="Rounded"/>, about 2 sprite pixels wide.</summary>
+        public static Sprite Rim => s_rim != null ? s_rim : s_rim = Make(64, (x, y) =>
+        {
+            float r = Mathf.Sqrt(x * x + y * y);
+            return Mathf.Clamp01((1f - r) * 32f) * Mathf.Clamp01((r - 0.94f) * 32f);
+        }, border: CornerPx);
+
+        // alpha(x, y) runs over -1..1 on both axes; the colour is white. A border makes the
+        // sprite sliced: the corners keep their size while the middle stretches.
         private static Sprite Make(int size, System.Func<float, float, float> alpha,
-            bool repeat = false)
+            int border = 0)
         {
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
-                wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp,
+                wrapMode = TextureWrapMode.Clamp,
                 hideFlags = HideFlags.HideAndDontSave,
             };
             var pixels = new Color[size * size];
@@ -48,7 +55,7 @@ namespace JewelryShop.Storefront
             texture.SetPixels(pixels);
             texture.Apply();
             return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f),
-                size);
+                size, 0, SpriteMeshType.FullRect, Vector4.one * border);
         }
     }
 }
