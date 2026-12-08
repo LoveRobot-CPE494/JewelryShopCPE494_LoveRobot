@@ -50,13 +50,13 @@ namespace JewelryShop.Tests
             Assert.That(gait.Step(smoother.Step(0f, 0f, 0.82f, 0f, deltaSeconds),
                 deltaSeconds).IsMoving, Is.True);
 
-            var arrival = smoother.Step(0f, 0f, 1.1f, 45f, deltaSeconds, teleportSequence: 1);
+            var arrival = smoother.Step(0f, 0f, 1.1f, 45f, deltaSeconds, resetSequence: 1);
             Assert.That(arrival.IsSnap, Is.True);
             Assert.That(arrival.Z, Is.EqualTo(1.1f));
             Assert.That(arrival.YawDegrees, Is.EqualTo(45f));
             Assert.That(gait.Step(arrival, deltaSeconds).IsMoving, Is.False);
 
-            var next = smoother.Step(0f, 0f, 1.1f, 45f, deltaSeconds, teleportSequence: 1);
+            var next = smoother.Step(0f, 0f, 1.1f, 45f, deltaSeconds, resetSequence: 1);
             Assert.That(next.IsSnap, Is.False);
             Assert.That(gait.Step(next, deltaSeconds).IsMoving, Is.False);
         }
@@ -124,19 +124,23 @@ namespace JewelryShop.Tests
         [Test]
         public void HasChanged_BelowEpsilonIsQuiet_AboveOrGemChangeIsNot()
         {
-            var a = new CustomerPose { GemCode = GemKeyCode.None, HeadYawDegrees = 359.9f };
+            var a = new CustomerPose
+            {
+                GemCode = GemKeyCode.None, HeadYawDegrees = 359.9f,
+                RightGrip = new CustomerTrackedPose { IsTracked = true, RotationY = 0.5f },
+            };
             var b = a;
-            b.HandX = 0.002f;           // 2 mm of headset jitter
+            b.RightGrip.X = 0.002f;           // 2 mm of headset jitter
             b.HeadYawDegrees = 0.1f;    // 0.2 deg across the wrap
-            b.HandRotW = 0.001f;
+            b.RightGrip.RotationW = 0.001f;
             Assert.That(b.HasChanged(a), Is.False);
-            b.HandX = 0.02f;
+            b.RightGrip.X = 0.02f;
             Assert.That(b.HasChanged(a), Is.True);
             var c = a;
             c.HeadYawDegrees = 2f;
             Assert.That(c.HasChanged(a), Is.True);
             var d = a;
-            d.HandRotW = 0.01f;
+            d.RightGrip.RotationW = 0.01f;
             Assert.That(d.HasChanged(a), Is.True);
             var e = a;
             e.GemCode = 3;
@@ -144,10 +148,69 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void HasChanged_TeleportSequenceChanged_SendsEvenWhenPositionMatches()
+        public void HasChanged_SameGemPickedUpWithOtherHand_Sends()
         {
-            var previous = new CustomerPose { TeleportSequence = 65535 };
-            var current = new CustomerPose { TeleportSequence = 0 };
+            var right = new CustomerPose { GemCode = 3, GemHand = CustomerHand.Right };
+            var left = right;
+            left.GemHand = CustomerHand.Left;
+
+            Assert.That(left.HasChanged(right), Is.True);
+            Assert.That(left.HasChanged(left), Is.False);
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        public void HasChanged_OneTrackingPointLosesOrRegainsTracking_Sends(int point)
+        {
+            var tracked = new CustomerTrackedPose { IsTracked = true, RotationW = 1f };
+            var before = new CustomerPose { Head = tracked, LeftGrip = tracked, RightGrip = tracked };
+            var after = before;
+            switch (point)
+            {
+                case 0: after.Head.IsTracked = false; break;
+                case 1: after.LeftGrip.IsTracked = false; break;
+                case 2: after.RightGrip.IsTracked = false; break;
+            }
+
+            Assert.That(after.HasChanged(before), Is.True);
+            Assert.That(before.HasChanged(after), Is.True);
+        }
+
+        [Test]
+        public void HasChanged_LooksDownOrMovesLeftGripWithoutMovingBody_Sends()
+        {
+            var tracked = new CustomerTrackedPose { IsTracked = true, RotationW = 1f };
+            var before = new CustomerPose { Head = tracked, LeftGrip = tracked, RightGrip = tracked };
+            var lookingDown = before;
+            lookingDown.Head.RotationX = 0.5f;
+            lookingDown.Head.RotationW = 0.866f;
+            var leftGripMoved = before;
+            leftGripMoved.LeftGrip.Z = 0.03f;
+
+            Assert.That(lookingDown.HasChanged(before), Is.True);
+            Assert.That(leftGripMoved.HasChanged(before), Is.True);
+        }
+
+        [Test]
+        public void HasChanged_UntrackedGripNoiseAndQuaternionSignFlip_StayQuiet()
+        {
+            var before = new CustomerPose
+            {
+                Head = new CustomerTrackedPose { IsTracked = true, RotationW = 1f },
+            };
+            var after = before;
+            after.Head.RotationW = -1f;
+            after.LeftGrip.X = 8f;
+
+            Assert.That(after.HasChanged(before), Is.False);
+        }
+
+        [Test]
+        public void HasChanged_ResetSequenceChanged_SendsEvenWhenPositionMatches()
+        {
+            var previous = new CustomerPose { ResetSequence = 65535 };
+            var current = new CustomerPose { ResetSequence = 0 };
 
             Assert.That(current.HasChanged(previous), Is.True);
             Assert.That(current.HasChanged(current), Is.False);
@@ -190,21 +253,32 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void CustomerPose_CopiedAsRawBytes_KeepsTeleportAndPaymentCardFields()
+        public void CustomerPose_CopiedAsRawBytes_KeepsTrackedPointsGemAndPaymentCard()
         {
             // The link copies the struct byte for byte (INetworkSerializeByMemcpy).
             var pose = new CustomerPose
             {
                 IsCardOut = true, CardX = 1f, CardRotX = 0.1f, CardRotY = 0.2f, CardRotZ = 0.3f,
-                CardRotW = 0.927f, TeleportSequence = 89, IsAirborne = true,
+                CardRotW = 0.927f, ResetSequence = 89, IsAirborne = true,
+                BodyX = 11f, BodyZ = 2f, GemCode = 8, GemHand = CustomerHand.Left,
+                Head = new CustomerTrackedPose { Y = 1.6f, IsTracked = true, RotationW = 1f },
+                LeftGrip = new CustomerTrackedPose { X = 10.8f, IsTracked = true, RotationW = 1f },
             };
             var bytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref pose, 1)).ToArray();
             var back = MemoryMarshal.Read<CustomerPose>(bytes);
+            Assert.That(back.Head.Y, Is.EqualTo(1.6f));
+            Assert.That(back.Head.IsTracked, Is.True);
+            Assert.That(back.LeftGrip.X, Is.EqualTo(10.8f));
+            Assert.That(back.LeftGrip.IsTracked, Is.True);
+            Assert.That(back.RightGrip.IsTracked, Is.False);
+            Assert.That(back.BodyX, Is.EqualTo(11f));
+            Assert.That(back.GemHand, Is.EqualTo(CustomerHand.Left));
+            Assert.That(back.GemCode, Is.EqualTo(8));
             Assert.That(back.CardRotX, Is.EqualTo(0.1f));
             Assert.That(back.CardRotY, Is.EqualTo(0.2f));
             Assert.That(back.CardRotZ, Is.EqualTo(0.3f));
             Assert.That(back.CardRotW, Is.EqualTo(0.927f));
-            Assert.That(back.TeleportSequence, Is.EqualTo(89));
+            Assert.That(back.ResetSequence, Is.EqualTo(89));
             Assert.That(back.IsAirborne, Is.True);
             Assert.That(back.HasChanged(pose), Is.False);
         }
@@ -214,11 +288,30 @@ namespace JewelryShop.Tests
         {
             var box = new CustomerPoseMailbox();
             Assert.That(box.IsAvailable, Is.False);
-            box.Publish(new CustomerPose { HeadX = 4f });
+            box.Publish(new CustomerPose { BodyX = 4f });
             Assert.That(box.IsAvailable, Is.True);
-            Assert.That(box.Latest.HeadX, Is.EqualTo(4f));
+            Assert.That(box.Latest.BodyX, Is.EqualTo(4f));
             box.Clear();
             Assert.That(box.IsAvailable, Is.False);
+        }
+
+        [Test]
+        public void Publish_FirstPoseAfterHeldCallReconnect_StartsNewPlacement()
+        {
+            var box = new CustomerPoseMailbox();
+            box.Publish(new CustomerPose { BodyX = 4f, ResetSequence = 1 });
+            var originalVersion = box.StreamVersion;
+            box.ClearUnlessLinkedOrHeld(isLinked: false, isHeld: true);
+            Assert.That(box.IsAvailable, Is.True);
+            Assert.That(box.StreamVersion, Is.EqualTo(originalVersion));
+
+            var first = new CustomerPose { BodyX = 4.2f, ResetSequence = 1 };
+            box.Publish(first, startsNewStream: true);
+            Assert.That(box.StreamVersion, Is.Not.EqualTo(originalVersion));
+            Assert.That(box.Latest.BodyX, Is.EqualTo(4.2f));
+            var reconnectedVersion = box.StreamVersion;
+            box.Publish(first);
+            Assert.That(box.StreamVersion, Is.EqualTo(reconnectedVersion));
         }
 
         [TestCase(true, false, true)]   // linked: keep
@@ -228,7 +321,7 @@ namespace JewelryShop.Tests
             bool isLinked, bool isHeld, bool expectedAvailable)
         {
             var box = new CustomerPoseMailbox();
-            box.Publish(new CustomerPose { HeadX = 4f });
+            box.Publish(new CustomerPose { BodyX = 4f });
 
             box.ClearUnlessLinkedOrHeld(isLinked, isHeld);
 

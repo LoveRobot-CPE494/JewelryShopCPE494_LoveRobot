@@ -6,21 +6,14 @@ using UnityEngine;
 
 namespace JewelryShop.StaffConsole
 {
-    /// <summary>
-    /// The Customer Avatar (the Alice prefab) on the Staff Console. While the Customer is connected
-    /// it stands where the Customer stands, faces where they face (snapping on a teleport), reaches
-    /// the right controller with Humanoid IK and shows the held Gem Model. The left arm just plays
-    /// the idle clip. Needs a Humanoid Animator on this object whose controller has IK Pass ticked
-    /// on the layer.
-    /// Staff Console scene ONLY: never put this in the Quest scene or a prefab the Quest loads
-    /// (nothing enforces it; the Cheryll prefab is shared with the Quest, so an asmdef platform
-    /// exclusion is not safe).
-    /// </summary>
+    /// <summary>Retargets the three tracked poses to the Staff Console's Humanoid Alice rig.</summary>
     [RequireComponent(typeof(Animator))]
     public sealed class CustomerAvatarDriver : MonoBehaviour
     {
         private const float IkBlendSeconds = 0.25f;
         private const float JumpBlendSeconds = 0.1f;
+        private const float PoseFollowRatePerSecond = 15f;
+        private const float MaximumHeadTurnDegrees = 85f;
         // Held Gem sits this fraction of the way from the wrist to the middle finger's base.
         private const float PalmBlendFraction = 0.5f;
         // Same Animator parameters the Staff Avatar's controller (CheryllPreview) uses.
@@ -44,6 +37,43 @@ namespace JewelryShop.StaffConsole
             public GameObject Prefab;
         }
 
+        [Serializable]
+        private struct ArmSettings
+        {
+            [Tooltip("Wrist offset in grip space, in meters.")]
+            public Vector3 WristOffsetMeters;
+            [Tooltip("Wrist rotation offset in grip space, in degrees.")]
+            public Vector3 WristOffsetDegrees;
+            [Tooltip("Elbow hint offset from the shoulder in body space, in meters.")]
+            public Vector3 ElbowHintMeters;
+        }
+
+        private sealed class Arm
+        {
+            public readonly Transform Shoulder;
+            public readonly Transform Wrist;
+            public readonly Transform Palm;
+            public readonly float UpperLength;
+            public readonly float LowerLength;
+            public Pose Target;
+            public float Weight;
+
+            public Arm(Animator animator, HumanBodyBones shoulder, HumanBodyBones elbow,
+                HumanBodyBones wrist, HumanBodyBones palm)
+            {
+                if (!animator.isHuman) return;
+                Shoulder = animator.GetBoneTransform(shoulder);
+                var elbowBone = animator.GetBoneTransform(elbow);
+                Wrist = animator.GetBoneTransform(wrist);
+                Palm = animator.GetBoneTransform(palm);
+                if (Wrist == null || elbowBone == null || Shoulder == null) return;
+                UpperLength = Vector3.Distance(Shoulder.position, elbowBone.position);
+                LowerLength = Vector3.Distance(elbowBone.position, Wrist.position);
+            }
+
+            public bool CanReach => UpperLength > 0f && LowerLength > 0f;
+        }
+
         [Tooltip("The scene's StaffLinkBehaviour, which owns the pose mailbox.")]
         [SerializeField] private StaffLinkBehaviour _link;
         [Tooltip("World Y of the floor in meters; the feet go here.")]
@@ -53,6 +83,16 @@ namespace JewelryShop.StaffConsole
         [SerializeField] private Vector3 _gemOffsetEulerDegrees;
         [Tooltip("One entry per Gem the Customer can hold.")]
         [SerializeField] private HeldGem[] _heldGems = Array.Empty<HeldGem>();
+        [SerializeField] private ArmSettings _leftArmSettings = new()
+        {
+            WristOffsetMeters = new Vector3(0f, 0f, -0.035f),
+            ElbowHintMeters = new Vector3(-0.25f, -0.30f, 0.08f),
+        };
+        [SerializeField] private ArmSettings _rightArmSettings = new()
+        {
+            WristOffsetMeters = new Vector3(0f, 0f, -0.035f),
+            ElbowHintMeters = new Vector3(0.25f, -0.30f, 0.08f),
+        };
 
         private readonly CustomerPoseSmoother _smoother = new CustomerPoseSmoother();
         private readonly CustomerGait _gait =
@@ -61,17 +101,17 @@ namespace JewelryShop.StaffConsole
         private readonly CustomerJump _jump = new CustomerJump();
         private bool _hasWalkParameters, _hasRateParameter, _hasJumpParameters;
         private bool _isWalking, _wasAirborne;
-        private Transform _palm;
         private Animator _animator;
         private Renderer[] _renderers;
-        private Transform _hand;
+        private Arm _leftArm, _rightArm;
         private GameObject _heldInstance;
         private byte _heldCode = GemKeyCode.None;
-        private Vector3 _handPosition;
-        private Quaternion _handRotation = Quaternion.identity;
-        private float _ikWeight;
+        private CustomerHand _heldHand;
+        private uint _streamVersion;
         private bool _isVisible = true;
         private Transform _head;
+        private Quaternion _headRestRotation, _headRotation;
+        private float _headWeight;
 
         /// <summary>Shown: a Customer is linked and their pose is arriving.</summary>
         public bool IsVisible => _isVisible;
@@ -83,11 +123,15 @@ namespace JewelryShop.StaffConsole
         {
             _animator = GetComponent<Animator>();
             _renderers = GetComponentsInChildren<Renderer>(true);
-            _hand = _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
+            _leftArm = new Arm(_animator, HumanBodyBones.LeftUpperArm,
+                HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand,
+                HumanBodyBones.LeftMiddleProximal);
+            _rightArm = new Arm(_animator, HumanBodyBones.RightUpperArm,
+                HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand,
+                HumanBodyBones.RightMiddleProximal);
             _head = _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
-            _palm = _animator.isHuman
-                ? _animator.GetBoneTransform(HumanBodyBones.RightMiddleProximal)
-                : null;
+            if (_head != null)
+                _headRestRotation = Quaternion.Inverse(transform.rotation) * _head.rotation;
             _animator.applyRootMotion = false;
             // Cached once on purpose: the controller is fixed on the prefab and never swapped
             // at runtime.
@@ -114,9 +158,9 @@ namespace JewelryShop.StaffConsole
                 Debug.LogWarning("CustomerAvatarDriver: the Animator controller lacks "
                     + "IsMoving/WalkForward/WalkHorizontal; the Customer Avatar will not walk. "
                     + "Assign the Alice controller.", this);
-            if (_hand == null)
-                Debug.LogWarning("CustomerAvatarDriver: no Humanoid right hand; "
-                    + "the arm will not reach.", this);
+            if (!_leftArm.CanReach || !_rightArm.CanReach || _head == null)
+                Debug.LogWarning("CustomerAvatarDriver: Alice needs Humanoid arm and head bones.",
+                    this);
             if (_link == null)
                 Debug.LogWarning("CustomerAvatarDriver: link not wired; "
                     + "the Customer Avatar stays hidden.", this);
@@ -128,25 +172,25 @@ namespace JewelryShop.StaffConsole
             var mailbox = _link != null ? _link.CustomerPose : null;
             var isAvailable = mailbox != null && mailbox.IsAvailable;
             SetVisible(isAvailable);
-            var targetWeight = isAvailable && _hand != null ? 1f : 0f;
-            _ikWeight = Mathf.MoveTowards(_ikWeight, targetWeight, Time.deltaTime / IkBlendSeconds);
-            if (!isAvailable)
-            {
-                _smoother.Reset();
-                _gait.Reset();
-                _bodyYaw.Reset();
-                _jump.Reset();
-                _isWalking = _wasAirborne = false;
-                return;
-            }
+            if (!isAvailable) return;
 
             var pose = mailbox.Latest;
-            var body = _smoother.Step(pose.HeadX, pose.HeadY, pose.HeadZ, pose.HeadYawDegrees,
-                Time.deltaTime, pose.TeleportSequence);
+            if (_streamVersion != mailbox.StreamVersion)
+            {
+                _streamVersion = mailbox.StreamVersion;
+                _smoother.Reset();
+            }
+
+            var body = _smoother.Step(pose.BodyX, pose.Head.Y, pose.BodyZ, pose.HeadYawDegrees,
+                Time.deltaTime, pose.ResetSequence);
             body.YawDegrees = _bodyYaw.Step(body.YawDegrees, _isWalking, Time.deltaTime,
                 body.IsSnap);
             // A teleport mid-air must not keep the old grounded head height.
-            if (body.IsSnap) _jump.Reset();
+            if (body.IsSnap)
+            {
+                _jump.Reset();
+                _wasAirborne = false;
+            }
             _jump.Step(body.Y, pose.IsAirborne);
             var lift = _hasJumpParameters ? _jump.LiftMeters : 0f;
             transform.SetPositionAndRotation(
@@ -163,10 +207,39 @@ namespace JewelryShop.StaffConsole
                 _animator.SetFloat(s_walkHorizontal, gait.Right);
                 if (body.IsSnap && !pose.IsAirborne) _animator.Play(s_idle, 0, 0f);
             }
-            _handPosition = new Vector3(pose.HandX, pose.HandY, pose.HandZ);
-            _handRotation = new Quaternion(
-                pose.HandRotX, pose.HandRotY, pose.HandRotZ, pose.HandRotW);
-            ShowHeldGem(pose.GemCode);
+            var blend = Time.deltaTime / IkBlendSeconds;
+            var follow = 1f - Mathf.Exp(-PoseFollowRatePerSecond * Time.deltaTime);
+            if (pose.Head.IsTracked)
+                _headRotation = body.IsSnap || _headWeight <= 0f ? RotationOf(pose.Head)
+                    : Quaternion.Slerp(_headRotation, RotationOf(pose.Head), follow);
+            _headWeight = BlendWeight(_headWeight, pose.Head.IsTracked, body.IsSnap, blend);
+            UpdateArm(_leftArm, pose.LeftGrip, body.IsSnap, blend, follow);
+            UpdateArm(_rightArm, pose.RightGrip, body.IsSnap, blend, follow);
+            ShowHeldGem(pose.GemCode, pose.GemHand);
+        }
+
+        private static float BlendWeight(float weight, bool isTracked, bool isSnap, float blend)
+        {
+            var targetWeight = isTracked ? 1f : 0f;
+            return isSnap ? targetWeight : Mathf.MoveTowards(weight, targetWeight, blend);
+        }
+
+        private static Quaternion RotationOf(in CustomerTrackedPose pose) =>
+            new Quaternion(pose.RotationX, pose.RotationY, pose.RotationZ, pose.RotationW);
+
+        private static void UpdateArm(Arm arm, in CustomerTrackedPose pose, bool isSnap,
+            float blend, float follow)
+        {
+            var isTracked = arm.CanReach && pose.IsTracked;
+            if (isTracked)
+            {
+                var position = new Vector3(pose.X, pose.Y, pose.Z);
+                var rotation = RotationOf(pose);
+                arm.Target = isSnap || arm.Weight <= 0f ? new Pose(position, rotation)
+                    : new Pose(Vector3.Lerp(arm.Target.position, position, follow),
+                        Quaternion.Slerp(arm.Target.rotation, rotation, follow));
+            }
+            arm.Weight = BlendWeight(arm.Weight, isTracked, isSnap, blend);
         }
 
         private void DriveJump(bool isAirborne)
@@ -184,11 +257,44 @@ namespace JewelryShop.StaffConsole
 
         private void OnAnimatorIK(int layerIndex)
         {
-            _animator.SetIKPositionWeight(AvatarIKGoal.RightHand, _ikWeight);
-            _animator.SetIKRotationWeight(AvatarIKGoal.RightHand, _ikWeight);
-            if (_ikWeight <= 0f) return;
-            _animator.SetIKPosition(AvatarIKGoal.RightHand, _handPosition);
-            _animator.SetIKRotation(AvatarIKGoal.RightHand, _handRotation);
+            if (layerIndex != 0 || !_animator.isHuman) return;
+            if (_head != null && _headWeight > 0f && _isVisible)
+            {
+                var facing = Quaternion.RotateTowards(transform.rotation, _headRotation,
+                    MaximumHeadTurnDegrees);
+                var localRotation = Quaternion.Inverse(_head.parent.rotation)
+                    * facing * _headRestRotation;
+                _animator.SetBoneLocalRotation(HumanBodyBones.Head,
+                    Quaternion.Slerp(_head.localRotation, localRotation, _headWeight));
+            }
+            ApplyArm(_leftArm, _leftArmSettings, AvatarIKGoal.LeftHand, AvatarIKHint.LeftElbow);
+            ApplyArm(_rightArm, _rightArmSettings, AvatarIKGoal.RightHand, AvatarIKHint.RightElbow);
+        }
+
+        private void ApplyArm(Arm arm, in ArmSettings settings, AvatarIKGoal hand,
+            AvatarIKHint elbow)
+        {
+            var weight = _isVisible ? arm.Weight : 0f;
+            _animator.SetIKPositionWeight(hand, weight);
+            _animator.SetIKRotationWeight(hand, weight);
+            _animator.SetIKHintPositionWeight(elbow, weight * 0.75f);
+            if (weight <= 0f) return;
+
+            var grip = arm.Target;
+            var wrist = grip.position + grip.rotation * settings.WristOffsetMeters;
+            var reach = wrist - arm.Shoulder.position;
+            var length = reach.magnitude;
+            var direction = length > 0.001f ? reach / length : transform.forward;
+
+            // Stay off both singularities of the two-bone chain (fully straight or folded).
+            var maxReach = (arm.UpperLength + arm.LowerLength) * 0.97f;
+            var minReach = Mathf.Min(maxReach, Mathf.Abs(arm.UpperLength - arm.LowerLength) + 0.03f);
+            _animator.SetIKPosition(hand,
+                arm.Shoulder.position + direction * Mathf.Clamp(length, minReach, maxReach));
+            _animator.SetIKRotation(hand,
+                grip.rotation * Quaternion.Euler(settings.WristOffsetDegrees));
+            _animator.SetIKHintPosition(elbow,
+                arm.Shoulder.position + transform.rotation * settings.ElbowHintMeters);
         }
 
         private void SetVisible(bool isVisible)
@@ -197,29 +303,38 @@ namespace JewelryShop.StaffConsole
             _isVisible = isVisible;
             foreach (var renderer in _renderers)
                 if (renderer != null) renderer.enabled = isVisible;
-            if (!isVisible) ShowHeldGem(GemKeyCode.None);
+            if (!isVisible) ShowHeldGem(GemKeyCode.None, CustomerHand.None);
         }
 
-        private void ShowHeldGem(byte code)
+        private void ShowHeldGem(byte code, CustomerHand hand)
         {
-            if (code == _heldCode) return;
+            if (code == _heldCode && hand == _heldHand) return;
             _heldCode = code;
-            if (_heldInstance != null) Destroy(_heldInstance);
-            _heldInstance = null;
-            if (_hand == null || !GemKeyCode.TryDecode(code, out var key)) return;
+            _heldHand = hand;
+            if (_heldInstance != null)
+            {
+                _heldInstance.SetActive(false);
+                Destroy(_heldInstance);
+                _heldInstance = null;
+            }
+            var arm = hand switch
+            {
+                CustomerHand.Left => _leftArm,
+                CustomerHand.Right => _rightArm,
+                _ => null,
+            };
+            if (arm?.Wrist == null || !GemKeyCode.TryDecode(code, out var key)) return;
             foreach (var gem in _heldGems)
             {
                 if (gem.CutKind != key.Cut || gem.ColorKind != key.Color
                     || gem.Prefab == null) continue;
-                _heldInstance = Instantiate(gem.Prefab, _hand);
-                // The wrist origin sits inside the hand mesh; hold the Gem at the palm.
-                var palm = _palm != null
-                    ? Vector3.Lerp(_hand.position, _palm.position, PalmBlendFraction)
-                    : _hand.position;
-                // The hand bone's lossy scale multiplies the prefab's scale.
-                var rotation = _hand.rotation * Quaternion.Euler(_gemOffsetEulerDegrees)
+                _heldInstance = Instantiate(gem.Prefab, arm.Wrist, false);
+                var palm = arm.Palm != null
+                    ? arm.Wrist.InverseTransformPoint(arm.Palm.position) * PalmBlendFraction
+                    : Vector3.zero;
+                var rotation = Quaternion.Euler(_gemOffsetEulerDegrees)
                     * gem.Prefab.transform.rotation;
-                _heldInstance.transform.SetPositionAndRotation(palm, rotation);
+                _heldInstance.transform.SetLocalPositionAndRotation(palm, rotation);
                 return;
             }
             Debug.LogWarning($"CustomerAvatarDriver: no Gem prefab wired for {key}.", this);

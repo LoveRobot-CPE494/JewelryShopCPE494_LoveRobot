@@ -225,7 +225,7 @@ namespace JewelryShop.Networking
             var staff = _staffAvatar.transform.position;
             var pose = mailbox.Latest;
             var meters = Vector2.Distance(
-                new Vector2(staff.x, staff.z), new Vector2(pose.HeadX, pose.HeadZ));
+                new Vector2(staff.x, staff.z), new Vector2(pose.Head.X, pose.Head.Z));
             return VoiceMath.DistanceVolume(
                 meters, _settings.VoiceNearMeters, _settings.VoiceFarMeters);
         }
