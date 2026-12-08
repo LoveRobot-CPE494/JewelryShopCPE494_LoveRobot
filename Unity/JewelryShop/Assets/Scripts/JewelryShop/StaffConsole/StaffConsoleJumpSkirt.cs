@@ -15,7 +15,9 @@ namespace JewelryShop.StaffConsole
     {
         private const float BustJumpSwingDegrees = 2f;
         private const float BustJumpMinimumDrag = 0.8f;
+        private const float SeatDrapePerSecond = 3f; // about the Seated cross-fade time
         private static readonly int s_runBlend = Animator.StringToHash("RunBlend");
+        private static readonly int s_seatedState = Animator.StringToHash("Base Layer.Seated");
 
         [SerializeField] private Vrm10Instance _avatar;
         [SerializeField] private StaffConsoleMovement _movement;
@@ -34,6 +36,7 @@ namespace JewelryShop.StaffConsole
         private bool _hasRunBlend;
         private float _jumpFlareDegrees;
         private float _runClearanceMeters;
+        private float _seatWeight;
 
         private void Awake()
         {
@@ -127,6 +130,15 @@ namespace JewelryShop.StaffConsole
                 hipsRotation = Quaternion.Slerp(hipsRotation, upright, _skirt.BowUprightWeight);
             }
 
+            // Seated (also on the Storefront replica, via the synced Seated state): the thighs
+            // point forward, so the front of the skirt tilts forward to lie over them.
+            var current = _animator.GetCurrentAnimatorStateInfo(0);
+            var next = _animator.GetNextAnimatorStateInfo(0);
+            var isSeated = _animator.IsInTransition(0) ? next.fullPathHash == s_seatedState :
+                current.fullPathHash == s_seatedState;
+            _seatWeight = Mathf.MoveTowards(_seatWeight, isSeated ? 1f : 0f,
+                SeatDrapePerSecond * Time.deltaTime);
+
             var correction = hipsRotation * Quaternion.Inverse(_hips.rotation);
             foreach (var (bone, _, pose) in _anchors)
             {
@@ -153,6 +165,20 @@ namespace JewelryShop.StaffConsole
                     }
                 }
 
+                if (_seatWeight > 0f)
+                {
+                    var radial = new Vector3(pose.position.x, 0f, pose.position.z);
+                    if (radial.sqrMagnitude > 0.0001f)
+                    {
+                        var outward = hipsRotation * radial.normalized;
+                        var frontWeight = Mathf.Clamp01(Vector3.Dot(transform.forward, outward));
+                        var drapeDegrees = _skirt.SeatDrapeDegrees * frontWeight * _seatWeight;
+                        position += Vector3.up *
+                            (_skirt.SeatDrapeLiftMeters * frontWeight * _seatWeight);
+                        rotation = Quaternion.AngleAxis(-drapeDegrees, transform.right) * rotation;
+                    }
+                }
+
                 bone.SetPositionAndRotation(position, rotation);
             }
         }
@@ -171,6 +197,7 @@ namespace JewelryShop.StaffConsole
         private void OnDisable()
         {
             _runClearanceMeters = 0f;
+            _seatWeight = 0f;
             RestoreJumpLimits();
             if (_anchors == null)
                 return;

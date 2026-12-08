@@ -68,6 +68,9 @@ namespace JewelryShop.Core
         public float KillPlaneYMeters;
         /// <summary>How near the Rest Seat the Sit key still sends Cheryll to it.</summary>
         public float RestSeatRangeMeters;
+        /// <summary>How far in front of the Rest Seat Point she stands, before sitting and
+        /// after standing up: far enough that the capsule clears the bench.</summary>
+        public float RestSeatStandOffMeters;
 
         public static MovementSettings Defaults => new MovementSettings
         {
@@ -87,6 +90,7 @@ namespace JewelryShop.Core
             CapsuleHeightMeters = 1.7f,
             KillPlaneYMeters = -10f,
             RestSeatRangeMeters = 4f,
+            RestSeatStandOffMeters = 0.5f,
         };
 
         /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
@@ -138,6 +142,9 @@ namespace JewelryShop.Core
                 RestSeatRangeMeters = RestSeatRangeMeters == 0f ? d.RestSeatRangeMeters :
                     ConfigRule.Clamp(nameof(RestSeatRangeMeters), RestSeatRangeMeters,
                         0.5f, 50f, d.RestSeatRangeMeters, warnings),
+                RestSeatStandOffMeters = RestSeatStandOffMeters == 0f ? d.RestSeatStandOffMeters :
+                    ConfigRule.Clamp(nameof(RestSeatStandOffMeters), RestSeatStandOffMeters,
+                        0.1f, 2f, d.RestSeatStandOffMeters, warnings),
             };
         }
 
@@ -440,6 +447,12 @@ namespace JewelryShop.Core
         public float RunFlareDegrees;
         /// <summary>Forward clearance for the skirt anchors when a running knee lifts.</summary>
         public float RunFrontClearanceMeters;
+        /// <summary>Forward tilt of the front skirt anchors while seated, so the fabric lies
+        /// over the thighs instead of hanging through them.</summary>
+        public float SeatDrapeDegrees;
+        /// <summary>Lift of the front skirt anchors while seated: they start under the thigh
+        /// surface, which would leave the fabric inside the leg.</summary>
+        public float SeatDrapeLiftMeters;
 
         public static SkirtSettings Defaults => new SkirtSettings
         {
@@ -449,6 +462,8 @@ namespace JewelryShop.Core
             BowUprightWeight = 0.8f,
             RunFlareDegrees = 22f,
             RunFrontClearanceMeters = 0.2f,
+            SeatDrapeDegrees = 70f,
+            SeatDrapeLiftMeters = 0.08f,
         };
 
         /// <summary>Forward clearance for the current running knee lead.</summary>
@@ -492,6 +507,10 @@ namespace JewelryShop.Core
                     RunFlareDegrees, 0f, 30f, d.RunFlareDegrees, warnings),
                 RunFrontClearanceMeters = ConfigRule.Clamp(nameof(RunFrontClearanceMeters),
                     RunFrontClearanceMeters, 0f, 0.2f, d.RunFrontClearanceMeters, warnings),
+                SeatDrapeDegrees = ConfigRule.Clamp(nameof(SeatDrapeDegrees),
+                    SeatDrapeDegrees, 0f, 90f, d.SeatDrapeDegrees, warnings),
+                SeatDrapeLiftMeters = ConfigRule.Clamp(nameof(SeatDrapeLiftMeters),
+                    SeatDrapeLiftMeters, 0f, 0.2f, d.SeatDrapeLiftMeters, warnings),
             };
         }
     }

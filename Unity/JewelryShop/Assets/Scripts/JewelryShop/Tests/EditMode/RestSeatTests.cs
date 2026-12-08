@@ -90,12 +90,42 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void PreviewController_HasASeatedStatePlayingSitKneeBend()
+        public void PreviewController_HasASeatedStatePlayingALoopingSittingIdle()
         {
             var states = LoadController().layers[0].stateMachine.states.Select(s => s.state);
             var sit = states.Single(state => state.name == "Seated");
+            var clip = (AnimationClip)sit.motion;
 
-            Assert.That(sit.motion.name, Is.EqualTo("Sit_KneeBend"));
+            Assert.That(clip.name, Is.EqualTo("Sitting_Idle"));
+            Assert.That(clip.humanMotion, Is.True);
+            Assert.That(clip.isLooping, Is.True);
+        }
+
+        [Test]
+        public void StandOff_DefaultsAndClamps()
+        {
+            var warnings = new System.Collections.Generic.List<string>();
+            var s = MovementSettings.Defaults;
+            Assert.That(s.RestSeatStandOffMeters, Is.EqualTo(0.5f));
+            s.RestSeatStandOffMeters = 0f; // an asset saved before the stand-off
+            Assert.That(s.Validated(warnings).RestSeatStandOffMeters, Is.EqualTo(0.5f));
+            Assert.That(warnings, Is.Empty);
+            s.RestSeatStandOffMeters = 9f;
+            Assert.That(s.Validated(warnings).RestSeatStandOffMeters, Is.EqualTo(2f));
+            Assert.That(warnings, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void SeatDrape_OutOfRange_IsClampedWithWarning()
+        {
+            var warnings = new System.Collections.Generic.List<string>();
+            var s = SkirtSettings.Defaults;
+            s.SeatDrapeDegrees = 120f;
+            s.SeatDrapeLiftMeters = -1f;
+            var valid = s.Validated(warnings);
+            Assert.That(valid.SeatDrapeDegrees, Is.EqualTo(90f));
+            Assert.That(valid.SeatDrapeLiftMeters, Is.EqualTo(0f));
+            Assert.That(warnings, Has.Count.EqualTo(2));
         }
 
         [Test]

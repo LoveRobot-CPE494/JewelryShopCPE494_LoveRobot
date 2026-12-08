@@ -87,6 +87,10 @@ namespace JewelryShop.StaffConsole
         private bool _isSeated;
         private bool _isRunningToSeat; // the current run ends by sitting down
         private bool _hasWarnedNoRestSeat;
+        private const float SeatSlideSeconds = 0.25f; // the Seated cross-fade
+        private Vector3 _seatSlideFrom;
+        private Vector3 _seatSlideTo;
+        private float _seatSlideSeconds;
         private StaffConsoleTargetMarker _targetMarker; // made on the first walk; follows IsWalking
         private MovementSettings _movement;
         private CameraSettings _camera;
@@ -146,7 +150,7 @@ namespace JewelryShop.StaffConsole
 
         // Space, gestures and Idle Lock need real ground, with no grace after leaving an edge.
         private bool CanUseGroundKeys => !_isInJumpArc && !_isTakingOff &&
-            (!_hasMoved || _controller.isGrounded);
+            (!_hasMoved || _isSeated || _controller.isGrounded); // seated: capsule is off
 
         internal bool HasFocus => !_isFocusRequired || Application.isFocused;
         internal bool HasMovementInput { get; private set; }
@@ -414,7 +418,7 @@ namespace JewelryShop.StaffConsole
                     StandUp();
                     break;
                 case RestSeatPress.RunToRestSeat:
-                    if (TryStartWalk(_restSeatPoint.position, out _))
+                    if (TryStartWalk(RestSeatStandPosition, out _))
                     {
                         _isRunWalk = true;
                         _isRunningToSeat = true;
@@ -430,9 +434,10 @@ namespace JewelryShop.StaffConsole
             _isRunningToSeat = false;
             _isRunWalk = false;
             _horizontalVelocityMetersPerSecond = Vector3.zero;
-            _controller.enabled = false; // a CharacterController overrides direct teleports
-            transform.SetPositionAndRotation(_restSeatPoint.position, _restSeatPoint.rotation);
-            _controller.enabled = true;
+            // Off while seated: the capsule overlaps the bench and would climb onto it.
+            _controller.enabled = false;
+            transform.rotation = _restSeatPoint.rotation;
+            StartSeatSlide(_restSeatPoint.position);
             ClearRunBlend();
             _animator.SetFloat(s_walkHorizontal, 0f);
             _animator.SetFloat(s_walkForward, 0f);
@@ -442,11 +447,23 @@ namespace JewelryShop.StaffConsole
             _animator.SetBool(s_seated, true);
         }
 
+        // The Rest Seat Point sits inside the bench; the capsule stands clear in front of it.
+        private Vector3 RestSeatStandPosition => _restSeatPoint.position +
+            _restSeatPoint.forward * _movement.RestSeatStandOffMeters;
+
         private void StandUp()
         {
             if (!_isSeated) return;
             _isSeated = false;
             _animator.SetBool(s_seated, false);
+            StartSeatSlide(RestSeatStandPosition); // the capsule comes back on at the end
+        }
+
+        private void StartSeatSlide(Vector3 to)
+        {
+            _seatSlideFrom = transform.position;
+            _seatSlideTo = to;
+            _seatSlideSeconds = SeatSlideSeconds;
         }
 
         private void SetClickToWalk(bool isOn)
@@ -578,6 +595,16 @@ namespace JewelryShop.StaffConsole
 
         private void Move(Vector2 movement, float elapsedSeconds, bool isRunRequested = false)
         {
+            if (_seatSlideSeconds > 0f)
+            {
+                // Glide between the stand spot and the seat during the Seated cross-fade.
+                _seatSlideSeconds = Mathf.Max(0f, _seatSlideSeconds - elapsedSeconds);
+                transform.position = Vector3.Lerp(_seatSlideTo, _seatSlideFrom,
+                    _seatSlideSeconds / SeatSlideSeconds);
+                if (_seatSlideSeconds == 0f && !_isSeated)
+                    _controller.enabled = true;
+                return;
+            }
             if (_isSeated) return; // seated on the bench: no locomotion, no gravity
             var input = Vector2.ClampMagnitude(movement, 1f);
             var heading = Quaternion.Euler(0f, _initialCameraYawDegrees + _yawDegrees, 0f);

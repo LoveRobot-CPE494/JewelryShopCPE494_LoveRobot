@@ -19,3 +19,5 @@ MonoBehaviour:
     BowUprightWeight: 0.8
     RunFlareDegrees: 22
     RunFrontClearanceMeters: 0.2
+    SeatDrapeDegrees: 70
+    SeatDrapeLiftMeters: 0.08
