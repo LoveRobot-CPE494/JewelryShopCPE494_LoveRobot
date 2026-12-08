@@ -79,7 +79,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0ad34abafad169848a38072baa96cdb2, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.XR.Interaction.Toolkit::UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable
   m_InteractionManager: {fileID: 0}
   m_Colliders: []
@@ -214,6 +214,8 @@ MonoBehaviour:
   _pocket: {fileID: 0}
   _returnDelaySeconds: 0
   _flightDurationSeconds: 0.5
+  _maxLinearVelocityChangeMetersPerSecond: 10
+  _maxAngularVelocityChangeRadiansPerSecond: 20
 --- !u!65 &2091023327912489647
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -245,7 +247,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4be420093410863438122248dcc810b3, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.LoupeGeometry
   _frontRim: {fileID: 1330692532490291414}
   _frontLens: {fileID: 8925097928140616597}
@@ -255,37 +257,6 @@ MonoBehaviour:
   _handleLengthM: 0.06
   _handleDiameterM: 0.012
   _rimThicknessM: 0.004
---- !u!1 &7136066816934584101
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 7136066816934584102}
-  m_Layer: 0
-  m_Name: Handle Grip
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &7136066816934584102
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7136066816934584101}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.067, z: 0.0088}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 7162532961584908449}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &3842423187582248832
 GameObject:
   m_ObjectHideFlags: 0
@@ -313,7 +284,7 @@ Transform:
   m_GameObject: {fileID: 3842423187582248832}
   serializedVersion: 2
   m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0, y: 0, z: 0.0088}
+  m_LocalPosition: {x: 0, y: 0, z: 0.0079}
   m_LocalScale: {x: 0.072, y: 0.001, z: 0.072}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -493,7 +464,7 @@ Transform:
   m_GameObject: {fileID: 3917185380706044035}
   serializedVersion: 2
   m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0, y: 0, z: 0.0128}
+  m_LocalPosition: {x: 0, y: 0, z: 0.0089}
   m_LocalScale: {x: 0.08, y: 0.002, z: 0.08}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -583,8 +554,8 @@ Transform:
   m_GameObject: {fileID: 6717842832212740311}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.067, z: 0.0088}
-  m_LocalScale: {x: 0.012, y: 0.03, z: 0.012}
+  m_LocalPosition: {x: 0, y: -0.067, z: 0.0089}
+  m_LocalScale: {x: 0.004, y: 0.03, z: 0.004}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 7162532961584908449}
@@ -646,6 +617,37 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &7136066816934584101
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7136066816934584102}
+  m_Layer: 0
+  m_Name: Handle Grip
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7136066816934584102
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7136066816934584101}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -0.067, z: 0.0088}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 7162532961584908449}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7882982499230147629
 GameObject:
   m_ObjectHideFlags: 0
@@ -673,7 +675,7 @@ Transform:
   m_GameObject: {fileID: 7882982499230147629}
   serializedVersion: 2
   m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0, y: 0, z: 0.0138}
+  m_LocalPosition: {x: 0, y: 0, z: 0.0091}
   m_LocalScale: {x: 0.072, y: 0.001, z: 0.072}
   m_ConstrainProportionsScale: 0
   m_Children: []
