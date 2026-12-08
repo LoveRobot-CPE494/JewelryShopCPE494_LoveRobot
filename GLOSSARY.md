@@ -214,6 +214,18 @@ _Avoid_: keymap, hotkeys file, key bindings
 The staff area outside the shop, behind the Staff Door, where the Staff Avatar starts and waits while no Staff Call is being served. Marked in the Staff Console scene by the `Cheryll Room Point` object. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
 _Avoid_: Staff Room, back office, backstage
 
+**Rest Seat**:
+The wooden bench under the pergola in the Staff Rest Area, where the Staff Avatar sits to rest
+_Avoid_: chair, bench (alone), spawn seat
+
+**Seated**:
+The state in which the Staff Avatar sits, on the Rest Seat or on the floor (Floor Sit). Any movement, a jump, a Bow or Answer makes her stand up first; a ringing Staff Call alone does not
+_Avoid_: sitting mode, rest mode
+
+**Floor Sit**:
+The Staff Avatar sitting on the floor where she stands, chosen when she is not near the Rest Seat
+_Avoid_: ground sit, sit anywhere
+
 **Staff Door**:
 The real door at the back of the shop, between the Storefront and the Staff Rest Area. It opens by itself for the Staff Avatar and closes again behind her
 _Avoid_: back door
