@@ -21,6 +21,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Protocol
 
+from hub.teleop import pack
 from hub.teleop.workspace_map import (
     REASON_DRAG_MODE,
     REASON_OUTSIDE_BAND,
@@ -166,6 +167,8 @@ class Preset:
 class _Running:
     preset: Preset
     index: int = 0  # the step being run
+    kind: str = "preset"  # "pack": a Preset made from a Points File, with `of` gems
+    of: int = 0
     until: float | None = None  # clock time a wait step ends
 
 
@@ -338,6 +341,8 @@ class TeleopCore:
         suck_do: int = PUMP_SUCK_DO,
         blow_do: int = PUMP_BLOW_DO,
         workspace_map: WorkspaceMap | None = None,
+        pack_settings: pack.PackSettings | None = None,
+        dry_run: bool = False,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
@@ -345,6 +350,8 @@ class TeleopCore:
         `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
         `workspace_map`, when given, replaces the reach and Z clamps for every move, Presets
         included; the reach band still refuses while `arm.is_reach_checked` is False.
+        `pack_settings` names the CSV Points File `pack` reads, Transit Z and the waits (ADR-0041).
+        A dry run never writes the file, and may pack from an unknown arm pose.
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
@@ -353,6 +360,8 @@ class TeleopCore:
         self._workspace_map = workspace_map
         self._presets = {p.id: p for p in presets}
         self._speed = speed_percent
+        self._pack = pack_settings
+        self._is_dry_run = dry_run
         self._running: _Running | None = None  # one Preset at a time
         self._is_speed_capped = False
         # receive() runs on the shell's UDP thread, tick() on its control loop: deque appends
@@ -409,9 +418,10 @@ class TeleopCore:
             reason = self._safe(self._follow, pose[0])
             if reason == REASON_DRAG_MODE:  # the other refusals of a pose are not reported
                 self._last_result = ("pose", "refused", reason)
+        name = self._running.kind if self._running else "preset"
         reason = self._safe(self._step_preset, {"type": "preset"})
         if reason is not None:
-            self._last_result = ("preset", "refused", reason)
+            self._last_result = (name, "refused", reason)
             self._safe(lambda _: self._end_preset(), {"type": "pump"})
         if self._is_speed_capped and self._running is None:  # a stop cancels from the UDP thread
             self._is_speed_capped = False
@@ -427,6 +437,8 @@ class TeleopCore:
         x, y, z, r = self._current_robot_pose()
         command, result, reason = self._last_result
         running = self._running
+        preset_run = running if running and running.kind == "preset" else None
+        pack_run = running if running and running.kind == "pack" else None
         return {
             "type": "status",
             "mode": mode,
@@ -446,11 +458,17 @@ class TeleopCore:
                 {"id": p.id, "name": p.name, "valid": not p.reason, "reason": p.reason}
                 for _, p in sorted(self._presets.items())
             ],
-            "running_preset": running
+            "running_preset": preset_run
             and {
-                "id": running.preset.id,
-                "step": running.index + 1,
-                "of": len(running.preset.steps),
+                "id": preset_run.preset.id,
+                "step": preset_run.index + 1,
+                "of": len(preset_run.preset.steps),
+            },
+            "pack": pack_run
+            and {
+                "phase": "gem",
+                "n": sum(step[0] == "gem" for step in pack_run.preset.steps[: pack_run.index + 1]),
+                "of": pack_run.of,
             },
         }
 
@@ -526,8 +544,11 @@ class TeleopCore:
             raise RefusedError("stop latched")
         if self._is_disabled:
             raise RefusedError("disabled")
+        self._check_not_running()
+
+    def _check_not_running(self) -> None:
         if self._running:
-            raise RefusedError("preset running")
+            raise RefusedError(f"{self._running.kind} running")
 
     def _start_preset(self, preset_id: Any) -> None:
         preset = self._presets.get(preset_id) if type(preset_id) is int else None
@@ -535,8 +556,12 @@ class TeleopCore:
             raise RefusedError(f"unknown preset {preset_id!r}")
         if preset.reason:
             raise RefusedError(f"preset rejected: {preset.reason}")
-        if self._running:
-            raise RefusedError("preset running")
+        self._check_can_start()
+        self._start_run(preset)
+
+    def _check_can_start(self) -> None:
+        # The run conditions of a Preset and of a pack (ADR-0041).
+        self._check_not_running()
         if self._is_stopped:
             raise RefusedError("stop latched")
         if self._is_engaged:
@@ -546,12 +571,93 @@ class TeleopCore:
         mode = self._arm.get_mode()
         if mode != "enabled":
             raise RefusedError(f"arm not enabled ({mode})")
+
+    def _start_run(self, preset: Preset, kind: str = "preset", of: int = 0) -> None:
         self._restart_motion()
         self._is_speed_capped = True  # set first: tick() restores the setting if the cap fails
-        self._arm.set_speed(min(self._speed, PRESET_MAX_SPEED_PCT))  # a failure means no Preset
-        self._set_pump("off")  # the Preset's own steps may turn it on
-        self._running = _Running(preset)
-        logger.info("[preset] %d %s started", preset.id, preset.name)
+        self._arm.set_speed(min(self._speed, PRESET_MAX_SPEED_PCT))  # a failure means no run
+        self._set_pump("off")  # the run's own steps may turn it on
+        self._running = _Running(preset, kind=kind, of=of)
+        logger.info("[%s] %d %s started", kind, preset.id, preset.name)
+
+    def _point_refusal(self, target: Pose) -> str | None:
+        # A pack point is refused, never clamped (ADR-0041): with no map the reach band, Z and R
+        # limits refuse it; with a map the map does, as for a move_to.
+        _check_finite(*target)
+        if not R_MIN_DEG <= target[3] <= R_MAX_DEG:  # with a map too: a move clamps R
+            return f"r={target[3]:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg"
+        if self._workspace_map is None:
+            if not Z_MIN_MM <= target[2] <= Z_MAX_MM:
+                return f"z={target[2]:g} is outside {Z_MIN_MM:g} to {Z_MAX_MM:g} mm"
+            if not _is_in_reach_band(*target[:2]):
+                return REASON_OUTSIDE_BAND
+        return self._map_refusal(target)
+
+    def _pack_start_pose(self) -> Pose:
+        # The first leg is checked from where the arm really is; a dry run has no pose.
+        try:
+            pose = self._arm.get_pose()
+        except (OSError, RobotError):
+            pose = None
+        if pose and len(pose) >= 4:
+            return (pose[0], pose[1], pose[2], pose[3])
+        if self._is_dry_run:
+            return self._current_robot_pose()
+        raise RefusedError("pose unreadable")
+
+    def _start_pack(self, event: dict[str, Any]) -> None:
+        wanted, bow = event.get("gems"), event.get("bow", False)
+        if (
+            not isinstance(wanted, list)
+            or not wanted
+            or not all(type(g) is int or (isinstance(g, str) and g) for g in wanted)
+        ):
+            raise ValueError("gems must be a list of Tray Hole ids or names")
+        if type(bow) is not bool:
+            raise ValueError("bow must be true or false")
+        if bow:
+            raise RefusedError("bow is not supported yet")  # #456
+        self._check_can_start()
+        settings = self._pack
+        if settings is None:
+            raise RefusedError("no points file")
+        try:
+            points = pack.load_points(settings.points_file)
+            pack.check_geometry(
+                points, settings.transit_z_mm, self._point_refusal, self._segment_refusal
+            )
+            gems = pack.pick_gems(points, wanted)
+            if not self._is_dry_run:
+                pack.check_writable(settings.points_file)  # before any motion
+        except pack.PackError as error:
+            raise RefusedError(str(error)) from None
+        first_stop = gems[0].at(settings.transit_z_mm)
+        if reason := self._segment_refusal(self._pack_start_pose(), first_stop):
+            raise RefusedError(f"first leg: {reason}")
+        steps = pack.build_steps(points, gems, settings)
+        self._start_run(Preset(0, "pack", steps), kind="pack", of=len(gems))
+
+    def _mark_empty(self, gem_id: int) -> None:
+        # Written before the lift: a miss cannot be sensed, so the file must never say "full" for
+        # a hole the arm has left. If the write fails nothing lifts: the run ends, the pump goes
+        # off and the gem falls back into its own hole.
+        self._write_full(False, ("gem", gem_id))
+
+    def _refill(self) -> None:
+        self._check_not_running()
+        if self._pack is None:
+            raise RefusedError("no points file")
+        self._write_full(True)
+
+    def _write_full(self, full: bool, only: tuple[str, int] | None = None) -> None:
+        if self._pack is None:
+            raise RefusedError("no points file")
+        if self._is_dry_run:
+            return  # a dry run never marks the real file
+        try:
+            pack.write_full(self._pack.points_file, full, only)
+        except pack.PackError as error:
+            raise RefusedError(str(error)) from None
 
     def _step_preset(self, _: dict[str, Any]) -> None:
         # One step per tick; a wait ends on the clock, never a sleep.
@@ -568,12 +674,18 @@ class TeleopCore:
         step = run.preset.steps[run.index]
         if self._is_stopped:  # a stop may land from the UDP thread between ticks
             return
-        if step[0] in ("move", "home"):
+        if step[0] in ("move", "line", "home"):
             self._check_not_dragging()  # tick() ends the Preset on this refusal
         if step[0] == "move":
             self._arm.move_to(*self._checked_target(*step[1:]))
+        elif step[0] == "line":  # a pack leg: a straight MovL, so the checked line is the path
+            self._arm.move_path([self._checked_target(*step[1:])])
         elif step[0] == "pump":
             self._set_pump(step[1])
+        elif step[0] == "empty":
+            self._mark_empty(step[1])
+        elif step[0] == "gem":
+            pass  # a pack's progress marker
         elif step[0] == "wait":
             run.until = self._clock() + step[1]
             return
@@ -747,6 +859,10 @@ class TeleopCore:
             self._move_once(
                 float(event["x"]), float(event["y"]), float(event["z"]), float(event["r"])
             )
+        elif kind == "pack":
+            self._start_pack(event)
+        elif kind == "refill":
+            self._refill()
         elif kind == "move_path":
             self._move_path(_path_points(event.get("points")))
         else:
