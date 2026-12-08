@@ -418,26 +418,54 @@ namespace JewelryShop.StaffConsole
                     StandUp();
                     break;
                 case RestSeatPress.RunToRestSeat:
-                    if (TryStartWalk(RestSeatStandPosition, out _))
-                    {
-                        _isRunWalk = true;
-                        _isRunningToSeat = true;
-                    }
-                    else
+                    if (!TryRunToRestSeat())
                         Debug.LogWarning("No NavMesh route to the Rest Seat Point.", this);
                     break;
             }
         }
 
-        private void SitDown()
+        /// <summary>
+        /// Run to the Rest Seat and sit on arrival (Hang Up). False, and no run, without a Rest
+        /// Seat Point or a route to it.
+        /// </summary>
+        public bool TryRunToRestSeat()
+        {
+            if (_restSeatPoint == null || !TryStartWalk(RestSeatStandPosition, out _)) return false;
+            _isRunWalk = true;
+            _isRunningToSeat = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Sit on the Rest Seat at once, wherever she is (start, respawn, Hang Up with no route).
+        /// False without a Rest Seat Point.
+        /// </summary>
+        public bool SitAtRestSeat()
+        {
+            if (_restSeatPoint == null) return false;
+            CancelWalk();
+            SitDown(isInstant: true);
+            return true;
+        }
+
+        private void Start() => SitAtRestSeat(); // she starts the session on the bench
+
+        private void SitDown(bool isInstant = false)
         {
             _isRunningToSeat = false;
             _isRunWalk = false;
             _horizontalVelocityMetersPerSecond = Vector3.zero;
+            _verticalMetersPerSecond = 0f;
             // Off while seated: the capsule overlaps the bench and would climb onto it.
             _controller.enabled = false;
             transform.rotation = _restSeatPoint.rotation;
-            StartSeatSlide(_restSeatPoint.position);
+            if (isInstant)
+            {
+                _seatSlideSeconds = 0f;
+                transform.position = _restSeatPoint.position;
+            }
+            else
+                StartSeatSlide(_restSeatPoint.position);
             ClearRunBlend();
             _animator.SetFloat(s_walkHorizontal, 0f);
             _animator.SetFloat(s_walkForward, 0f);
@@ -732,7 +760,7 @@ namespace JewelryShop.StaffConsole
         private void Respawn()
         {
             Debug.LogWarning("Cheryll fell below the kill plane " +
-                $"({_movement.KillPlaneYMeters} m); respawning at her start position. " +
+                $"({_movement.KillPlaneYMeters} m); respawning on the Rest Seat or at her start position. " +
                 "Is there a floor collider under her?", this);
             _controller.enabled = false; // a CharacterController overrides direct teleports
             transform.SetPositionAndRotation(_startPositionMeters, _startRotation);
@@ -751,6 +779,7 @@ namespace JewelryShop.StaffConsole
             _animator.SetFloat(s_walkForward, 0f);
             _animator.SetBool(s_isMoving, false);
             ClearRunBlend();
+            SitAtRestSeat();
         }
 
         private void LateUpdate()

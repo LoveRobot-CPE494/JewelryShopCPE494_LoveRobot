@@ -13,5 +13,11 @@ namespace JewelryShop.Networking
 
         /// <summary>Stop a run in progress.</summary>
         void CancelRun();
+
+        /// <summary>Run to the Rest Seat and sit there; false (and no run) without a seat or a route.</summary>
+        bool TryRunToRestSeat();
+
+        /// <summary>Sit on the Rest Seat at once; false without a seat.</summary>
+        bool SitAtRestSeat();
     }
 }

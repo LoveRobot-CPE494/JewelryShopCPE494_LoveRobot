@@ -8,7 +8,8 @@ namespace JewelryShop.Networking
     /// Host side: spawns Cheryll's networked copy where the Staff's own Cheryll stands and
     /// despawns it. Answer sends the Staff's Cheryll to the Serving Spot (she stays if already in
     /// the Storefront, runs if a route exists, else warps); Hang Up runs her back out through the
-    /// Staff Door to the Staff Rest Area (never stays; warps if no route). The copy follows her.
+    /// Staff Door to the Rest Seat and sits her there (seats her at once if no route; without a
+    /// Rest Seat, runs or warps to the Staff Rest Area). The copy follows her.
     /// The prefab must be registered on both ends (StaffLinkBehaviour does it).
     /// </summary>
     internal sealed class NetcodeCheryllSpawner : ICheryllSpawner
@@ -80,6 +81,13 @@ namespace JewelryShop.Networking
         {
             // Cancel first: a failed TryRunTo does not stop a run already under way.
             _runner?.CancelRun();
+            // Back to the bench: run there and sit, or sit at once when no route exists.
+            if (_runner != null && _runner.TryRunToRestSeat()) return;
+            if (_runner != null && _runner.SitAtRestSeat())
+            {
+                Debug.LogWarning("NetcodeCheryllSpawner: no route to the Rest Seat; seating Cheryll.");
+                return;
+            }
             if (_source == null || _roomPoint == null) return;
             var isRouteFound = _runner != null && _runner.TryRunTo(_roomPoint.position);
             // Hang Up never stays, so where she stands does not matter.

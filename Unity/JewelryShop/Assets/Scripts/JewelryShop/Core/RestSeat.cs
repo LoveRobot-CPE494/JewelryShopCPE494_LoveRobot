@@ -1,6 +1,6 @@
 namespace JewelryShop.Core
 {
-    /// <summary>What the Sit key does. A later Floor Sit turns Nothing into a floor sit.</summary>
+    /// <summary>What the Sit key does. Far from the Rest Seat it does Nothing: she only sits there.</summary>
     public enum RestSeatPress { Nothing, RunToRestSeat, StandUp }
 
     /// <summary>What the operator or the call flow asks Cheryll to do (stand-up rule).</summary>

@@ -447,12 +447,14 @@ namespace JewelryShop.Core
         public float RunFlareDegrees;
         /// <summary>Forward clearance for the skirt anchors when a running knee lifts.</summary>
         public float RunFrontClearanceMeters;
-        /// <summary>Forward tilt of the front skirt anchors while seated, so the fabric lies
-        /// over the thighs instead of hanging through them.</summary>
+        /// <summary>Seated, the forward fold of the front skirt roots over the lap.</summary>
         public float SeatDrapeDegrees;
-        /// <summary>Lift of the front skirt anchors while seated: they start under the thigh
-        /// surface, which would leave the fabric inside the leg.</summary>
+        /// <summary>Seated, the lift of the front skirt roots: they start under the thigh surface.</summary>
         public float SeatDrapeLiftMeters;
+        /// <summary>Seated gravity on the back and side skirt panels, which rest on the seat.</summary>
+        public float SeatGravityPower;
+        /// <summary>Seated gravity on the front panels, which fall over the knees.</summary>
+        public float SeatFrontGravityPower;
 
         public static SkirtSettings Defaults => new SkirtSettings
         {
@@ -462,8 +464,10 @@ namespace JewelryShop.Core
             BowUprightWeight = 0.8f,
             RunFlareDegrees = 22f,
             RunFrontClearanceMeters = 0.2f,
-            SeatDrapeDegrees = 70f,
+            SeatDrapeDegrees = 40f,
             SeatDrapeLiftMeters = 0.08f,
+            SeatGravityPower = 1f,
+            SeatFrontGravityPower = 2f,
         };
 
         /// <summary>Forward clearance for the current running knee lead.</summary>
@@ -511,6 +515,10 @@ namespace JewelryShop.Core
                     SeatDrapeDegrees, 0f, 90f, d.SeatDrapeDegrees, warnings),
                 SeatDrapeLiftMeters = ConfigRule.Clamp(nameof(SeatDrapeLiftMeters),
                     SeatDrapeLiftMeters, 0f, 0.2f, d.SeatDrapeLiftMeters, warnings),
+                SeatGravityPower = ConfigRule.Clamp(nameof(SeatGravityPower),
+                    SeatGravityPower, 0f, 5f, d.SeatGravityPower, warnings),
+                SeatFrontGravityPower = ConfigRule.Clamp(nameof(SeatFrontGravityPower),
+                    SeatFrontGravityPower, 0f, 5f, d.SeatFrontGravityPower, warnings),
             };
         }
     }

@@ -4,7 +4,8 @@ Language page: [C# / Unity standards](../../../Docs/standards/csharp-unity.md).
 
 Adapted from the `unity-coder` skill of `where-it-went`.
 
-- **Tests:** read `Docs/unity/TESTING.md` before your first run. Two suites: EditMode
+- **Tests:** read `Docs/unity/TESTING.md` before your first run; every run is **scoped** to the
+  fixtures that cover the change (its § Scope), never the whole suite. Two suites: EditMode
   (`JewelryShop.Tests`) and PlayMode (`JewelryShop.PlayModeTests`) under
   `Assets/Scripts/JewelryShop/Tests/`. Pure logic (order building, coordinate mapping, pricing,
   protocol messages) lives in `JewelryShop.Core` (`noEngineReferences`), the cheapest place to test.

@@ -227,7 +227,7 @@ The one Input System asset that defines every key, mouse input and Controller bu
 _Avoid_: keymap, hotkeys file, key bindings
 
 **Staff Rest Area**:
-The staff area outside the shop, behind the Staff Door, where the Staff Avatar starts and waits while no Staff Call is being served. Marked in the Staff Console scene by the `Cheryll Room Point` object. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
+The staff area outside the shop, behind the Staff Door, where the Staff Avatar waits while no Staff Call is being served. She starts there, and returns there after Hang Up, Seated on the Rest Seat. Marked in the Staff Console scene by the `Cheryll Room Point` object. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
 _Avoid_: Staff Room, back office, backstage
 
 **Rest Seat**:
@@ -235,12 +235,12 @@ The wooden bench under the pergola in the Staff Rest Area, where the Staff Avata
 _Avoid_: chair, bench (alone), spawn seat
 
 **Seated**:
-The state in which the Staff Avatar sits, on the Rest Seat or on the floor (Floor Sit). Any movement, a jump, a Bow or Answer makes her stand up first; a ringing Staff Call alone does not
-_Avoid_: sitting mode, rest mode
+The state in which the Staff Avatar sits on the Rest Seat, the only place she sits (sitting on the floor was dropped). Any movement, a jump, a Bow or Answer makes her stand up first; a ringing Staff Call alone does not
+_Avoid_: sitting mode, rest mode, Floor Sit
 
-**Floor Sit**:
-The Staff Avatar sitting on the floor where she stands, chosen when she is not near the Rest Seat
-_Avoid_: ground sit, sit anywhere
+**Seated Skirt Lock**:
+The one captured shape the Staff Avatar's skirt holds while Seated, draped over her lap, so every sit looks the same. It is stored in the Skirt Config and re-captured in Play Mode from the Jump Skirt's context menu
+_Avoid_: frozen skirt, baked skirt
 
 **Staff Door**:
 The real door at the back of the shop, between the Storefront and the Staff Rest Area. It opens by itself for the Staff Avatar and closes again behind her

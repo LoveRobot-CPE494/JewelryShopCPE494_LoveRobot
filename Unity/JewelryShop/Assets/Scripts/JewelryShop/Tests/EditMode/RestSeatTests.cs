@@ -116,16 +116,31 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void SeatDrape_OutOfRange_IsClampedWithWarning()
+        public void SeatGravity_OutOfRange_IsClampedWithWarning()
         {
             var warnings = new System.Collections.Generic.List<string>();
             var s = SkirtSettings.Defaults;
-            s.SeatDrapeDegrees = 120f;
-            s.SeatDrapeLiftMeters = -1f;
+            s.SeatGravityPower = 9f;
+            s.SeatFrontGravityPower = -1f;
             var valid = s.Validated(warnings);
-            Assert.That(valid.SeatDrapeDegrees, Is.EqualTo(90f));
-            Assert.That(valid.SeatDrapeLiftMeters, Is.EqualTo(0f));
+            Assert.That(valid.SeatGravityPower, Is.EqualTo(5f));
+            Assert.That(valid.SeatFrontGravityPower, Is.EqualTo(0f));
             Assert.That(warnings, Has.Count.EqualTo(2));
+        }
+
+        [Test]
+        public void SkirtConfig_HasASeatedSkirtLockCoveringTheFrontPanels()
+        {
+            var config = AssetDatabase.LoadAssetAtPath<ScriptableObject>(
+                "Assets/Settings/StaffSkirt/StaffSkirtConfig.asset");
+            Assert.That(config, Is.Not.Null);
+            var pose = new SerializedObject(config).FindProperty("_seatedPose");
+            Assert.That(pose.arraySize, Is.GreaterThan(0), "capture the Seated Skirt Lock");
+            var joints = Enumerable.Range(0, pose.arraySize)
+                .Select(i => pose.GetArrayElementAtIndex(i).FindPropertyRelative("Joint").stringValue)
+                .ToArray();
+            Assert.That(joints, Has.Some.Contains("SkirtFront"));
+            Assert.That(joints, Is.Unique);
         }
 
         [Test]
