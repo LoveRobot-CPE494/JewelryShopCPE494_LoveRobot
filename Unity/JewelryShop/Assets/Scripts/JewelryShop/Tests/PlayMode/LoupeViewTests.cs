@@ -241,6 +241,9 @@ namespace JewelryShop.Tests
         public IEnumerator LateUpdate_CutCalloutsWired_ShowsPartAndInclusionLabelsFacingHead()
         {
             Build();
+            var plan = LoupeLabelPlanSettings.Defaults;
+            plan.MaxLabels = 6; // all six at once; the default cap of 3 is an EditMode test
+            Set(_loupe, "_labelPlan", plan);
             Set(_gem.Entry, "_inclusions", new[] { new InclusionCount(InclusionKind.Silk, 4) });
             Set(_loupe, "_cutCallouts", new[] { Callouts((
                 "Table", "the flat top that lets light in", Vector3.up * 0.5f),
