@@ -36,11 +36,11 @@ namespace JewelryShop.Core
         /// <summary>Remove her networked copy (link dropped); safe when she is not there.</summary>
         void Despawn();
 
-        /// <summary>Jump to the Staff Door (Answer); she starts walking from there.</summary>
-        void WarpToDoor();
+        /// <summary>Answer: get to the Serving Spot (run, stay or warp, see CheryllGoTo).</summary>
+        void GoToServingSpot();
 
-        /// <summary>Jump back to her Staff Room spot (hang-up).</summary>
-        void WarpToRoom();
+        /// <summary>Hang-up: warp back to the Staff Rest Area.</summary>
+        void GoToStaffRestArea();
     }
 
     /// <summary>Safe fallback when no prefab is wired: Cheryll simply never appears.</summary>
@@ -53,9 +53,9 @@ namespace JewelryShop.Core
         public void Despawn() { }
 
         /// <inheritdoc />
-        public void WarpToDoor() { }
+        public void GoToServingSpot() { }
 
         /// <inheritdoc />
-        public void WarpToRoom() { }
+        public void GoToStaffRestArea() { }
     }
 }

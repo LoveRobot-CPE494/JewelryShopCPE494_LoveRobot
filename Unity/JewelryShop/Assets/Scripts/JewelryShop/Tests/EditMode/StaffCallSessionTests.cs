@@ -28,11 +28,11 @@ namespace JewelryShop.Tests
 
         private sealed class FakeSpawner : ICheryllSpawner
         {
-            public int Spawns, Despawns, ToDoor, ToRoom;
+            public int Spawns, Despawns, ToServingSpot, ToRestArea;
             public void Spawn() => Spawns++;
             public void Despawn() => Despawns++;
-            public void WarpToDoor() => ToDoor++;
-            public void WarpToRoom() => ToRoom++;
+            public void GoToServingSpot() => ToServingSpot++;
+            public void GoToStaffRestArea() => ToRestArea++;
         }
 
         // One end of the call: its link, facade, clock, spawner and session.
@@ -87,7 +87,7 @@ namespace JewelryShop.Tests
             staff.Session.Answer();
             Flush(staff, customer, ref s);
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
-            Assert.That(staff.Spawner.ToDoor, Is.EqualTo(1));
+            Assert.That(staff.Spawner.ToServingSpot, Is.EqualTo(1));
             Assert.That(staff.Spawner.Spawns, Is.EqualTo(0)); // spawning is the link's job now
             Assert.That(customer.Session.State, Is.EqualTo(StaffCallState.StaffComing));
             Assert.That(customer.Session.IsCheryllVisible, Is.True);
@@ -102,7 +102,7 @@ namespace JewelryShop.Tests
             Assert.That(customer.Session.State, Is.EqualTo(StaffCallState.Idle));
             Assert.That(customer.Session.IsCheryllVisible, Is.False);
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Idle));
-            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(1));
+            Assert.That(staff.Spawner.ToRestArea, Is.EqualTo(1));
             Assert.That(staff.Spawner.Despawns, Is.EqualTo(0));
         }
 
@@ -122,7 +122,7 @@ namespace JewelryShop.Tests
 
             customer.Session.Dispose();
             staff.DropLink();
-            Assert.That(staff.Spawner.ToRoom, Is.Zero);
+            Assert.That(staff.Spawner.ToRestArea, Is.Zero);
 
             var returningCustomer = Customer();
             Reconnect(staff);
@@ -130,8 +130,8 @@ namespace JewelryShop.Tests
 
             Assert.That(returningCustomer.Session.State, Is.EqualTo(StaffCallState.InCall));
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
-            Assert.That(staff.Spawner.ToDoor, Is.EqualTo(1));
-            Assert.That(staff.Spawner.ToRoom, Is.Zero);
+            Assert.That(staff.Spawner.ToServingSpot, Is.EqualTo(1));
+            Assert.That(staff.Spawner.ToRestArea, Is.Zero);
         }
 
         [Test]
@@ -186,7 +186,7 @@ namespace JewelryShop.Tests
             staff.Link.Receive(StaffCallMessage.Cancel);
 
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Idle));
-            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(1));
+            Assert.That(staff.Spawner.ToRestArea, Is.EqualTo(1));
         }
 
         [Test]
@@ -235,7 +235,7 @@ namespace JewelryShop.Tests
             Flush(staff, customer, ref s);
 
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Idle));
-            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(1));
+            Assert.That(staff.Spawner.ToRestArea, Is.EqualTo(1));
             Assert.That(customer.Session.State, Is.EqualTo(StaffCallState.Idle));
             Assert.That(customer.Session.IsCheryllVisible, Is.False);
         }
@@ -277,7 +277,7 @@ namespace JewelryShop.Tests
 
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
             Assert.That(staff.Session.IsHeld, Is.True);
-            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(0));
+            Assert.That(staff.Spawner.ToRestArea, Is.EqualTo(0));
         }
 
         [Test]
@@ -305,7 +305,7 @@ namespace JewelryShop.Tests
 
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
             Assert.That(staff.Session.IsHeld, Is.True);
-            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(0));
+            Assert.That(staff.Spawner.ToRestArea, Is.EqualTo(0));
         }
 
         [Test]
@@ -318,7 +318,7 @@ namespace JewelryShop.Tests
 
             Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Idle));
             Assert.That(staff.Session.IsHeld, Is.False);
-            Assert.That(staff.Spawner.ToRoom, Is.EqualTo(1));
+            Assert.That(staff.Spawner.ToRestArea, Is.EqualTo(1));
         }
 
         [Test]

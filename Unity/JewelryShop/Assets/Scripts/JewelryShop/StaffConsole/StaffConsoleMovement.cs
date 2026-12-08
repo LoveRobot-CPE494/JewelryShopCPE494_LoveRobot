@@ -1,5 +1,6 @@
 using System.Linq;
 using JewelryShop.Core;
+using JewelryShop.Networking;
 using JewelryShop.ShortcutConfig;
 using JewelryShop.Storefront;
 using UnityEngine;
@@ -12,7 +13,7 @@ namespace JewelryShop.StaffConsole
 {
     /// <summary>Drives the Staff Avatar and third-person camera in the offline preview.</summary>
     [RequireComponent(typeof(Animator), typeof(CharacterController))]
-    public sealed class StaffConsoleMovement : MonoBehaviour
+    public sealed class StaffConsoleMovement : MonoBehaviour, ICheryllRunner
     {
         // Keeps the controller pressed on the ground so isGrounded stays true on flats and ramps.
         private const float GroundStickMetersPerSecond = 2f;
@@ -78,6 +79,7 @@ namespace JewelryShop.StaffConsole
         private readonly ClickWalk _clickWalk = new ClickWalk(ClickWalkArrivalMeters);
         private NavMeshPath _navPath; // NavMeshPath cannot be built in a field initializer
         private bool _isClickToWalk;
+        private bool _isRunWalk; // the current walk is a run (Answer), not a click
         private bool _hasWarnedNoNavMesh;
         private StaffConsoleTargetMarker _targetMarker; // made on the first walk; follows IsWalking
         private MovementSettings _movement;
@@ -341,10 +343,32 @@ namespace JewelryShop.StaffConsole
                 staff.Click.WasPressedThisFrame() && !staff.LookHold.IsPressed() &&
                 CanUseGroundKeys && !IsPointerOverUi())
                 TryStartClickWalk(staff.Point.ReadValue<Vector2>());
+            _isRunWalk &= _clickWalk.IsWalking;
             if (canMove && movement == Vector2.zero && _clickWalk.IsWalking)
+            {
                 movement = ClickWalkInput();
+                isRunRequested = _isRunWalk;
+            }
 
             Move(movement, Time.deltaTime, isRunRequested);
+        }
+
+        /// <summary>
+        /// Run to a world point along the NavMesh with the run gait the whole way; any movement
+        /// input stops it. False, and no run, when no route exists.
+        /// </summary>
+        public bool TryRunTo(Vector3 point)
+        {
+            if (!TryStartWalk(point, out _)) return false;
+            _isRunWalk = true;
+            return true;
+        }
+
+        /// <summary>Stop a run in progress.</summary>
+        public void CancelRun()
+        {
+            _isRunWalk = false;
+            _clickWalk.Cancel();
         }
 
         private void SetClickToWalk(bool isOn)
@@ -379,18 +403,29 @@ namespace JewelryShop.StaffConsole
                 point = s_cameraHits[i].point;
             }
 
-            if (nearest == float.MaxValue || !NavMesh.SamplePosition(point, out var target,
-                    NavMeshSnapMeters, NavMesh.AllAreas) || !NavMesh.SamplePosition(
-                    transform.position, out var start, NavMeshSnapMeters, NavMesh.AllAreas) ||
-                !NavMesh.CalculatePath(start.position, target.position, NavMesh.AllAreas,
-                    _navPath) || _navPath.status != NavMeshPathStatus.PathComplete)
+            if (nearest != float.MaxValue && TryStartWalk(point, out _))
             {
-                if (!_hasWarnedNoNavMesh)
-                    Debug.LogWarning("Click-to-walk found no NavMesh route there (not floor, " +
-                        "unreachable, or the Storefront NavMesh is not baked).", this);
-                _hasWarnedNoNavMesh = true;
+                _isRunWalk = false;
                 return;
             }
+
+            if (!_hasWarnedNoNavMesh)
+                Debug.LogWarning("Click-to-walk found no NavMesh route there (not floor, " +
+                    "unreachable, or the Storefront NavMesh is not baked).", this);
+            _hasWarnedNoNavMesh = true;
+        }
+
+        // The shared NavMesh route and steering of click-to-walk; false when no complete route.
+        private bool TryStartWalk(Vector3 point, out NavMeshHit target)
+        {
+            _navPath ??= new NavMeshPath();
+            target = default;
+            if (!NavMesh.SamplePosition(point, out target, NavMeshSnapMeters, NavMesh.AllAreas) ||
+                !NavMesh.SamplePosition(transform.position, out var start, NavMeshSnapMeters,
+                    NavMesh.AllAreas) ||
+                !NavMesh.CalculatePath(start.position, target.position, NavMesh.AllAreas,
+                    _navPath) || _navPath.status != NavMeshPathStatus.PathComplete)
+                return false;
 
             _clickWalk.Start(_navPath.corners.Select(c => (c.x, c.z)).ToArray());
             if (_clickWalk.TryGetDestination(out var destination))
@@ -398,6 +433,7 @@ namespace JewelryShop.StaffConsole
                 _targetMarker ??= CreateTargetMarker();
                 _targetMarker.Show(new Vector3(destination.X, target.position.y, destination.Z));
             }
+            return true;
         }
 
         private StaffConsoleTargetMarker CreateTargetMarker()
