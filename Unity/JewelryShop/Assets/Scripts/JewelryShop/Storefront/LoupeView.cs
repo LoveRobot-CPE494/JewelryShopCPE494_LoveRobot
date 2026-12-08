@@ -21,8 +21,8 @@ namespace JewelryShop.Storefront
         [Tooltip("Untick to turn the Loupe View off (e.g. the headset drops frames).")]
         [SerializeField] private bool _isOn = true;
         [Tooltip("Copy size and Halo Ring gap (90% of the lens with the Gem 30 cm behind it, "
-            + "150% at 4 cm), Depth Stage edges and hysteresis, and the most labels at once "
-            + "(ADR-0043).")]
+            + "150% at 4 cm), Depth Stage edges and hysteresis, the most labels at once, and "
+            + "the Close-stage Facing Arc half-width in degrees (ADR-0043).")]
         [SerializeField]
         private LoupeLabelPlanSettings _labelPlan = LoupeLabelPlanSettings.Defaults;
         [Tooltip("Overlay material using the LoupeOverlay shader, so UI and the original Gem "
@@ -64,10 +64,17 @@ namespace JewelryShop.Storefront
             new System.Collections.Generic.List<CalloutView>();
         private float _maxLabelHeight;
         private Vector3 _copyPosition;
+        private Transform _marks;
+        private TMP_Text _hint;
+        private int _hiddenCount;
+
+        private static readonly Color HintColor = new Color32(0xA9, 0xB6, 0xC8, 0xFF);
+        private const float DiamondSizeM = 0.008f;
 
         private sealed class CalloutView
         {
             public Transform Label;
+            public Transform Diamond;
             public LineRenderer Line;
             public Vector3 GemLocalPoint;
             public Vector2 Size;
@@ -253,14 +260,30 @@ namespace JewelryShop.Storefront
                 Debug.LogWarning("LoupeView: no Cut Callouts asset for the held Gem's Cut; "
                     + "only Inclusion callouts.", this);
             }
+            // Every Callout is built; the label plan alone applies the cap and the Facing Arc.
             var callouts = LoupeCallouts.Build(
-                cutAsset != null ? cutAsset.Parts : null, placed, gemSize, _labelPlan.MaxLabels);
+                cutAsset != null ? cutAsset.Parts : null, placed, gemSize, int.MaxValue);
             if (callouts.Count == 0) return;
 
             var lineMaterial = new Material(_overlayMaterial);
             lineMaterial.SetColor("_BaseColor", Color.white);
             lineMaterial.renderQueue = _overlayMaterial.renderQueue + 2;
             _runtimeMaterials.Add(lineMaterial);
+            var diamondMaterial = new Material(lineMaterial);
+            diamondMaterial.SetColor("_BaseColor", HintColor);
+            _runtimeMaterials.Add(diamondMaterial);
+            // Diamonds and the hint hang off their own root: not scaled with the copy.
+            _marks = new GameObject("LoupeMarks").transform;
+            var hintGo = new GameObject("LoupeHint");
+            hintGo.transform.SetParent(_marks, false);
+            _hint = hintGo.AddComponent<TextMeshPro>();
+            _hint.fontSize = _calloutLabelSize;
+            _hint.textWrappingMode = TextWrappingModes.NoWrap;
+            _hint.alignment = TextAlignmentOptions.Midline;
+            _hint.color = HintColor;
+            _hint.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            hintGo.SetActive(false);
+            var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             _maxLabelHeight = 0f;
             foreach (var callout in callouts)
             {
@@ -280,9 +303,16 @@ namespace JewelryShop.Storefront
                 line.positionCount = 2;
                 line.widthMultiplier = 0.0008f;
                 line.sharedMaterial = lineMaterial;
+                var diamond = new GameObject("Hidden Callout").transform;
+                diamond.SetParent(_marks, false);
+                diamond.localScale = new Vector3(DiamondSizeM, DiamondSizeM, DiamondSizeM * 0.1f);
+                diamond.gameObject.AddComponent<MeshFilter>().sharedMesh = cube;
+                diamond.gameObject.AddComponent<MeshRenderer>().sharedMaterial = diamondMaterial;
+                diamond.gameObject.SetActive(false);
                 _callouts.Add(new CalloutView
                 {
                     Label = go.transform,
+                    Diamond = diamond,
                     Line = line,
                     Size = preferredSize,
                     Callout = callout,
@@ -296,24 +326,44 @@ namespace JewelryShop.Storefront
         // the copy center, and slide round as the Gem turns. The line ends on the real point.
         private void FollowCallouts(Transform head, float ringRadius, float gemDepth)
         {
-            var plan = LoupeLabelPlan.Next(_stage, gemDepth, CalloutList(), _labelPlan);
-            _stage = plan.Stage;
             var center = _copy.transform.position;
+            // Facing Arc: angle between a point and the eye, seen from the copy center.
+            var toEye = head.position - center;
+            var facing = new float[_callouts.Count];
+            for (var i = 0; i < facing.Length; i++)
+                facing[i] = Vector3.Angle(
+                    _gemCopy.TransformPoint(_callouts[i].GemLocalPoint) - center, toEye);
+            var plan = LoupeLabelPlan.Next(_stage, gemDepth, CalloutList(), _labelPlan, facing);
+            _stage = plan.Stage;
             var view = (center - head.position).normalized;
             var up = Vector3.ProjectOnPlane(Vector3.up, view);
             if (up.sqrMagnitude < 1e-8f) up = Vector3.ProjectOnPlane(head.up, view);
             up.Normalize();
             var right = Vector3.Cross(up, view);
             var labelScale = Vector3.one / _copy.transform.localScale.x;
-            for (var i = 0; i < _callouts.Count; i++)
+            foreach (var callout in _callouts)
             {
-                var callout = _callouts[i];
-                var labelled = i < plan.Callouts.Count; // labelled Callouts are a prefix
-                callout.Label.gameObject.SetActive(labelled);
-                if (!labelled) continue;
+                callout.Label.gameObject.SetActive(false);
+                callout.Diamond.gameObject.SetActive(false);
+            }
+            _hiddenCount = plan.HiddenIndices.Count;
+            foreach (var index in plan.HiddenIndices)
+            {
+                var anchor = _gemCopy.TransformPoint(_callouts[index].GemLocalPoint);
+                var angle = RingAngle(anchor - center, up, right);
+                var diamond = _callouts[index].Diamond;
+                diamond.position = center
+                    + (right * Mathf.Cos(angle) + up * Mathf.Sin(angle)) * ringRadius;
+                diamond.rotation =
+                    Quaternion.LookRotation(view, up) * Quaternion.Euler(0f, 0f, 45f);
+                diamond.gameObject.SetActive(true);
+            }
+            foreach (var index in plan.LabelledIndices)
+            {
+                var callout = _callouts[index];
+                callout.Label.gameObject.SetActive(true);
                 var anchor = _gemCopy.TransformPoint(callout.GemLocalPoint);
-                var offset = anchor - center;
-                var angle = Mathf.Atan2(Vector3.Dot(offset, up), Vector3.Dot(offset, right));
+                var angle = RingAngle(anchor - center, up, right);
                 var direction = right * Mathf.Cos(angle) + up * Mathf.Sin(angle);
                 var ringPoint = center + direction * ringRadius;
                 // Push the label out by its own half-extent along the ring direction so it
@@ -329,6 +379,10 @@ namespace JewelryShop.Storefront
                 callout.Line.SetPosition(1, ringPoint);
             }
         }
+
+        // The angle of a point around the copy center, in the view plane.
+        private static float RingAngle(Vector3 offset, Vector3 up, Vector3 right) =>
+            Mathf.Atan2(Vector3.Dot(offset, up), Vector3.Dot(offset, right));
 
         private System.Collections.Generic.IReadOnlyList<LoupeCallout> CalloutList()
         {
@@ -414,15 +468,36 @@ namespace JewelryShop.Storefront
             _copy.transform.localScale = Vector3.one * (copyDiameter / lensDiameter);
             var ringRadius = LoupeLabelPlan.RingRadiusM(copyDiameter, lensDiameter, _labelPlan);
             FollowCallouts(head, ringRadius, gemDepth);
-            if (_legend == null) return;
-            var legendTransform = _legend.transform;
             var viewUp = Vector3.ProjectOnPlane(head.up, eyeToLens).normalized;
             var legendOffset = ringRadius + _maxLabelHeight + 0.02f;
             var legendDepth = Mathf.Min(0.10f, eyeToLens.magnitude * 0.5f);
-            legendTransform.position = lensPosition + towardEye * legendDepth + viewUp * legendOffset;
-            var toLegend = legendTransform.position - head.position;
-            if (toLegend != Vector3.zero)
-                legendTransform.rotation = Quaternion.LookRotation(toLegend, head.up);
+            var hintOffset = legendOffset;
+            if (_legend != null)
+            {
+                var legendTransform = _legend.transform;
+                legendTransform.position =
+                    lensPosition + towardEye * legendDepth + viewUp * legendOffset;
+                var toLegend = legendTransform.position - head.position;
+                if (toLegend != Vector3.zero)
+                    legendTransform.rotation = Quaternion.LookRotation(toLegend, head.up);
+                hintOffset += _legend.renderedHeight * legendTransform.lossyScale.y + 0.01f;
+            }
+            FollowHint(head, lensPosition + towardEye * legendDepth + viewUp * hintOffset);
+        }
+
+        // "Turn the Gem: N more around the Gem" sits just above the legend while any Callout
+        // is hidden.
+        private void FollowHint(Transform head, Vector3 position)
+        {
+            if (_hint == null) return;
+            var show = _hiddenCount > 0;
+            _hint.gameObject.SetActive(show);
+            if (!show) return;
+            _hint.text = $"Turn the Gem: {_hiddenCount} more around the Gem";
+            _hint.transform.position = position;
+            var toHint = position - head.position;
+            if (toHint != Vector3.zero)
+                _hint.transform.rotation = Quaternion.LookRotation(toHint, head.up);
         }
 
         private void Close()
@@ -432,6 +507,10 @@ namespace JewelryShop.Storefront
             _callouts.Clear();
             _maxLabelHeight = 0f;
             _stage = null;
+            _hiddenCount = 0;
+            _hint = null;
+            if (_marks != null) Destroy(_marks.gameObject);
+            _marks = null;
             if (_copy != null) Destroy(_copy);
             _copy = null;
             foreach (var material in _runtimeMaterials)

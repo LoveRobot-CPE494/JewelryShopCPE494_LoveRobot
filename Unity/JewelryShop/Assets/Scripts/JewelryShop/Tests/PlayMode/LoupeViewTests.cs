@@ -243,6 +243,7 @@ namespace JewelryShop.Tests
             Build();
             var plan = LoupeLabelPlanSettings.Defaults;
             plan.MaxLabels = 6; // all six at once; the default cap of 3 is an EditMode test
+            plan.FacingArcHalfDeg = 180f; // the whole Gem; the arc is its own test below
             Set(_loupe, "_labelPlan", plan);
             Set(_gem.Entry, "_inclusions", new[] { new InclusionCount(InclusionKind.Silk, 4) });
             Set(_loupe, "_cutCallouts", new[] { Callouts((
@@ -319,13 +320,58 @@ namespace JewelryShop.Tests
         public IEnumerator LateUpdate_NoCutCalloutsWired_ShowsOnlyInclusionCalloutsAndWarnsOnce()
         {
             Build();
+            var plan = LoupeLabelPlanSettings.Defaults;
+            plan.FacingArcHalfDeg = 180f; // random Inclusion points must all stay labelled
+            Set(_loupe, "_labelPlan", plan);
             LogAssert.Expect(
                 LogType.Warning, new System.Text.RegularExpressions.Regex("no Cut Callouts"));
             yield return null;
             Hold();
             yield return null;
             yield return HoldLoupeUntilCopy();
+            yield return SettleLoupe();
             Assert.That(_loupe.Copy.GetComponentsInChildren<TextMeshPro>().Length, Is.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator LateUpdate_CloseWithCalloutOutsideArc_ShowsDiamondAndHintUntilTurnedIn()
+        {
+            Build();
+            var plan = LoupeLabelPlanSettings.Defaults;
+            plan.FacingArcHalfDeg = 10f;
+            Set(_loupe, "_labelPlan", plan);
+            Set(_gem.Entry, "_inclusions", new InclusionCount[0]);
+            Set(_loupe, "_cutCallouts", new[] { Callouts(
+                ("Table", "the flat top that lets light in", Vector3.up * 0.5f),
+                ("Crown", "the sloped facets above the widest edge", Vector3.zero)) });
+            yield return null;
+            Hold();
+            yield return null;
+            yield return HoldLoupeUntilCopy();
+            yield return SettleLoupe();
+
+            // Table is 90 degrees off facing the eye, Crown dead centre.
+            Assert.That(_loupe.Copy.GetComponentsInChildren<TextMeshPro>().Length, Is.EqualTo(1));
+            var marks = GameObject.Find("LoupeMarks").transform;
+            Assert.That(ActiveCount(marks, "Hidden Callout"), Is.EqualTo(1));
+            var hint = GameObject.Find("LoupeHint").GetComponent<TextMeshPro>();
+            Assert.That(hint.text, Is.EqualTo("Turn the Gem: 1 more around the Gem"));
+
+            // Turning the Gem to put the Table's side toward the eye brings it into the arc.
+            _gem.transform.Find("Visual").localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            yield return null;
+
+            Assert.That(_loupe.Copy.GetComponentsInChildren<TextMeshPro>().Length, Is.EqualTo(2));
+            Assert.That(ActiveCount(marks, "Hidden Callout"), Is.EqualTo(0));
+            Assert.That(GameObject.Find("LoupeHint"), Is.Null, "no hint with nothing hidden");
+        }
+
+        private static int ActiveCount(Transform parent, string childName)
+        {
+            var count = 0;
+            foreach (Transform child in parent)
+                if (child.name == childName && child.gameObject.activeSelf) count++;
+            return count;
         }
 
         private static CutCallouts Callouts(params (string name, string line, Vector3 point)[] parts)
