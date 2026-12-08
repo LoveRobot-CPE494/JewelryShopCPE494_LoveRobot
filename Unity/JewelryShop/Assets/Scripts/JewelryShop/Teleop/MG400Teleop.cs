@@ -43,7 +43,7 @@ public class MG400Teleop : MonoBehaviour
     [Tooltip("Robot Address and Teleop port come from here (ADR-0023/0024); the address is the "
         + "discovered or typed Robot Address, never a field on this script.")]
     [SerializeField] HostAddressConfig hostAddressConfig;
-    [Range(5, 60)] public float sendHz = 20f;
+    [Range(5, 200)] public float sendHz = 20f;
 
     /// <summary>The right Controller's aim Transform supplies the Engage yaw (ADR-0026).</summary>
     [Header("Controller ขวา")]

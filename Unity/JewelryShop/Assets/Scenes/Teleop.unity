@@ -583,7 +583,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: JewelryShop.Teleop::JewelryShop.Teleop.MG400Teleop
   hostAddressConfig: {fileID: 11400000, guid: e4d2522bea4243a4eb826c49398ff19a, type: 2}
-  sendHz: 40
+  sendHz: 200
   RightControllerAim: {fileID: 1413008032}
   _trackingGraceFrames: 2
   _rightHandMenu: {fileID: 0}
