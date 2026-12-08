@@ -21,7 +21,8 @@ MonoBehaviour:
   _priceBaht: 49000
   _startingStockCount: 2
   _trayHoleIds:
-  - 7
+  - 11
+  - 12
   _colorQuality: Vivid green
   _colorGrade: 
   _cutGrade: 

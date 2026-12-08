@@ -445,5 +445,30 @@ namespace JewelryShop.Tests
             Assert.That(new RobotPanel(stockCounts).Apply(StatusWithExtra(extra), 0), Is.False);
             Assert.That(stockCounts.HasStatus, Is.False);
         }
+
+        [Test]
+        public void Apply_HoleGems_PairsGemsWithHoles()
+        {
+            var stockCounts = new StockCounts();
+            Assert.That(new RobotPanel(stockCounts).Apply(StatusWithExtra(
+                ",\"holes\":{\"3\":true},\"hole_gems\":{\"3\":\"Round Red\"}"), 0), Is.True);
+            Assert.That(stockCounts.StockCount(RedRound, new[] { 9 }, 9), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Apply_StatusWithoutHoleGems_KeepsTheCatalogPairing()
+        {
+            var stockCounts = new StockCounts();
+            new RobotPanel(stockCounts).Apply(StatusWithExtra(",\"holes\":{\"9\":true}"), 0);
+            Assert.That(stockCounts.StockCount(RedRound, new[] { 9 }, 0), Is.EqualTo(1));
+        }
+
+        [TestCase(",\"hole_gems\":[1]")]
+        [TestCase(",\"hole_gems\":{\"x\":\"Round Red\"}")]
+        [TestCase(",\"hole_gems\":{\"3\":1}")]
+        public void Apply_MalformedHoleGems_IsRejected(string extra)
+        {
+            Assert.That(new RobotPanel().Apply(StatusWithExtra(extra), 0), Is.False);
+        }
     }
 }
