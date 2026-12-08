@@ -142,7 +142,9 @@ namespace JewelryShop.Tests
             LogAssert.Expect(LogType.Warning, new Regex("Card Pocket is unwired"));
             LogAssert.Expect(LogType.Warning, new Regex("Staff Link is unwired"));
             TakeOutAndLetGoAt(new Vector3(3f, 1f, 3f));
-            _card.transform.position = new Vector3(0f, -50f, 0f); // through the floor
+            // Through the floor; the body too, or its interpolation puts the transform back.
+            _card.transform.position = _card.GetComponent<Rigidbody>().position =
+                new Vector3(0f, -50f, 0f);
             yield return new WaitForSeconds(0.5f);
 
             Assert.That(_card.IsHome, Is.True);

@@ -9,7 +9,7 @@ namespace JewelryShop.Storefront
     /// the pocket, and once let go anywhere flies back to it on the Gem Model's return timing.
     /// It is not a Gem Model, so the Order Tray ignores it.</summary>
     [RequireComponent(typeof(XRGrabInteractable))]
-    public class PocketItem : MonoBehaviour
+    public class PocketItem : MonoBehaviour, IHandheld
     {
         [SerializeField] private Pocket _pocket;
         [Tooltip("Seconds after release before the item flies back. Keep at zero for the Loupe.")]
@@ -17,7 +17,15 @@ namespace JewelryShop.Storefront
         [Tooltip("Seconds the fly back takes.")]
         [SerializeField] private float _flightDurationSeconds = 0.5f;
 
+        [Header("Held movement (#379)")]
+        [Tooltip("Per physics step, the most the held item's linear velocity may change (m/s).")]
+        [SerializeField] private float _maxLinearVelocityChangeMetersPerSecond = 10f;
+        [Tooltip("Per physics step, the most its angular velocity may change (rad/s).")]
+        [SerializeField] private float _maxAngularVelocityChangeRadiansPerSecond = 20f;
+
         private XRGrabInteractable _grab;
+        private Rigidbody _body;
+        private HeldNeighbors _neighbors;
         private GemReturnTimer _timer;
         private Pose _flightStart;
         private bool _isFlying;
@@ -30,6 +38,8 @@ namespace JewelryShop.Storefront
         /// </summary>
         public bool IsHeld => _grab != null && _grab.isSelected;
 
+        HeldNeighbors IHandheld.Neighbors => _neighbors;
+
         private void Awake()
         {
             _timer = new GemReturnTimer(_returnDelaySeconds, _flightDurationSeconds);
@@ -38,6 +48,18 @@ namespace JewelryShop.Storefront
             var body = GetComponent<Rigidbody>();
             body.isKinematic = true;
             body.useGravity = false;
+            // Held like a Gem Model, but it never throws: it flies back to its pocket.
+            HeldMovement.Configure(_grab, _maxLinearVelocityChangeMetersPerSecond,
+                _maxAngularVelocityChangeRadiansPerSecond);
+            HeldMovement.PredictVisuals(_grab);
+            // Interpolation would fight the pocket ride and the fly back, which write the
+            // transform; it is on only while held.
+            body.interpolation = RigidbodyInterpolation.None;
+            // Small and fast: no tunnelling through a wall once held.
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            _body = body;
+            _grab.throwOnDetach = false;
+            _neighbors = new HeldNeighbors(transform, () => IsHeld);
         }
 
         private void OnEnable()
@@ -57,6 +79,7 @@ namespace JewelryShop.Storefront
         {
             _grab.selectEntered.RemoveListener(OnGrabbed);
             _grab.selectExited.RemoveListener(OnReleased);
+            _neighbors.Restore();
         }
 
         private void OnGrabbed(SelectEnterEventArgs _)
@@ -64,10 +87,15 @@ namespace JewelryShop.Storefront
             _timer.Grab();
             _isFlying = false;
             IsHome = false;
+            _body.interpolation = RigidbodyInterpolation.Interpolate;
+            _neighbors.Ignore();
         }
 
-        private void OnReleased(SelectExitEventArgs _) =>
+        private void OnReleased(SelectExitEventArgs _)
+        {
             _timer.Release();
+            _body.interpolation = RigidbodyInterpolation.None;
+        }
 
         private void Update()
         {
@@ -98,6 +126,7 @@ namespace JewelryShop.Storefront
             if (!hasArrived) return;
             _isFlying = false;
             IsHome = true;
+            _neighbors.Restore();
         }
 
         private void Warn(string what)

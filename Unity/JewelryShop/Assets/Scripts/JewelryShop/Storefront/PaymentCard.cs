@@ -11,7 +11,7 @@ namespace JewelryShop.Storefront
     /// let go at the pocket, or when it leaves the playable area with no Staff Link connected
     /// (#92). The Card Terminal's zone counts a tap only for this Payment Card.</summary>
     [RequireComponent(typeof(XRGrabInteractable))]
-    public class PaymentCard : MonoBehaviour
+    public class PaymentCard : MonoBehaviour, IHandheld
     {
         [Tooltip("The Customer's Card Pocket. Unset: the Payment Card returns to where the scene "
             + "placed it, with a warning.")]
@@ -25,7 +25,15 @@ namespace JewelryShop.Storefront
         [Tooltip("Seconds the fly back takes.")]
         [SerializeField] private float _flightDurationSeconds = 0.5f;
 
+        [Header("Held movement (#379)")]
+        [Tooltip("Per physics step, the most the held Payment Card's linear velocity may change "
+            + "(m/s).")]
+        [SerializeField] private float _maxLinearVelocityChangeMetersPerSecond = 10f;
+        [Tooltip("Per physics step, the most its angular velocity may change (rad/s).")]
+        [SerializeField] private float _maxAngularVelocityChangeRadiansPerSecond = 20f;
+
         private XRGrabInteractable _grab;
+        private HeldNeighbors _neighbors;
         private Rigidbody _body;
         private GemReturnTimer _timer;
         private Pose _flightStart;
@@ -35,6 +43,8 @@ namespace JewelryShop.Storefront
 
         /// <summary>True while the Payment Card sits in its pocket.</summary>
         public bool IsHome { get; private set; } = true;
+
+        HeldNeighbors IHandheld.Neighbors => _neighbors;
 
         /// <summary>True when the area is set (non-zero) and the point is outside it.</summary>
         public static bool IsOutside(Bounds area, Vector3 point) =>
@@ -46,6 +56,14 @@ namespace JewelryShop.Storefront
             _grab = GetComponent<XRGrabInteractable>();
             _body = GetComponent<Rigidbody>();
             _grab.throwOnDetach = false; // the body is kinematic while XRI drops it: no throw
+            HeldMovement.Configure(_grab, _maxLinearVelocityChangeMetersPerSecond,
+                _maxAngularVelocityChangeRadiansPerSecond);
+            HeldMovement.PredictVisuals(_grab);
+            // Thin and fast: no tunnelling through a wall. Applies once XRI frees the body for
+            // the grab; XRI makes it kinematic in the pocket, where Unity ignores the mode.
+            if (_body != null)
+                _body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            _neighbors = new HeldNeighbors(transform, () => _grab != null && _grab.isSelected);
             _startPose = new Pose(transform.position, transform.rotation);
             SetCarried(true);
         }
@@ -60,6 +78,7 @@ namespace JewelryShop.Storefront
         {
             _grab.selectEntered.RemoveListener(OnGrabbed);
             _grab.selectExited.RemoveListener(OnReleased);
+            _neighbors.Restore();
         }
 
         private void OnGrabbed(SelectEnterEventArgs _)
@@ -67,10 +86,13 @@ namespace JewelryShop.Storefront
             _timer.Grab();
             _isFlying = false;
             IsHome = false;
+            if (_body != null) _body.interpolation = RigidbodyInterpolation.Interpolate;
+            _neighbors.Ignore();
         }
 
         private void OnReleased(SelectExitEventArgs _)
         {
+            _neighbors.Restore(); // it stays where it fell, or flies home: either way, solid again
             if (_isFlying) return; // the return itself let go
             SetCarried(false); // XRI restored the pocket's kinematic body: drop it for real
             bool isAtPocket = _pocket != null && Vector3.Distance(
@@ -125,9 +147,12 @@ namespace JewelryShop.Storefront
         }
 
         // Carried (pocket or flight): kinematic and weightless. Otherwise it drops with physics.
+        // Interpolation is off while carried: the pocket ride and the flight write the transform.
         private void SetCarried(bool isCarried)
         {
             if (_body == null) return;
+            _body.interpolation = isCarried
+                ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
             if (isCarried && !_body.isKinematic)
             {
                 _body.linearVelocity = Vector3.zero;
