@@ -839,6 +839,7 @@ class TeleopCore:
                 start,
                 self._pack_leg,
                 self._pack_line_refusal,
+                self._pack_solver_refusal,
                 empty_clearance_mm=FLOOR_CLEARANCE_MM,
             )
         except pack.PackError as error:
@@ -861,16 +862,16 @@ class TeleopCore:
                 raise pack.PackError(f"point {index} {_format_position_mm(point)}: {reason}")
         return points
 
-    def _pack_line_refusal(self, start: Pose, end: Pose, clearance_mm: float) -> str | None:
-        # A straight pack MovL off the gem's hover (the push-out, the pull-in): both ends and the
+    def _pack_line_refusal(self, start: Pose, end: Pose, clearance_mm: float | None) -> str | None:
+        # A straight pack MovL (a climb, a descent, the push-out, the pull-in): both ends and the
         # line between, as pack points and a leg, and nowhere under the Floor Surface plus
-        # `clearance_mm`.
+        # `clearance_mm` (None: the gem's own vertical in its hole, which ends on the floor).
         reason = (
             self._pack_solver_refusal(start)
             or self._pack_solver_refusal(end)
             or self._segment_refusal(start, end)
         )
-        if reason or self._workspace_map is None:
+        if reason or clearance_mm is None:
             return reason
         samples = max(1, math.ceil(math.dist(start[:3], end[:3]) / MOVE_PATH_SAMPLE_MM))
         for sample in range(samples + 1):

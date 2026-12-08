@@ -343,10 +343,19 @@ _Avoid_: trash, discard point
 
 **Transit Z**:
 The one height the arm rose to before travelling between taught points. **Retired from `pack`** ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08): `pack` now travels by Planned Paths with a clearance over the Floor Surface. The grid sweep keeps its own `--transit-z`
-_Avoid_: safe height, travel height
+_Avoid_: safe height
+
+**Travel Height**:
+The height at which `pack` slides sideways between taught points: the Drop Point's own taught z. A gem is lifted straight up toward it before any sideways move, and the empty arm comes straight down from it ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+Not the grid sweep's Transit Z
+_Avoid_: safe height
+
+**Lift Height**:
+The highest point straight above a Tray Hole the arm may climb to: capped at Travel Height, never below the hover ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+_Avoid_: hover height, safe height
 
 **Pulled-in Point**:
-The point a far Gem Piece is reached and left through: on the gem's own angle around the base, at the Drop Point's distance from it, at hover height. From it the arm goes straight out to the gem (push-out) and, carrying, straight back in (pull-in) before the Planned Path to the Drop Point ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+The point a far Gem Piece is reached and left through: on the gem's own angle around the base, at the Drop Point's distance from it. Carrying, the gem goes straight up from its hole, straight in to this point (pull-in) and straight up to Travel Height before the Planned Path to the Drop Point; empty, the arm comes the same way in reverse (push-out) ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
 _Avoid_: waypoint, via point
 
 **Points File**:

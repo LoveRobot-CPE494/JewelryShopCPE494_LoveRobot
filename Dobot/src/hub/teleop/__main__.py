@@ -46,7 +46,8 @@ from hub.teleop.core import (
 )
 from hub.teleop.mg400_arm import MG400Arm
 from hub.teleop.pack import (
-    DEFAULT_WAIT_MS,
+    DEFAULT_BLOW_WAIT_MS,
+    DEFAULT_SUCK_WAIT_MS,
     PackError,
     PackSettings,
     check_writable,
@@ -294,13 +295,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--suck-wait-ms",
         type=float,
-        default=DEFAULT_WAIT_MS,
-        help="pack waits this long after sucking",
+        default=DEFAULT_SUCK_WAIT_MS,
+        help="pack sucks this long, then turns the pump off (the vacuum holds the gem)",
     )
     parser.add_argument(
         "--blow-wait-ms",
         type=float,
-        default=DEFAULT_WAIT_MS,
+        default=DEFAULT_BLOW_WAIT_MS,
         help="pack waits this long after blowing",
     )
     parser.add_argument(

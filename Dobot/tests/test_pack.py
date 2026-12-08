@@ -18,8 +18,9 @@ from hub.teleop.core import (
     RobotError,
     TeleopCore,
 )
-from hub.teleop.pack import CARRY_CLEARANCE_MM, PackSettings
+from hub.teleop.pack import CARRY_CLEARANCE_MM, LIFT_TOLERANCE_MM, PackSettings
 from hub.teleop.workspace_map import (
+    CEILING_MARGIN_MM,
     REASON_OUTSIDE_BAND,
     MeasuredWorkspaceMap,
     PlaceholderWorkspaceMap,
@@ -113,6 +114,7 @@ def test_pack_runs_the_path_per_gem_and_goes_home(
     assert arm.outputs == [
         (SUCK, False), (BLOW, False),  # starts with the pump off
         (BLOW, False), (SUCK, True),  # suck at the hole
+        (SUCK, False), (BLOW, False),  # off after the suck wait: the vacuum holds the gem
         (SUCK, False), (BLOW, True),  # blow at the Drop Point
         (SUCK, False), (BLOW, False),  # then off
     ]  # fmt: skip
@@ -136,9 +138,18 @@ def test_pack_takes_one_step_per_tick_and_a_wait_ends_on_the_clock(
     core.tick()
     assert len(arm.ends) == 2
     clock.now = 0.31
-    core.tick()  # the wait ends and the next step runs
-    core.tick()
+    core.tick()  # the wait ends and the next step runs: the pump goes off, nothing moves yet
+    assert arm.outputs[-2:] == [(SUCK, False), (BLOW, False)]
+    assert len(arm.ends) == 2
+    core.tick()  # the hole is written empty
+    core.tick()  # then the gem is carried out of the hole with the pump off
     assert arm.ends[-1] == (300, -30, 60, 0)
+    assert core.status()["pump"] == "off"
+
+
+def test_the_suck_wait_defaults_to_750_ms_and_the_blow_wait_to_300() -> None:
+    settings = PackSettings(Path("points.csv"))
+    assert (settings.suck_wait_ms, settings.blow_wait_ms) == (750, 300)
 
 
 def test_pack_resolves_holes_by_id_or_name_in_order(
@@ -318,8 +329,9 @@ drop,,Drop Point,369.82,-44.32,137.85,34.7,
 """
 TAUGHT_TABLE_Z_MM = -90.0
 # Gems 2 and 3 are farther out than the Drop Point: each is pulled in to its 372.5 mm, then
-# carried round that arc. The pillar stands on it, half way, and on the way back.
-PILLAR, PILLAR_TOP_MM = (337.1, 158.6), 40.0
+# carried round that arc at Travel Height (the Drop Point's 137.85). The pillar stands on it, half
+# way, 17.85 mm under Travel Height: the carrying path rises over it, the empty one need not.
+PILLAR, PILLAR_TOP_MM = (337.1, 158.6), 120.0
 ABOVE_GEM_3 = (239.57, 371.23, 0.0, 33.41)  # the arm starts here, clear of the pillar
 
 
@@ -370,16 +382,14 @@ def test_the_taught_file_carries_over_a_pillar_by_30_mm_and_travels_empty_by_10(
 
     gem3, gem2 = (239.57, 371.23, -77.86, 33.41), (198.43, 370.55, -78.06, 37.83)
     drop = (369.82, -44.32, 137.85, 34.7)
-    hover3, hover2 = (*gem3[:2], gem3[2] + 50, gem3[3]), (*gem2[:2], gem2[2] + 50, gem2[3])
-    pulled_in3, pulled_in2 = (
-        arm.ends[0],
-        arm.ends[6],
-    )  # the pulled-in points, at the hover's height and R
-    assert pulled_in3[2:] == hover3[2:] and pulled_in2[2:] == hover2[2:]
+    # No Reach Ceiling here: both lift straight up to Travel Height, the Drop Point's z.
+    above3, above2 = (*gem3[:2], drop[2], gem3[3]), (*gem2[:2], drop[2], gem2[3])
+    pulled_in3, pulled_in2 = arm.ends[0], arm.ends[6]  # at Travel Height and the gem's R
+    assert pulled_in3[2:] == above3[2:] and pulled_in2[2:] == above2[2:]
     # Every taught point at its taught R, and no hover above the Drop Point.
     assert arm.ends == [
-        *(pulled_in3, hover3, gem3, hover3, pulled_in3, drop),
-        *(pulled_in2, hover2, gem2, hover2, pulled_in2, drop, HOME_POSE),
+        *(pulled_in3, above3, gem3, above3, pulled_in3, drop),
+        *(pulled_in2, above2, gem2, above2, pulled_in2, drop, HOME_POSE),
     ]
     carry3, empty, carry2 = arm.paths[5], arm.paths[6], arm.paths[11]
     # The planner holds the clearance at samples MOVE_PATH_SAMPLE_MM apart; a 45 deg ramp off the
@@ -403,14 +413,13 @@ def test_a_leg_with_no_planned_path_refuses_the_run_naming_the_row_and_the_leg(
     clock: Clock, tmp_path: Path
 ) -> None:
     arm = FakeArm(pose=ABOVE_GEM_3)
-    # Carrying over it needs 135 + 30 mm: a 45 deg climb from the hover cannot reach that in time,
-    # and it would pass Z_MAX anyway. Nothing is lifted lower or clamped.
+    # Carrying over it needs 135 + 30 mm, above Z_MAX. Nothing is lifted lower or clamped.
     core = points_core(arm, clock, tmp_path, TAUGHT_POINTS, workspace_map=pillar_map(135.0))
 
     pack(core, [3])
 
     reason = core.status()["reason"]
-    assert reason.startswith("row 4: carrying leg, from the pull-in to the drop point: point ")
+    assert reason.startswith("row 4: carrying leg, from its pulled-in point to the drop point: ")
     assert arm.calls == []
 
 
@@ -474,8 +483,8 @@ def test_a_far_gem_is_reached_through_its_pulled_in_point_and_carried_back_throu
 @pytest.mark.parametrize(
     ("top_mm", "leg"),
     [
-        (55.0, "row 2: push-out, toward its hover: "),  # 5 mm under it: the empty arm keeps 10
-        (40.0, "row 2: pull-in, from its hover toward the base: "),  # 20 mm: carrying keeps 30
+        (55.0, "row 2: push-out, at lift height: "),  # 5 mm under it: the empty arm keeps 10
+        (40.0, "row 2: pull-in, at lift height: "),  # 20 mm: carrying keeps 30
     ],
 )
 def test_a_push_out_or_pull_in_too_close_over_the_floor_refuses_the_run_naming_it(
@@ -488,6 +497,75 @@ def test_a_push_out_or_pull_in_too_close_over_the_floor_refuses_the_run_naming_i
     pack(core, [1])
 
     assert core.status()["reason"].startswith(leg)
+    assert arm.calls == []
+
+
+# A Drop Point at 100 mm, and a Reach Ceiling that holds 200 mm out to 400 mm from the base and
+# 85 mm beyond: the near gem lifts to Travel Height, the far one only to 80 (85 less the margin).
+CEILING_POINTS = (
+    "kind,id,name,x,y,z,r,full\n"
+    "gem,1,Far,0,420,10,20,1\n"
+    "gem,2,Near,250,50,10,5,1\n"
+    "drop,,Drop Point,300,0,100,0,\n"
+)
+FAR_LIFT_MM = 85.0 - CEILING_MARGIN_MM
+
+
+def ceiling_map(*raised: tuple[float, float, float]) -> MeasuredWorkspaceMap:
+    floor = [
+        (float(x), float(y), -20.0) for x in range(-100, 401, 10) for y in range(-100, 471, 10)
+    ]
+    bands = [(float(start), 200.0 if start < 400 else 85.0) for start in range(0, 600, 2)]
+    edge = ((-500.0, -500.0), (600.0, -500.0), (600.0, 500.0), (-500.0, 500.0))
+    return maps.build(floor + list(raised), edge=edge, ceiling=bands)
+
+
+def test_a_gem_goes_straight_up_to_its_lift_height_and_slides_only_at_travel_height(
+    clock: Clock, tmp_path: Path
+) -> None:
+    arm = FollowingArm(pose=(300.0, 0.0, 100.0, 0.0))
+    core = points_core(arm, clock, tmp_path, CEILING_POINTS, workspace_map=ceiling_map())
+
+    pack(core, [1, 2])
+    assert (core.status()["result"], core.status()["reason"]) == ("done", "")
+    finish(core, clock)
+
+    ends = arm.ends
+    lift = ends[1][2]  # found from the map, never above its ceiling less the margin
+    assert FAR_LIFT_MM - LIFT_TOLERANCE_MM <= lift <= FAR_LIFT_MM
+    rounded = [tuple(round(value, 6) for value in end) for end in ends]
+    lift = round(lift, 6)
+    assert rounded == [
+        (0, 300, 100, 20),  # empty, at Travel Height, to above the Pulled-in Point
+        (0, 300, lift, 20),  # straight down to the lift height
+        (0, 420, lift, 20),  # push-out, at the lift height
+        (0, 420, 10, 20),  # straight down into the hole
+        (0, 420, lift, 20),  # after the suck: one straight vertical up to the lift height
+        (0, 300, lift, 20),  # pull-in, at the lift height
+        (0, 300, 100, 20),  # straight up to Travel Height
+        (300, 0, 100, 0),  # the Planned Path at Travel Height to the Drop Point
+        (250, 50, 100, 5),  # the near gem: above its hole at Travel Height
+        (250, 50, 10, 5),  # straight down
+        (250, 50, 100, 5),  # straight up to Travel Height
+        (300, 0, 100, 0),
+        HOME_POSE,
+    ]
+    assert all(len(arm.paths[i]) == 1 for i in (1, 2, 3, 4, 5, 6, 9, 10))  # straight MovL
+    for carry in (arm.paths[7], arm.paths[11]):  # the arcs stay at Travel Height
+        assert all(abs(point[2] - 100) < 1e-6 for point in carry)
+
+
+def test_a_leg_off_the_hole_too_close_over_the_floor_refuses_naming_it(
+    clock: Clock, tmp_path: Path
+) -> None:
+    arm = FollowingArm(pose=(300.0, 0.0, 100.0, 0.0))
+    # 20 mm under the far gem's pull-in: the empty push-out (10 mm) passes, carrying (30) does not.
+    block = [(float(x), float(y), FAR_LIFT_MM - 20) for x in (-10, 0, 10) for y in (350, 360)]
+    core = points_core(arm, clock, tmp_path, CEILING_POINTS, workspace_map=ceiling_map(*block))
+
+    pack(core, [1])
+
+    assert core.status()["reason"].startswith("row 2: pull-in, at lift height: ")
     assert arm.calls == []
 
 
@@ -734,7 +812,7 @@ def test_the_first_leg_from_the_arms_pose_is_planned_before_any_motion(
     pack(core, [1])
 
     reason = core.status()["reason"]
-    assert reason.startswith("row 2: first leg, from the arm to its hover: start (100, 0, 50)")
+    assert reason.startswith("row 2: first leg, from the arm to above its hole: start (100, 0, 50)")
     assert REASON_OUTSIDE_BAND in reason
     assert arm.calls == []
 
