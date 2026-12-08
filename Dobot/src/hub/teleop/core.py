@@ -15,6 +15,7 @@ check off (`Arm.is_reach_checked`), and always with no map.
 import json
 import logging
 import math
+import threading
 import time
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from hub.teleop import pack
+from hub.teleop.order import Order, OrderState
 from hub.teleop.workspace_map import (
     REASON_ABOVE_Z_MAX,
     REASON_DRAG_MODE,
@@ -51,6 +53,11 @@ PUMP_BLOW_DO = 10
 CONVEYOR_DO = 2  # measured on the real wiring 2026-12-08, not DO1 as ADR-0027 first said
 CONVEYOR_MAX_S = 30.0  # the conveyor goes off this long after the last accepted On
 CONVEYOR_CHECK_S = 1.0  # while on, the arm's mode is read at most this often
+# An Order (ADR-0045): after its pack the conveyor runs this long to carry the Gift Bag out
+# through the Bag Closer; it must stay under the conveyor's cap. 10 s until measured.
+EXIT_TIME_S = 10.0
+PACK_TIMEOUT_S = 300.0  # an Order's pack that runs longer is halted and the Order fails
+REMEMBERED_ORDER_IDS = 32  # this many recent order_ids keep their first answer
 PUMP_MODES = ("suck", "off", "blow")  # off = holding: the Gem Piece stays on by vacuum
 JOG_STEPS_MM = (1, 10, 50)
 PRESET_MAX_SPEED_PCT = 30  # a Preset never moves faster, whatever the speed setting (ADR-0024)
@@ -498,6 +505,8 @@ class TeleopCore:
         workspace_map: WorkspaceMap | None = None,
         pack_settings: pack.PackSettings | None = None,
         dry_run: bool = False,
+        exit_time_s: float = EXIT_TIME_S,
+        pack_timeout_s: float = PACK_TIMEOUT_S,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
@@ -509,7 +518,17 @@ class TeleopCore:
         included; the reach band still refuses while `arm.is_reach_checked` is False.
         `pack_settings` names the CSV Points File `pack` reads and the waits (ADR-0041).
         A dry run never writes the file, and may pack from an unknown arm pose.
+        `exit_time_s` is how long an Order runs the conveyor after its pack (ADR-0045); it must be
+        more than 0 and under `conveyor_max_s`. An Order's pack that runs past `pack_timeout_s`
+        (more than 0) is halted and the Order fails.
         """
+        if not 0 < exit_time_s < conveyor_max_s:  # NaN fails too
+            raise ValueError(
+                f"the exit time must be more than 0 and under the conveyor's {conveyor_max_s:g} s"
+                f" cap, got {exit_time_s:g} s"
+            )
+        if not pack_timeout_s > 0:  # NaN fails too
+            raise ValueError(f"the pack timeout must be more than 0, got {pack_timeout_s:g} s")
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
         if conveyor_do in (suck_do, blow_do):
@@ -543,6 +562,12 @@ class TeleopCore:
         self._scale = MAX_SCALE
         self._robot_origin_mm = DEFAULT_ROBOT_POSE[:3]
         self._origin_r_deg = DEFAULT_ROBOT_POSE[3]
+        self._exit_time_s, self._pack_timeout_s = exit_time_s, pack_timeout_s
+        self._order: Order | None = None  # the latest Order; a busy decline never replaces it
+        self._order_ids: deque[str] = deque(maxlen=REMEMBERED_ORDER_IDS)  # answered, never again
+        # status() may run on more than one thread: the log-once check takes this lock.
+        self._holes_lock = threading.Lock()
+        self._holes_reason = ""  # why the Points File gave no holes, logged once per change
 
     def receive(self, data: bytes) -> None:
         """Take one UDP datagram: `stop` acts at once, a pose replaces the last, others queue."""
@@ -569,6 +594,8 @@ class TeleopCore:
         """Run the queued events, then follow the newest pose if it is fresh."""
         while self._events:
             event = self._events.popleft()
+            if event.get("type") == "order" and event.get("order_id") in self._order_ids:
+                continue  # its first answer stands and nothing changes (ADR-0045)
             reason = self._safe(self._handle_event, event)
             self._last_result = (
                 str(event.get("type", "")),
@@ -580,11 +607,15 @@ class TeleopCore:
             reason = self._safe(self._follow, pose[0])
             if reason == REASON_DRAG_MODE:  # the other refusals of a pose are not reported
                 self._last_result = ("pose", "refused", reason)
-        name = self._running.kind if self._running else "preset"
+        run = self._running
+        name = run.kind if run else "preset"
         reason = self._safe(self._step_preset, {"type": "preset"})
         if reason is not None:
             self._last_result = (name, "refused", reason)
             self._safe(lambda _: self._end_preset(), {"type": "pump"})
+            if run is not None and self._is_order_run(run):
+                self._conveyor_off_and_fail_order(reason)
+        self._watch_order()
         self._watch_conveyor()
         if self._is_speed_capped and self._running is None:  # a stop cancels from the UDP thread
             self._is_speed_capped = False
@@ -630,7 +661,23 @@ class TeleopCore:
                 "of": len(preset_run.preset.steps),
             },
             "pack": pack_run and _pack_progress(pack_run),
+            "order": self._order and self._order.status(),
+            "holes": self._holes(),
         }
+
+    def _holes(self) -> dict[str, bool]:
+        if self._pack is None:
+            return {}
+        try:
+            points = pack.load_points(self._pack.points_file)
+            reason = ""
+        except pack.PackError as error:
+            points, reason = [], str(error)
+        with self._holes_lock:
+            is_new, self._holes_reason = reason != self._holes_reason, reason
+        if is_new and reason:
+            logger.warning("[holes] none reported: %s", reason)
+        return {str(point.id): point.full for point in points if point.kind == "gem"}
 
     def run(self, sleep: Callable[[float], None] = time.sleep) -> None:
         """Tick CONTROL_HZ times a second, forever; this is the move-rate limit."""
@@ -725,7 +772,86 @@ class TeleopCore:
                 return
             if is_error:
                 logger.warning("[conveyor] arm in error, off")
+                self._conveyor_off_and_fail_order("arm in error")
+
+    def _take_order(self, event: dict[str, Any]) -> None:
+        # ADR-0045: accepted only when its pack starts at once, with every hole named and one
+        # Bow; otherwise declined with the reason. The id is remembered only with its answer.
+        order_id = event.get("order_id")
+        if not isinstance(order_id, str) or not order_id:
+            raise ValueError("order_id must be a non-empty string")
+        if self._order is not None and self._order.is_active:
+            # Not shown: the running Order stays in Robot Status; this one's Quest times out.
+            self._order_ids.append(order_id)
+            raise RefusedError(f"busy: order {self._order.id!r} is running")
+        try:
+            gems = event.get("gems")
+            if not isinstance(gems, list) or not gems or not all(type(g) is int for g in gems):
+                raise ValueError("gems must be a non-empty list of Tray Hole ids")
+            self._start_pack({"gems": gems})  # no `bow`: an Order always gets one Bow
+        except (RefusedError, ValueError, RobotError, OSError) as error:
+            self._set_order(Order.declined(order_id, str(error)))
+            self._order_ids.append(order_id)
+            raise
+        self._set_order(
+            Order.packing(order_id, self._running, self._clock() + self._pack_timeout_s)
+        )
+        self._order_ids.append(order_id)
+
+    def _set_order(self, order: Order) -> None:
+        self._order = order
+        reason = f": {order.reason}" if order.reason else ""
+        logger.info("[order] %s %s%s", order.id, order.state, reason)
+
+    def _is_order_run(self, run: _Running) -> bool:
+        return self._order is not None and self._order.run is run
+
+    def _check_no_order(self) -> None:
+        # While an Order packs or closes, the arm and the conveyor are its alone.
+        if self._order is not None and self._order.is_active:
+            raise RefusedError(f"busy: order {self._order.id!r} is running")
+
+    def _conveyor_off_and_fail_order(self, reason: str) -> None:
+        # Stop, disable, an arm error, a failed or timed-out pack: nothing resumes (ADR-0045).
+        self._force_conveyor_off()
+        if self._order is not None and self._order.is_active:
+            self._set_order(self._order.failed(reason))
+
+    def _watch_order(self) -> None:
+        order = self._order
+        if order is None or not order.is_active:
+            return
+        now = self._clock()
+        if order.state is OrderState.CLOSING:
+            if now >= order.deadline_s:
                 self._force_conveyor_off()
+                self._set_order(order.done())
+            return
+        run = order.run
+        if self._running is run:
+            if now >= order.deadline_s:
+                self._time_out_pack()
+            return
+        if self._is_stopped or run.index < len(run.preset.steps):
+            self._conveyor_off_and_fail_order("stopped" if self._is_stopped else "pack cancelled")
+            return
+        try:
+            self._conveyor_on()
+        except (RefusedError, RobotError, OSError) as error:
+            self._conveyor_off_and_fail_order(f"conveyor: {error}")
+            return
+        self._set_order(order.closing(now + self._exit_time_s))
+
+    def _time_out_pack(self) -> None:
+        # Halted like a stop (motion reset) and a failed run (pump off); Stop is not latched.
+        logger.error("[order] pack timed out after %g s, halting", self._pack_timeout_s)
+        self._running = None
+        try:
+            self._arm.reset()
+        except (OSError, RobotError) as error:
+            logger.error("[order] halt failed: %s; use the real E-stop!", error)
+        self._safe(lambda _: self._end_preset(), {"type": "pump"})
+        self._conveyor_off_and_fail_order("pack timed out")
 
     def _end_preset(self) -> None:
         # A Preset that ends, fails or is cancelled never leaves the pump on; a stop does this on
@@ -755,6 +881,7 @@ class TeleopCore:
         self._check_not_running()
 
     def _check_not_running(self) -> None:
+        self._check_no_order()
         if self._running:
             raise RefusedError(f"{self._running.kind} running")
 
@@ -1173,6 +1300,7 @@ class TeleopCore:
     def _handle_event(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
         if kind == "engage":
+            self._check_no_order()
             if self._running:
                 self._end_preset()  # engage cancels a Preset
             if self._is_disabled:
@@ -1191,7 +1319,7 @@ class TeleopCore:
             logger.info("[calibrate] Controller origin = %s", self._controller_origin_m)
         elif kind == "stop":
             self._halt()  # the arm was reset in receive(); outputs stay on this thread
-            self._force_conveyor_off()
+            self._conveyor_off_and_fail_order("stopped")
             self._set_pump("off")
         elif kind in ("pump", "grip"):
             if kind == "pump":
@@ -1205,6 +1333,7 @@ class TeleopCore:
             is_on = event.get("on")
             if type(is_on) is not bool:
                 raise ValueError(f"conveyor on must be true or false, got {is_on!r}")
+            self._check_no_order()
             if is_on:
                 self._conveyor_on()
             else:
@@ -1242,7 +1371,7 @@ class TeleopCore:
             try:
                 self._arm.disable()  # first: a failed output write never blocks it
             finally:
-                self._force_conveyor_off()
+                self._conveyor_off_and_fail_order("disabled")
                 self._set_pump("off")  # and the pump holds even when disable fails
         elif kind == "clear_error":
             self._arm.clear_error()
@@ -1258,6 +1387,8 @@ class TeleopCore:
             self._start_pack(event)
         elif kind == "refill":
             self._refill()
+        elif kind == "order":
+            self._take_order(event)
         elif kind == "move_path":
             self._move_path(_path_points(event.get("points")))
         else:
@@ -1303,6 +1434,8 @@ class TeleopCore:
     def _follow(self, message: dict[str, Any]) -> None:
         if self._is_stopped or self._is_disabled or self._running:
             return
+        if self._order is not None and self._order.is_active:
+            return  # a closing Order holds the arm still
         if message.get("frame", "robot") == "headset":
             if not self._is_engaged:
                 return  # Grip not held: the Deadman

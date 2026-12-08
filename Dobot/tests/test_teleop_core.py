@@ -740,6 +740,8 @@ def test_status_carries_mode_pose_suction_and_last_result(clock: Clock) -> None:
         "presets": [],
         "running_preset": None,
         "pack": None,
+        "order": None,
+        "holes": {},
     }
 
 
@@ -767,7 +769,7 @@ def test_status_matches_the_shared_examples(clock: Clock) -> None:
         message = example["message"]
         assert message.keys() == status.keys(), example["name"]
         for key, value in message.items():
-            if key not in ("running_preset", "pack"):  # null when idle, an object while it runs
+            if key not in ("running_preset", "pack", "order"):  # null or an object
                 assert type(value) is type(status[key]), (example["name"], key)
 
 
@@ -3178,7 +3180,7 @@ def test_a_mode_read_that_fails_leaves_the_conveyor_on_and_retries(
 
 
 def test_conveyor_goes_off_at_the_cap_on_the_injected_clock(arm: FakeArm, clock: Clock) -> None:
-    core = TeleopCore(arm, clock, conveyor_max_s=5.0)
+    core = TeleopCore(arm, clock, conveyor_max_s=5.0, exit_time_s=1.0)
     clock.now = 100.0
     conveyor(core, True)
     clock.now = 104.9
@@ -3195,7 +3197,7 @@ def test_conveyor_goes_off_at_the_cap_on_the_injected_clock(arm: FakeArm, clock:
 
 
 def test_a_second_on_restarts_the_cap(arm: FakeArm, clock: Clock) -> None:
-    core = TeleopCore(arm, clock, conveyor_max_s=5.0)
+    core = TeleopCore(arm, clock, conveyor_max_s=5.0, exit_time_s=1.0)
     conveyor(core, True)
     clock.now = 4.0
     conveyor(core, True)
@@ -3227,7 +3229,7 @@ def test_a_failed_explicit_off_is_retried_on_the_next_tick(core: TeleopCore, arm
 
 
 def test_a_failed_cap_off_is_retried_on_the_next_tick(arm: FakeArm, clock: Clock) -> None:
-    core = TeleopCore(arm, clock, conveyor_max_s=5.0)
+    core = TeleopCore(arm, clock, conveyor_max_s=5.0, exit_time_s=1.0)
     conveyor(core, True)
     arm.output_error = OSError("link down")
     clock.now = 5.0
@@ -3261,3 +3263,570 @@ def test_dry_run_reports_the_conveyor_and_logs_the_write(
 
     assert core.status()["conveyor_on"] is True
     assert "set_digital_output" in caplog.text + capsys.readouterr().out
+
+
+# --- Orders (ADR-0045): the Bridge accepts an Order and runs the Packing Sequence ---
+
+
+def order(core: TeleopCore, order_id: object = "A1", gems: object = (3, 7)) -> None:
+    gems = list(gems) if isinstance(gems, tuple) else gems
+    send(core, type="order", order_id=order_id, gems=gems)
+    core.tick()
+
+
+def run_until(core: TeleopCore, clock: Clock, state: str, step_s: float = 0.5) -> None:
+    for _ in range(1000):
+        current = core.status()["order"]
+        if current and current["state"] == state:
+            return
+        clock.now += step_s
+        core.tick()
+    raise AssertionError(f"the order never reached {state}: {core.status()['order']}")
+
+
+def test_an_order_packs_its_holes_and_the_bow_then_runs_the_conveyor_for_the_exit_time(
+    core: TeleopCore, arm: FakeArm, clock: Clock, points_file: Path
+) -> None:
+    order(core, "A1", (3, 7))
+
+    status = core.status()
+    assert status["order"] == {"id": "A1", "state": "packing", "reason": ""}
+    assert (status["last_command"], status["result"]) == ("order", "done")
+    assert status["pack"] == {"phase": "gem", "n": 1, "of": 2}
+    assert conveyor_writes(arm) == []
+
+    run_until(core, clock, "closing", step_s=0.1)
+    assert conveyor_writes(arm) == [True]  # on only once the pack has gone home
+    assert arm.ends[-1] == HOME_POSE
+    assert [line.split(",")[-1] for line in points_file.read_text().splitlines()[3:15:4]] == [
+        "0",  # gem 3
+        "0",  # gem 7
+        "1",  # gem 11, not ordered
+    ]
+    assert "bow,1,Bow 1,250,-75,0,0,0" in points_file.read_text()  # the Bow was packed too
+    closing_at = clock.now
+    clock.now = closing_at + 9.9
+    core.tick()
+    assert core.status()["order"]["state"] == "closing"
+    assert core.status()["conveyor_on"] is True
+
+    clock.now = closing_at + 10.0
+    core.tick()
+
+    status = core.status()
+    assert status["order"] == {"id": "A1", "state": "done", "reason": ""}
+    assert conveyor_writes(arm) == [True, False]
+    assert status["conveyor_on"] is False
+
+
+def test_the_exit_time_is_a_setting(arm: FakeArm, clock: Clock, points_file: Path) -> None:
+    core = TeleopCore(arm, clock, pack_settings=PackSettings(points_file), exit_time_s=3.0)
+    order(core)
+    run_until(core, clock, "closing", step_s=0.1)
+    closing_at = clock.now
+
+    clock.now = closing_at + 3.0
+    core.tick()
+
+    assert core.status()["order"]["state"] == "done"
+
+
+@pytest.mark.parametrize("exit_time_s", [0.0, -1.0, 30.0, 31.0, math.nan])
+def test_an_exit_time_not_under_the_conveyor_cap_is_refused(
+    arm: FakeArm, clock: Clock, exit_time_s: float
+) -> None:
+    with pytest.raises(ValueError, match="exit time"):
+        TeleopCore(arm, clock, exit_time_s=exit_time_s)
+    with pytest.raises(ValueError, match="exit time"):
+        TeleopCore(arm, clock, conveyor_max_s=5.0, exit_time_s=5.0)
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--exit-time-s", "30"],
+        ["--exit-time-s", "0"],
+        ["--exit-time-s", "nan"],
+        ["--conveyor-max-s", "8", "--exit-time-s", "8"],
+    ],
+)
+def test_the_bridge_refuses_an_exit_time_not_under_the_conveyor_cap_at_startup(
+    flags: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    from hub.teleop.__main__ import main
+
+    with pytest.raises(SystemExit):
+        main(["--dry-run", *flags])
+    assert "--exit-time-s" in capsys.readouterr().err
+
+
+def declined(core: TeleopCore, arm: FakeArm, reason: str, order_id: str = "A1") -> None:
+    status = core.status()
+    assert (status["order"]["id"], status["order"]["state"]) == (order_id, "declined")
+    assert reason in status["order"]["reason"] and status["order"]["reason"] in status["reason"]
+    assert (status["last_command"], status["result"]) == ("order", "refused")
+    assert arm.paths == [] and conveyor_writes(arm) == []
+    assert status["pack"] is None
+
+
+def set_full(points_file: Path, name: str, full: str) -> None:
+    lines = points_file.read_text().splitlines()
+    lines = [line[:-1] + full if f",{name}," in line else line for line in lines]
+    points_file.write_text("\n".join(lines) + "\n")
+
+
+@pytest.mark.parametrize(
+    ("setup", "reason"),
+    [
+        ("engaged", "teleop engaged"),
+        ("stopped", "stop latched"),
+        ("disabled", "disabled"),
+        ("arm_error", "arm not enabled (error)"),
+        ("arm_disabled", "arm not enabled (disabled)"),
+        ("empty_hole", "gem 3 (row 4) is empty"),
+        ("unknown_hole", "unknown gem 99"),
+        ("solver", "unreachable"),
+        ("no_bow", "no full bow spot is left"),
+    ],
+)
+def test_an_order_is_declined_with_the_reason_and_nothing_moves(
+    core: TeleopCore, arm: FakeArm, points_file: Path, setup: str, reason: str
+) -> None:
+    gems = (3, 7)
+    if setup == "engaged":
+        send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    elif setup in ("stopped", "disabled"):
+        send(core, type="stop" if setup == "stopped" else "disable")
+    elif setup.startswith("arm_"):
+        arm.mode = setup.removeprefix("arm_")
+    elif setup == "empty_hole":
+        set_full(points_file, "Sapphire Round", "0")
+    elif setup == "unknown_hole":
+        gems = (3, 99)
+    elif setup == "solver":
+        arm.reach_refusal = "unreachable"
+    else:
+        for name in ("Bow 1", "Bow 2", "Bow 3"):
+            set_full(points_file, name, "0")
+    core.tick()
+    arm.calls.clear()
+
+    order(core, "A1", gems)
+
+    declined(core, arm, reason)
+
+
+def test_an_order_while_a_preset_runs_is_declined_and_the_preset_goes_on(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    send(core, type="preset", id=1)
+    core.tick()
+    paths = len(arm.paths)
+
+    order(core)
+
+    assert core.status()["order"] == {
+        "id": "A1", "state": "declined", "reason": "preset running"
+    }  # fmt: skip
+    assert len(arm.paths) == paths + 1  # the Preset's own next step only
+    assert core.status()["running_preset"] is not None
+
+
+def test_an_order_with_no_points_file_is_declined(arm: FakeArm, clock: Clock) -> None:
+    core = TeleopCore(arm, clock)
+
+    order(core)
+
+    declined(core, arm, "no points file")
+
+
+@pytest.mark.parametrize(
+    "gems", [[], ["Ruby Round"], [3, "Diamond Round"], [True], [3.0], None, "3", [3, 3]]
+)
+def test_an_order_with_bad_gems_is_declined(core: TeleopCore, arm: FakeArm, gems: object) -> None:
+    order(core, "A1", gems)
+
+    declined(core, arm, "gem")
+
+
+@pytest.mark.parametrize("order_id", [None, "", 7, ["A1"]])
+def test_an_order_with_no_usable_order_id_is_a_bad_message_and_changes_no_order(
+    core: TeleopCore, arm: FakeArm, order_id: object
+) -> None:
+    order(core, order_id)
+
+    status = core.status()
+    assert status["order"] is None
+    assert (status["last_command"], status["result"]) == ("order", "refused")
+    assert "order_id" in status["reason"]
+    assert arm.paths == []
+
+
+def test_an_order_without_an_order_id_is_a_bad_message(core: TeleopCore, arm: FakeArm) -> None:
+    send(core, type="order", gems=[3])
+    core.tick()
+
+    assert core.status()["order"] is None
+    assert "order_id" in core.status()["reason"]
+    assert arm.paths == []
+
+
+def test_an_order_while_one_packs_or_closes_is_declined_busy_and_the_first_goes_on(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+    paths = len(arm.paths)
+
+    order(core, "B2", (7,))
+    status = core.status()
+    assert status["order"] == {"id": "A1", "state": "packing", "reason": ""}  # still shown
+    assert (status["last_command"], status["result"]) == ("order", "refused")
+    assert status["reason"] == "busy: order 'A1' is running"
+    assert len(arm.paths) == paths + 1  # A1's own next step only
+
+    run_until(core, clock, "closing", step_s=0.1)
+    order(core, "C3", (7,))
+    assert core.status()["order"]["state"] == "closing"
+    assert "busy" in core.status()["reason"]
+    assert core.status()["conveyor_on"] is True
+
+    order(core, "B2", (7,))  # remembered with its busy answer: nothing changes
+    assert core.status()["order"]["state"] == "closing"
+
+    run_until(core, clock, "done", step_s=0.5)
+    assert core.status()["order"]["id"] == "A1"
+
+
+def test_a_repeated_order_id_changes_nothing_and_never_packs_twice(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+    run_until(core, clock, "done", step_s=0.5)
+    paths, outputs, status = len(arm.paths), len(arm.outputs), core.status()
+
+    order(core, "A1", (7,))
+    for _ in range(20):
+        clock.now += 1.0
+        core.tick()
+
+    assert len(arm.paths) == paths and len(arm.outputs) == outputs
+    assert core.status() == status
+
+
+def test_a_repeat_does_not_even_change_the_order_shown(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+    order(core, "B2", (7,))  # declined: busy
+    status = core.status()
+
+    order(core, "A1", (3,))
+
+    assert core.status()["order"] == status["order"]
+    assert core.status()["last_command"] == status["last_command"]
+    assert core.status()["reason"] == status["reason"]
+
+
+def test_a_repeated_declined_order_stays_declined_even_when_it_could_now_pack(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    send(core, type="stop")
+    order(core, "A1")
+    send(core, type="resume")
+    core.tick()
+
+    order(core, "A1")
+
+    assert core.status()["order"] == {"id": "A1", "state": "declined", "reason": "stop latched"}
+    assert arm.paths == []
+
+
+def test_the_bridge_remembers_the_last_32_order_ids(core: TeleopCore, arm: FakeArm) -> None:
+    send(core, type="stop")
+    for number in range(33):
+        order(core, f"O{number}")
+    send(core, type="resume")
+    core.tick()
+
+    order(core, "O1")  # still remembered: nothing
+    assert core.status()["order"]["id"] == "O32"
+    order(core, "O0")  # forgotten: answered afresh
+
+    assert core.status()["order"] == {"id": "O0", "state": "packing", "reason": ""}
+
+
+@pytest.mark.parametrize("when", ["packing", "closing"])
+def test_stop_fails_the_order_with_the_conveyor_off_and_nothing_resumes(
+    core: TeleopCore, arm: FakeArm, clock: Clock, when: str
+) -> None:
+    order(core, "A1", (3,))
+    if when == "closing":
+        run_until(core, clock, "closing", step_s=0.1)
+
+    send(core, type="stop")
+    core.tick()
+
+    status = core.status()
+    assert status["order"] == {"id": "A1", "state": "failed", "reason": "stopped"}
+    assert conveyor_writes(arm)[-1:] == [False]
+    assert status["conveyor_on"] is False and status["pack"] is None
+    paths, writes = len(arm.paths), conveyor_writes(arm)
+
+    send(core, type="resume")
+    for _ in range(60):
+        clock.now += 1.0
+        core.tick()
+
+    assert len(arm.paths) == paths and conveyor_writes(arm) == writes
+    assert core.status()["order"]["state"] == "failed"
+
+
+def test_an_arm_error_while_packing_fails_the_order_with_its_reason(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+    arm.path_error = RobotError("alarm 22")
+
+    core.tick()
+
+    status = core.status()
+    assert status["order"] == {"id": "A1", "state": "failed", "reason": "alarm 22"}
+    assert status["pack"] is None and status["pump"] == "off"
+    arm.path_error = None
+    for _ in range(60):
+        clock.now += 1.0
+        core.tick()
+    assert True not in conveyor_writes(arm)  # the conveyor never comes on
+
+
+def test_an_arm_error_while_closing_fails_the_order_with_the_conveyor_off(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+    run_until(core, clock, "closing", step_s=0.1)
+    arm.mode = "error"
+
+    clock.now += 1.0
+    core.tick()
+
+    assert core.status()["order"] == {"id": "A1", "state": "failed", "reason": "arm in error"}
+    assert conveyor_writes(arm) == [True, False]
+
+
+def test_a_pack_that_cannot_mark_a_hole_empty_fails_the_order_with_its_reason(
+    core: TeleopCore, arm: FakeArm, clock: Clock, points_file: Path
+) -> None:
+    order(core, "A1", (3,))
+    points_file.unlink()
+    points_file.mkdir()  # the file can no longer be read or written
+
+    run_until(core, clock, "failed", step_s=0.1)
+
+    assert core.status()["order"]["reason"].startswith(f"points file {points_file} unreadable")
+    assert core.status()["conveyor_on"] is False and True not in conveyor_writes(arm)
+
+
+def test_disable_while_packing_fails_the_order(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+
+    send(core, type="disable")
+    core.tick()
+
+    assert core.status()["order"] == {"id": "A1", "state": "failed", "reason": "disabled"}
+
+
+def test_the_order_example_is_accepted_and_carries_one_bow(core: TeleopCore) -> None:
+    example = next(e["message"] for e in EXAMPLES["commands"] if e["name"] == "order")
+    assert "bow" not in example
+
+    send(core, **example)
+    core.tick()
+
+    assert core.status()["order"]["state"] == "packing"
+
+
+# --- Robot Status `holes` (ADR-0045): which Tray Holes are full ---
+
+
+def test_status_reports_every_gem_row_as_a_hole(core: TeleopCore, points_file: Path) -> None:
+    set_full(points_file, "Diamond Round", "0")
+
+    holes = core.status()["holes"]
+
+    assert holes == {str(n): n != 7 for n in range(1, 13)}
+
+
+def test_holes_follow_a_pack_and_a_refill(core: TeleopCore, clock: Clock) -> None:
+    order(core, "A1", (3,))
+    run_until(core, clock, "done")
+    assert core.status()["holes"]["3"] is False
+    assert core.status()["holes"]["4"] is True
+
+    send(core, type="refill")
+    core.tick()
+
+    assert all(core.status()["holes"].values())
+
+
+def test_holes_are_empty_with_no_points_file(arm: FakeArm, clock: Clock) -> None:
+    assert TeleopCore(arm, clock).status()["holes"] == {}
+
+
+def test_an_unreadable_points_file_reports_no_holes_logs_once_and_runs_on(
+    core: TeleopCore, arm: FakeArm, points_file: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    points_file.unlink()
+    with caplog.at_level(logging.WARNING):
+        for _ in range(3):
+            assert core.status()["holes"] == {}
+    assert caplog.text.count("[holes]") == 1
+
+    conveyor(core, True)
+    assert core.status()["conveyor_on"] is True
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"type": "pack", "gems": [7], "bow": False},
+        {"type": "preset", "id": 1},
+        {"type": "move_path", "points": [{"x": 300.0, "y": 0.0, "z": 50.0, "r": 0.0}]},
+        {"type": "move_to", "x": 300.0, "y": 0.0, "z": 50.0, "r": 0.0},
+        {"type": "jog", "axis": "x", "step": 10},
+        {"type": "joint", "j1": 10.0, "j2": 20.0, "j3": 30.0, "j4": 0.0},
+        {"type": "home"},
+        {"type": "engage", "x": 0.0, "y": 1.0, "z": 0.3},
+        {"type": "calibrate", "x": 0.0, "y": 1.0, "z": 0.3},
+        {"type": "refill"},
+        {"type": "conveyor", "on": True},
+        {"type": "conveyor", "on": False},
+    ],
+    ids=lambda m: f"{m['type']}{m.get('on', '')}",
+)
+@pytest.mark.parametrize("state", ["packing", "closing"])
+def test_while_an_order_runs_every_arm_command_is_refused_busy_and_the_order_goes_on(
+    core: TeleopCore, arm: FakeArm, clock: Clock, points_file: Path, state: str, message: dict
+) -> None:
+    order(core, "A1", (3,))
+    if state == "closing":
+        run_until(core, clock, "closing", step_s=0.1)
+    calls, text = len(arm.calls), points_file.read_text()
+
+    send(core, **message)
+    core.tick()
+
+    status = core.status()
+    assert (status["last_command"], status["result"]) == (message["type"], "refused")
+    assert status["reason"] == "busy: order 'A1' is running"
+    assert status["order"]["state"] == state
+    assert status["running_preset"] is None
+    if state == "closing":
+        assert arm.calls[calls:] == [] and status["conveyor_on"] is True
+        assert points_file.read_text() == text
+    run_until(core, clock, "done", step_s=0.5)
+
+
+def test_an_engage_while_packing_is_refused_and_the_order_carries_on(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+
+    assert core.status()["reason"] == "busy: order 'A1' is running"
+    run_until(core, clock, "done", step_s=0.5)
+    assert arm.ends[-1] == HOME_POSE
+
+
+def test_a_robot_pose_while_closing_moves_nothing(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+    run_until(core, clock, "closing", step_s=0.1)
+    calls = len(arm.calls)
+
+    robot_pose(core, 300.0, 20.0, 50.0)
+
+    assert arm.calls[calls:] == []
+
+
+def test_stop_disable_speed_and_clear_error_stay_allowed_during_an_order(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    order(core, "A1", (3,))
+    for message in ({"type": "speed", "value": 20}, {"type": "clear_error"}):
+        send(core, **message)
+        core.tick()
+        assert core.status()["result"] == "done"
+
+    send(core, type="disable")
+    core.tick()
+
+    assert core.status()["result"] == "done"
+    assert core.status()["order"]["state"] == "failed"
+
+
+def test_an_unexpected_error_leaves_the_order_id_unanswered_and_free(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    arm.mode_error = RuntimeError("unexpected")
+    with pytest.raises(RuntimeError):
+        order(core, "A1", (3,))
+    arm.mode_error = None
+    assert core.status()["order"] is None
+
+    order(core, "A1", (3,))  # not a repeat: it never had an answer
+
+    assert core.status()["order"] == {"id": "A1", "state": "packing", "reason": ""}
+
+
+def test_a_pack_that_runs_past_the_pack_timeout_halts_and_fails_the_order(
+    arm: FakeArm, clock: Clock, points_file: Path
+) -> None:
+    core = TeleopCore(arm, clock, pack_settings=PackSettings(points_file), pack_timeout_s=60.0)
+    order(core, "A1", (3,))
+    clock.now = 59.9
+    core.tick()
+    assert core.status()["order"]["state"] == "packing"
+
+    clock.now = 60.0
+    core.tick()
+
+    status = core.status()
+    assert status["order"] == {"id": "A1", "state": "failed", "reason": "pack timed out"}
+    assert ("reset",) in arm.calls
+    assert status["pack"] is None and status["pump"] == "off" and status["conveyor_on"] is False
+    calls = len(arm.calls_without_outputs)
+    for _ in range(30):
+        clock.now += 10.0
+        core.tick()
+    assert arm.calls_without_outputs[calls:] == []  # nothing resumes
+    assert True not in conveyor_writes(arm)
+
+
+def test_the_pack_timeout_defaults_to_300_seconds(core: TeleopCore, clock: Clock) -> None:
+    order(core, "A1", (3,))
+    clock.now = 299.0
+    core.tick()
+    assert core.status()["order"]["state"] != "failed"
+
+
+@pytest.mark.parametrize("pack_timeout_s", [0.0, -1.0, math.nan])
+def test_a_pack_timeout_not_above_0_is_refused(
+    arm: FakeArm, clock: Clock, pack_timeout_s: float
+) -> None:
+    with pytest.raises(ValueError, match="pack timeout"):
+        TeleopCore(arm, clock, pack_timeout_s=pack_timeout_s)
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "nan"])
+def test_the_bridge_refuses_a_pack_timeout_not_above_0_at_startup(
+    value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from hub.teleop.__main__ import main
+
+    with pytest.raises(SystemExit):
+        main(["--dry-run", "--pack-timeout-s", value])
+    assert "--pack-timeout-s" in capsys.readouterr().err
