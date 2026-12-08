@@ -55,7 +55,7 @@ namespace JewelryShop.Storefront
             // Interpolation would fight the pocket ride and the fly back, which write the
             // transform; it is on only while held.
             body.interpolation = RigidbodyInterpolation.None;
-            // Thin and fast (the Payment Card too): no tunnelling through a wall once held.
+            // Small and fast: no tunnelling through a wall once held.
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             _body = body;
             _grab.throwOnDetach = false;

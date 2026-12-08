@@ -11,7 +11,6 @@ namespace JewelryShop.Storefront
     public class GemModel : MonoBehaviour, IHandheld
     {
         // The visible child: "Visual" in the shipped prefabs, "Greybox" in the base prefab.
-        private const string VisualChildName = "Visual";
         private const string BaseVisualChildName = "Greybox";
 
         [SerializeField] private GemCatalogEntry _entry;
@@ -114,7 +113,7 @@ namespace JewelryShop.Storefront
             HeldMovement.Configure(_grab, _maxLinearVelocityChangeMetersPerSecond,
                 _maxAngularVelocityChangeRadiansPerSecond);
             if (_body != null) _body.interpolation = RigidbodyInterpolation.Interpolate;
-            if (_visuals == null) _visuals = transform.Find(VisualChildName);
+            if (_visuals == null) _visuals = transform.Find(HeldMovement.VisualChildName);
             if (_visuals == null) _visuals = transform.Find(BaseVisualChildName);
             if (_visuals == null)
                 Debug.LogWarning("GemModel: no Visual child; held motion may stutter.", this);

@@ -12,6 +12,9 @@ namespace JewelryShop.Storefront
     /// moved by physics so walls stop it, a ray grab pulls it to the Controller.</summary>
     internal static class HeldMovement
     {
+        /// <summary>The child that holds the drawn parts of a held object.</summary>
+        public const string VisualChildName = "Visual";
+
         /// <summary>Sets Velocity Tracking, the velocity caps and Far Attach Mode Near; adds the
         /// leash if the prefab has none (silently: the caller warns if it wants to). Body
         /// interpolation is the caller's: it must stay off while code writes the transform.
@@ -52,8 +55,6 @@ namespace JewelryShop.Storefront
             }
             grab.predictedVisualsTransform = visual;
         }
-
-        private const string VisualChildName = "Visual";
 
         private static void MoveRootMesh(GameObject root, GameObject visual)
         {
