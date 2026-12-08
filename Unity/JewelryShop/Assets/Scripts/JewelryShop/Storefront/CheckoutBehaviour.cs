@@ -21,6 +21,8 @@ namespace JewelryShop.Storefront
         [SerializeField] private ReceiptSlip _receipt;
         [Tooltip("Optional: the Payment Card that flies back to the Card Pocket on Approved.")]
         [SerializeField] private PaymentCard _card;
+        [Tooltip("Optional: the virtual Gift Bag that opens while Processing.")]
+        [SerializeField] private GiftBagView _giftBag;
         [Tooltip("Least seconds Processing… shows, even when the reply is instant.")]
         [SerializeField] private float _minProcessingSeconds = 1.5f;
         [Tooltip("Seconds Approved ✓ shows before the screen goes idle.")]
@@ -43,6 +45,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private bool _isLocalStandIn;
 
         private CheckoutFlow _flow;
+        private GiftBagPrep _giftBagPrep;
         private RobotBridgeLink _bridge;
         private readonly LocalOrderSubmitter _local = new LocalOrderSubmitter();
 
@@ -73,6 +76,10 @@ namespace JewelryShop.Storefront
             _flow.Changed += ShowScreen;
             _flow.Approved += OnApproved;
             _tapZone.Tapped += _flow.Tap;
+            _giftBagPrep = new GiftBagPrep(_flow);
+            if (_giftBag != null) _giftBag.Bind(_giftBagPrep);
+            else Debug.LogWarning("CheckoutBehaviour: Gift Bag view not wired; no bag shows.",
+                this);
             ShowScreen();
         }
 
@@ -99,6 +106,9 @@ namespace JewelryShop.Storefront
             _flow.Changed -= ShowScreen;
             _flow.Approved -= OnApproved;
             _tapZone.Tapped -= _flow.Tap;
+            _giftBagPrep.Detach();
+            if (_giftBag != null) _giftBag.Bind(null);
+            _giftBagPrep = null;
             _flow.Detach();
             _flow = null;
         }
