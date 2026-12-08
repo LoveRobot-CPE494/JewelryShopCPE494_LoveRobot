@@ -37,6 +37,8 @@ namespace JewelryShop.Storefront
 
         private readonly List<GameObject> _tokens = new List<GameObject>();
         private readonly Dictionary<GemKey, string> _gemNamesByKey = new Dictionary<GemKey, string>();
+        private readonly Dictionary<GemKey, IReadOnlyList<int>> _trayHolesByKey =
+            new Dictionary<GemKey, IReadOnlyList<int>>();
         private Order _order;
         private GemModel _lastDropped;
         private int _lastDropFrame = -1;
@@ -48,6 +50,11 @@ namespace JewelryShop.Storefront
         // shortcut: names come from drops because no catalog list exists; a central catalog would replace this lookup.
         /// <summary>Display name of a Gem dropped in this tray, or null if never dropped (#80).</summary>
         public string NameOf(GemKey key) => _gemNamesByKey.TryGetValue(key, out var name) ? name : null;
+
+        /// <summary>Tray Hole ids of a Gem dropped in this tray; none if never dropped. Lines
+        /// of the Order were all dropped here, so Checkout finds each one.</summary>
+        public IReadOnlyList<int> TrayHolesOf(GemKey key) =>
+            _trayHolesByKey.TryGetValue(key, out var holes) ? holes : null;
 
         /// <summary>Payment succeeded (CheckoutBehaviour calls it on Approved): empty the Order.
         /// Before any Robot Status it also lowers the stored Stock Counts; after one the Tray
@@ -96,6 +103,7 @@ namespace JewelryShop.Storefront
                     (IXRSelectInteractable)grab);
             if (gem.TryGetKey(out var key))
             {
+                _trayHolesByKey[key] = gem.Entry.TrayHoleIds;
                 _gemNamesByKey[key] = gem.Entry.GemName; // before Add: Changed listeners read it
                 ShowMessage(OrderFeedback.MessageFor(
                     Order.Add(key, gem.Entry.PriceBaht, gem.Entry.StockCountIn(
