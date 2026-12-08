@@ -31,6 +31,41 @@ namespace JewelryShop.Storefront
             if (!grab.TryGetComponent(out HeldObjectLeashBehaviour _))
                 grab.gameObject.AddComponent<HeldObjectLeashBehaviour>();
         }
+
+        /// <summary>Draws the held object where the Controller is each frame, not where the
+        /// 50 Hz physics last put it: without this it trails the hand (#379). Uses a "Visual"
+        /// child, or builds one from the renderers: loose renderer children move under it and a
+        /// root mesh is copied onto it. Colliders stay put.</summary>
+        public static void PredictVisuals(XRGrabInteractable grab)
+        {
+            var root = grab.transform;
+            var visual = root.Find(VisualChildName);
+            if (visual == null)
+            {
+                visual = new GameObject(VisualChildName).transform;
+                visual.SetParent(root, false);
+                var loose = root.Cast<Transform>().Where(child => child != visual
+                    && child != grab.attachTransform && child.GetComponent<Renderer>() != null
+                    && child.GetComponentInChildren<Collider>() == null).ToList();
+                foreach (var child in loose) child.SetParent(visual, true);
+                MoveRootMesh(root.gameObject, visual.gameObject);
+            }
+            grab.predictedVisualsTransform = visual;
+        }
+
+        private const string VisualChildName = "Visual";
+
+        private static void MoveRootMesh(GameObject root, GameObject visual)
+        {
+            if (!root.TryGetComponent(out MeshFilter filter)
+                || !root.TryGetComponent(out MeshRenderer renderer) || !renderer.enabled) return;
+            visual.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            var copy = visual.AddComponent<MeshRenderer>();
+            copy.sharedMaterials = renderer.sharedMaterials;
+            copy.shadowCastingMode = renderer.shadowCastingMode;
+            copy.receiveShadows = renderer.receiveShadows;
+            renderer.enabled = false;
+        }
     }
 
     /// <summary>A handheld object that owns <see cref="HeldNeighbors"/>.</summary>

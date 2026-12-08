@@ -58,6 +58,7 @@ namespace JewelryShop.Storefront
             _grab.throwOnDetach = false; // the body is kinematic while XRI drops it: no throw
             HeldMovement.Configure(_grab, _maxLinearVelocityChangeMetersPerSecond,
                 _maxAngularVelocityChangeRadiansPerSecond);
+            HeldMovement.PredictVisuals(_grab);
             // Thin and fast: no tunnelling through a wall. Applies once XRI frees the body for
             // the grab; XRI makes it kinematic in the pocket, where Unity ignores the mode.
             if (_body != null)

@@ -31,7 +31,8 @@ namespace JewelryShop.Tests
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LoupePath);
             Assert.That(prefab, Is.Not.Null, LoupePath);
-            _item = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            // A plain copy, as in Play: a linked Editor instance refuses the reparenting.
+            _item = Object.Instantiate(prefab);
             RunAwake(_item.GetComponent<PocketItem>());
             return _item.GetComponent<XRGrabInteractable>();
         }
@@ -57,6 +58,9 @@ namespace JewelryShop.Tests
             Assert.That(grab.smoothPosition, Is.False);
             Assert.That(grab.smoothRotation, Is.False);
             Assert.That(grab.farAttachMode, Is.EqualTo(InteractableFarAttachMode.Near));
+            // Drawn at the Controller each frame, not trailing the physics step.
+            Assert.That(grab.predictedVisualsTransform, Is.Not.Null);
+            Assert.That(grab.predictedVisualsTransform.parent, Is.EqualTo(grab.transform));
             // Carried it is off (code writes the transform); held it smooths the physics.
             var body = grab.GetComponent<Rigidbody>();
             Assert.That(body.interpolation, Is.EqualTo(RigidbodyInterpolation.None));
@@ -74,6 +78,23 @@ namespace JewelryShop.Tests
 
             AssertHeldLikeAGemModel(grab);
             Assert.That(grab.throwOnDetach, Is.False);
+            // The lens and handle move with the predicted visuals; the grip stays the attach.
+            var visual = grab.predictedVisualsTransform;
+            Assert.That(visual.GetComponentsInChildren<Renderer>(), Is.Not.Empty);
+            Assert.That(grab.attachTransform.parent, Is.EqualTo(grab.transform));
+        }
+
+        [Test]
+        public void Awake_PaymentCardWithRootMesh_DrawsTheMeshFromTheVisualChild()
+        {
+            _item = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var grab = _item.AddComponent<XRGrabInteractable>();
+            RunAwake(_item.AddComponent<PaymentCard>());
+
+            Assert.That(_item.GetComponent<MeshRenderer>().enabled, Is.False);
+            Assert.That(grab.predictedVisualsTransform.GetComponent<MeshRenderer>().enabled,
+                Is.True);
+            Assert.That(_item.GetComponent<Collider>(), Is.Not.Null, "the collider stays");
         }
 
         [Test]

@@ -51,6 +51,7 @@ namespace JewelryShop.Storefront
             // Held like a Gem Model, but it never throws: it flies back to its pocket.
             HeldMovement.Configure(_grab, _maxLinearVelocityChangeMetersPerSecond,
                 _maxAngularVelocityChangeRadiansPerSecond);
+            HeldMovement.PredictVisuals(_grab);
             // Interpolation would fight the pocket ride and the fly back, which write the
             // transform; it is on only while held.
             body.interpolation = RigidbodyInterpolation.None;
