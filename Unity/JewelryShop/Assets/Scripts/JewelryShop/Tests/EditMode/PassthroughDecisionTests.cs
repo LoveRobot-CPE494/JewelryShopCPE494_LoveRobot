@@ -1,5 +1,10 @@
+using System.Linq;
+using System.Text.RegularExpressions;
 using JewelryShop.Core;
+using JewelryShop.Teleop;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace JewelryShop.Tests
 {
@@ -49,6 +54,50 @@ namespace JewelryShop.Tests
                 isSubsystemRunning: true, isSessionUnsupported: true);
             Assert.That(d.IsPassthrough, Is.False);
             Assert.That(d.Reason, Does.Contain("unsupported"));
+        }
+
+        // Controller models in AR Mode (#358): hidden only while passthrough is confirmed.
+        private static GameObject[] MakeModels() =>
+            new[] { new GameObject("Left Grip"), new GameObject("Right Grip") };
+
+        private static void DestroyAll(GameObject[] models)
+        {
+            foreach (var m in models) Object.DestroyImmediate(m);
+        }
+
+        [Test]
+        public void ApplyVisibility_Passthrough_HidesEveryControllerModel()
+        {
+            var models = MakeModels();
+            var on = PassthroughDecision.Confirm(isSubsystemRunning: true, isSessionUnsupported: false);
+            try
+            {
+                PassthroughController.ApplyVisibility(on, null, models, null);
+                Assert.That(models.Select(m => m.activeSelf), Is.All.False);
+            }
+            finally { DestroyAll(models); }
+        }
+
+        [Test]
+        public void ApplyVisibility_PlainFallback_KeepsControllerModelsVisible()
+        {
+            var models = MakeModels();
+            var off = PassthroughDecision.Confirm(isSubsystemRunning: false, isSessionUnsupported: false);
+            try
+            {
+                PassthroughController.ApplyVisibility(off, null, models, null);
+                Assert.That(models.Select(m => m.activeSelf), Is.All.True);
+            }
+            finally { DestroyAll(models); }
+        }
+
+        [Test]
+        public void ApplyVisibility_NoModelsWired_WarnsAndDoesNotThrow()
+        {
+            var on = PassthroughDecision.Confirm(isSubsystemRunning: true, isSessionUnsupported: false);
+            LogAssert.Expect(LogType.Warning, new Regex("virtual floor not wired"));
+            LogAssert.Expect(LogType.Warning, new Regex("controller models not wired"));
+            Assert.DoesNotThrow(() => PassthroughController.ApplyVisibility(on, null, null, null));
         }
     }
 }

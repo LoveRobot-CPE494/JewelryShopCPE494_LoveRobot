@@ -585,6 +585,8 @@ MonoBehaviour:
   hostAddressConfig: {fileID: 11400000, guid: e4d2522bea4243a4eb826c49398ff19a, type: 2}
   sendHz: 20
   rightController: {fileID: 1413008032}
+  _trackingGraceFrames: 2
+  _rightHandMenu: {fileID: 0}
   thumbstickSpeed: 0.05
   statusText: {fileID: 1187243897}
 --- !u!4 &796828080
@@ -747,6 +749,9 @@ MonoBehaviour:
   _xrCamera: {fileID: 1413008035}
   _cameraManager: {fileID: 1413008036}
   _virtualFloor: {fileID: 808699459}
+  _controllerModels:
+  - {fileID: 2113448393}
+  - {fileID: 977540316}
   _startTimeoutSeconds: 3
 --- !u!4 &824988488
 Transform:
