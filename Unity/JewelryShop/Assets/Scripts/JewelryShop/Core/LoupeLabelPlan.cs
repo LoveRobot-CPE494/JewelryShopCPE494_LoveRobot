@@ -24,6 +24,9 @@ namespace JewelryShop.Core
         public float HysteresisM;
         /// <summary>Most labels at once, in every stage.</summary>
         public int MaxLabels;
+        /// <summary>Close stage: a Callout is labelled only within this many degrees of facing
+        /// the eye.</summary>
+        public float FacingArcHalfDeg;
 
         public static LoupeLabelPlanSettings Defaults => new LoupeLabelPlanSettings
         {
@@ -36,6 +39,7 @@ namespace JewelryShop.Core
             MiddleBehindM = 0.20f,
             HysteresisM = 0.01f,
             MaxLabels = 3,
+            FacingArcHalfDeg = 70f,
         };
     }
 
@@ -50,17 +54,28 @@ namespace JewelryShop.Core
         Close,
     }
 
-    /// <summary>The Depth Stage and the Callouts it labels, a prefix of the input list.</summary>
+    /// <summary>The Depth Stage, the Callouts it labels and (Close only) the hidden ones.</summary>
     public readonly struct LoupeLabels
     {
         public readonly LoupeDepthStage Stage;
+        /// <summary>The labelled Callouts, in label order (Close: nearest to facing
+        /// first).</summary>
         public readonly System.Collections.Generic.IReadOnlyList<LoupeCallout> Callouts;
+        /// <summary>Indices into the input list of the labelled Callouts, same order.</summary>
+        public readonly System.Collections.Generic.IReadOnlyList<int> LabelledIndices;
+        /// <summary>Indices into the input list of every Callout not labelled in Close
+        /// (outside the Facing Arc or past the cap); empty in Middle and Far.</summary>
+        public readonly System.Collections.Generic.IReadOnlyList<int> HiddenIndices;
 
-        public LoupeLabels(
-            LoupeDepthStage stage, System.Collections.Generic.IReadOnlyList<LoupeCallout> callouts)
+        public LoupeLabels(LoupeDepthStage stage,
+            System.Collections.Generic.IReadOnlyList<LoupeCallout> callouts,
+            System.Collections.Generic.IReadOnlyList<int> labelledIndices,
+            System.Collections.Generic.IReadOnlyList<int> hiddenIndices)
         {
             Stage = stage;
             Callouts = callouts;
+            LabelledIndices = labelledIndices;
+            HiddenIndices = hiddenIndices;
         }
     }
 
@@ -89,11 +104,15 @@ namespace JewelryShop.Core
         /// <summary>The Depth Stage for the Gem's distance behind the lens, and the Callouts it
         /// labels. <paramref name="previous"/> is the last stage (null when the view first shows:
         /// no hysteresis bias); a nearer stage is held until the Gem passes its edge plus the
-        /// hysteresis. <paramref name="callouts"/> are Cut parts first (LoupeCallouts order), so
-        /// the labelled ones are always a prefix of it.</summary>
+        /// hysteresis. <paramref name="callouts"/> are Cut parts first (LoupeCallouts order).
+        /// Middle labels the first Cut parts up to the cap. Close labels only Callouts inside the
+        /// Facing Arc, nearest to facing first, up to the cap; every other Callout is hidden.
+        /// <paramref name="facingAnglesDeg"/> is each Callout's angle from facing the eye, in
+        /// degrees (null = all facing head on).</summary>
         public static LoupeLabels Next(LoupeDepthStage? previous, float gemBehindM,
             System.Collections.Generic.IReadOnlyList<LoupeCallout> callouts,
-            LoupeLabelPlanSettings settings)
+            LoupeLabelPlanSettings settings,
+            System.Collections.Generic.IReadOnlyList<float> facingAnglesDeg = null)
         {
             var closeEdge = settings.CloseBehindM
                 + (previous == LoupeDepthStage.Close ? settings.HysteresisM : 0f);
@@ -103,15 +122,44 @@ namespace JewelryShop.Core
             var stage = gemBehindM < closeEdge ? LoupeDepthStage.Close
                 : gemBehindM < middleEdge ? LoupeDepthStage.Middle : LoupeDepthStage.Far;
 
-            var labelled = new System.Collections.Generic.List<LoupeCallout>();
-            if (stage != LoupeDepthStage.Far && callouts != null)
-                foreach (var callout in callouts)
+            var labelled = new System.Collections.Generic.List<int>();
+            var hidden = new System.Collections.Generic.List<int>();
+            if (stage == LoupeDepthStage.Middle && callouts != null)
+            {
+                for (var i = 0; i < callouts.Count && labelled.Count < settings.MaxLabels; i++)
                 {
-                    if (labelled.Count >= settings.MaxLabels) break;
-                    if (stage == LoupeDepthStage.Middle && !callout.IsCut) break;
-                    labelled.Add(callout);
+                    if (!callouts[i].IsCut) break;
+                    labelled.Add(i);
                 }
-            return new LoupeLabels(stage, labelled);
+            }
+            else if (stage == LoupeDepthStage.Close && callouts != null)
+            {
+                // A scene saved before this setting existed holds 0: use the default width.
+                var arc = settings.FacingArcHalfDeg > 0f
+                    ? settings.FacingArcHalfDeg : LoupeLabelPlanSettings.Defaults.FacingArcHalfDeg;
+                var inArc = new System.Collections.Generic.List<int>();
+                for (var i = 0; i < callouts.Count; i++)
+                    if (AngleOf(facingAnglesDeg, i) <= arc) inArc.Add(i);
+                // Nearest to facing first; equal angles keep list order.
+                inArc.Sort((a, b) =>
+                {
+                    var byAngle = AngleOf(facingAnglesDeg, a)
+                        .CompareTo(AngleOf(facingAnglesDeg, b));
+                    return byAngle != 0 ? byAngle : a.CompareTo(b);
+                });
+                for (var i = 0; i < inArc.Count && i < settings.MaxLabels; i++)
+                    labelled.Add(inArc[i]);
+                for (var i = 0; i < callouts.Count; i++)
+                    if (!labelled.Contains(i)) hidden.Add(i);
+            }
+            var shown = new System.Collections.Generic.List<LoupeCallout>(labelled.Count);
+            foreach (var index in labelled) shown.Add(callouts[index]);
+            return new LoupeLabels(stage, shown, labelled, hidden);
         }
+
+        // A missing angle counts as facing the eye head on.
+        private static float AngleOf(
+            System.Collections.Generic.IReadOnlyList<float> angles, int i) =>
+            angles != null && i < angles.Count ? angles[i] : 0f;
     }
 }

@@ -137,7 +137,90 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void Next_NullCallouts_IsEmpty() =>
-            Assert.That(LoupeLabelPlan.Next(null, 0.05f, null, S).Callouts, Is.Empty);
+        public void Next_NullCallouts_IsEmpty()
+        {
+            var labels = LoupeLabelPlan.Next(null, 0.05f, null, S);
+            Assert.That(labels.Callouts, Is.Empty);
+            Assert.That(labels.HiddenIndices, Is.Empty);
+        }
+
+        private static LoupeLabels Close5(float[] angles, LoupeCallout[] callouts = null) =>
+            LoupeLabelPlan.Next(null, 0.05f, callouts ?? Five, S, angles);
+
+        private static readonly LoupeCallout[] Five =
+            { Cut("A"), Cut("B"), Cut("C"), Inc("D"), Inc("E") };
+
+        [Test]
+        public void Next_Close_LabelsOnlyCalloutsInsideTheArc_HidesTheRest()
+        {
+            var labels = Close5(new float[] { 10, 120, 30, 90, 70 });
+            Assert.That(labels.LabelledIndices, Is.EquivalentTo(new[] { 0, 2, 4 }));
+            Assert.That(labels.HiddenIndices, Is.EqualTo(new[] { 1, 3 }));
+        }
+
+        [Test]
+        public void Next_Close_LabelsNearestToFacingFirst()
+        {
+            var labels = Close5(new float[] { 50, 40, 20, 60, 30 });
+            Assert.That(labels.LabelledIndices, Is.EqualTo(new[] { 2, 4, 1 }));
+            Assert.That(labels.Callouts[0], Is.EqualTo(Five[2]));
+        }
+
+        [Test]
+        public void Next_Close_InsideArcPastTheCap_IsHidden()
+        {
+            var labels = Close5(new float[] { 5, 6, 7, 8, 9 });
+            Assert.That(labels.LabelledIndices, Is.EqualTo(new[] { 0, 1, 2 }));
+            Assert.That(labels.HiddenIndices, Is.EqualTo(new[] { 3, 4 }));
+        }
+
+        [Test]
+        public void Next_Close_NoCalloutsInsideTheArc_AllHidden()
+        {
+            var labels = Close5(new float[] { 100, 120, 150, 90, 170 });
+            Assert.That(labels.LabelledIndices, Is.Empty);
+            Assert.That(labels.HiddenIndices.Count, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void Next_Close_WiderArc_LabelsCalloutsFartherFromFacing()
+        {
+            var wide = S;
+            wide.FacingArcHalfDeg = 110;
+            var labels = LoupeLabelPlan.Next(null, 0.05f, Five, wide,
+                new float[] { 100, 120, 150, 90, 170 });
+            Assert.That(labels.LabelledIndices, Is.EqualTo(new[] { 3, 0 }));
+        }
+
+        [Test]
+        public void Next_NotClose_HasNoHiddenSet()
+        {
+            var angles = new float[] { 100, 120, 150, 90, 170 };
+            Assert.That(LoupeLabelPlan.Next(null, 0.15f, Five, S, angles).HiddenIndices, Is.Empty);
+            Assert.That(LoupeLabelPlan.Next(null, 0.30f, Five, S, angles).HiddenIndices, Is.Empty);
+        }
+
+        [Test]
+        public void Next_Middle_IgnoresTheArcAndKeepsListOrderUpToTheCap()
+        {
+            var many = new[] { Cut("A"), Cut("B"), Cut("C"), Cut("D") };
+            var labels = LoupeLabelPlan.Next(null, 0.15f, many, S,
+                new float[] { 170, 160, 150, 0 });
+            Assert.That(labels.LabelledIndices, Is.EqualTo(new[] { 0, 1, 2 }));
+        }
+
+        [Test]
+        public void Next_Close_UnsetArc_UsesTheDefaultWidth()
+        {
+            var unset = S;
+            unset.FacingArcHalfDeg = 0f;
+            var labels = LoupeLabelPlan.Next(null, 0.05f, Five, unset,
+                new float[] { 10, 120, 30, 90, 70 });
+            Assert.That(labels.LabelledIndices, Is.EquivalentTo(new[] { 0, 2, 4 }));
+        }
+
+        [Test]
+        public void Defaults_Read_FacingArcIs70Degrees() =>
+            Assert.That(S.FacingArcHalfDeg, Is.EqualTo(70f));
     }
 }
