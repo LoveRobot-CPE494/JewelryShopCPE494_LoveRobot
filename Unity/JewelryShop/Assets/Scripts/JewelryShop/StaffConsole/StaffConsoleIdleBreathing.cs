@@ -14,6 +14,8 @@ namespace JewelryShop.StaffConsole
         [SerializeField, Range(0f, 3f)] private float _chestDegrees = 1.5f;
         [SerializeField, Min(0.5f)] private float _periodSeconds = 4f;
         [SerializeField, Min(0f)] private float _rampSeconds = 0.3f;
+        [Tooltip("Off: only the chest breathes; arms stay where the animation or IK put them.")]
+        [SerializeField] private bool _swayArms = true;
         private const float ArmSwayDegrees = 1f;
         private const float ElbowSwayDegrees = 1f;
         private const float WristSwayDegrees = 2.5f;
@@ -146,6 +148,13 @@ namespace JewelryShop.StaffConsole
         {
             if (arm.Upper == null || arm.Lower == null)
                 return;
+
+            if (!_swayArms)
+            {
+                // Still cancel the chest rotation so the hands do not follow the breathing.
+                SetBoneRotation(arm.Upper, chestCounterRotation * arm.Upper.rotation);
+                return;
+            }
 
             var forward = transform.forward;
             var right = transform.right;
