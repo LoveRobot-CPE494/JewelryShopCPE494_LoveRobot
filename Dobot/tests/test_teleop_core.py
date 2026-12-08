@@ -2355,15 +2355,15 @@ POLE = (192.0, 297.0)  # on the arc from the far left to the front
 POLE_TOP = -30.0
 
 
-def pole_map(with_pole: bool = True) -> MeasuredWorkspaceMap:
+def pole_map(has_pole: bool = True) -> MeasuredWorkspaceMap:
     """A table at -80 over the left-to-front sweep; a pole's top at -30 (the 2026-12-06 pole)."""
     floor: list[tuple[float, ...]] = [
         (float(x), float(y), -80.0)
         for x in range(-260, 361, 20)
         for y in range(-80, 421, 20)
-        if not with_pole or math.dist((x, y), POLE) > 25
+        if not has_pole or math.dist((x, y), POLE) > 25
     ]
-    if with_pole:
+    if has_pole:
         floor += [(POLE[0] + dx, POLE[1] + dy, POLE_TOP) for dx in (-8, 8) for dy in (-8, 8)]
     return maps.build(floor, edge=WIDE_EDGE)
 
@@ -2387,7 +2387,7 @@ def test_a_short_move_to_is_one_path_that_ends_at_the_target_and_is_nearly_strai
 
 def test_a_far_move_to_curves_around_the_base_inside_the_reach_edge(clock: Clock) -> None:
     arm = FakeArm(pose=(300.0, -40.0, 100.0, 0.0))
-    workspace_map = pole_map(with_pole=False)
+    workspace_map = pole_map(has_pole=False)
     core = TeleopCore(arm, clock, workspace_map=workspace_map)
     path = planned(arm, core, x=-150, y=280, z=100, r=0)
 
@@ -2470,7 +2470,7 @@ def test_dry_run_logs_a_planned_paths_points(
     assert "move_path" in caplog.text and "point 0" in caplog.text
 
 
-# Review fixes for 030-01.
+# move_to edge cases: an unreadable or refused start, J1, the point cap, stop mid-path.
 
 
 def refused_move_to(arm: FakeArm, core: TeleopCore, **target: float) -> str:
@@ -2510,10 +2510,20 @@ def test_with_no_map_a_start_outside_the_z_range_is_refused(
     assert reason.startswith("start") and expected in reason
 
 
-def test_a_path_that_swings_a_joint_past_its_j1_limit_is_refused(clock: Clock) -> None:
-    # -150 deg to 150 deg the short way crosses 180 deg, behind the base: beyond J1's +-160.
+def test_a_move_behind_the_base_goes_the_long_way_round_the_front(clock: Clock) -> None:
+    # -150 deg to 150 deg: the short way crosses 180 deg, beyond J1's +-160; the long way passes.
     arm = FakeArm(pose=(-260.0, -150.0, 50.0, 0.0))
-    reason = refused_move_to(arm, TeleopCore(arm, clock), x=-260, y=150, z=50, r=0)
+    core = TeleopCore(arm, clock)
+    path = planned(arm, core, x=-260, y=150, z=50, r=0)
+    angles_deg = [math.degrees(math.atan2(y, x)) for x, y, *_ in path]
+    assert all(abs(angle) <= 160.0 for angle in angles_deg)
+    assert min(abs(angle) for angle in angles_deg) < 10.0  # it passed the front of the base
+    assert result_of(core) == ("move_to", "done", "")
+
+
+def test_a_target_past_the_j1_limit_is_refused_both_ways_round(clock: Clock) -> None:
+    arm = FakeArm(pose=(300.0, 0.0, 50.0, 0.0))
+    reason = refused_move_to(arm, TeleopCore(arm, clock), x=-296, y=52, z=50, r=0)  # 170 deg
     assert "J1" in reason and reason.startswith("point ")
 
 

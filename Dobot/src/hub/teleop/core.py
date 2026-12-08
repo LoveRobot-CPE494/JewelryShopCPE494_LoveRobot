@@ -233,14 +233,15 @@ def _format_position_mm(pose: Pose) -> str:
     return f"({pose[0]:.0f}, {pose[1]:.0f}, {pose[2]:.0f})"
 
 
-def _turns(start: Pose, target: Pose) -> list[float]:
-    """Angles (rad) the path may turn: the short way; exactly opposite ends add the other way."""
+def _turns_rad(start: Pose, target: Pose) -> list[float]:
+    # The short way round the base first, then the long way: the short way may cross J1's limit
+    # behind the base (or meet an obstacle) where the long way round the front passes.
     short_rad = (math.atan2(target[1], target[0]) - math.atan2(start[1], start[0]) + math.pi) % (
         math.tau
     ) - math.pi
-    if abs(abs(short_rad) - math.pi) < 1e-6:
-        return [short_rad, -short_rad]
-    return [short_rad]
+    if abs(short_rad) < 1e-9:
+        return [short_rad]  # no turn: the long way would be a full circle
+    return [short_rad, short_rad - math.copysign(math.tau, short_rad)]
 
 
 def _planned_path(start: Pose, target: Pose, turn_rad: float) -> list[Pose]:
@@ -789,7 +790,7 @@ class TeleopCore:
         if reason := self._point_refusal(start, is_start=True):
             raise RefusedError(f"start {_format_position_mm(start)}: {reason}; jog out first")
         first_reason: str | None = None
-        for turn_rad in _turns(start, target):  # only exactly opposite ends have a second way
+        for turn_rad in _turns_rad(start, target):
             points = _planned_path(start, target, turn_rad)
             reason = self._path_refusal(start, points)
             if reason is None:
@@ -842,11 +843,12 @@ class TeleopCore:
         for index, point in enumerate(points):
             if reason := self._point_refusal(point):
                 return f"point {index} {_format_position_mm(point)}: {reason}"
-        for index, (a, b) in enumerate(pairwise([start, *points])):
-            if reason := self._segment_refusal(a, b):
+        for index, (leg_start, leg_end) in enumerate(pairwise([start, *points])):
+            if reason := self._segment_refusal(leg_start, leg_end):
                 # Numbered as in move_path: segment 0 runs from point 0 to point 1.
                 name = "first leg" if index == 0 else f"segment {index - 1}"
-                return f"{name} {_format_position_mm(a)} to {_format_position_mm(b)}: {reason}"
+                ends = f"{_format_position_mm(leg_start)} to {_format_position_mm(leg_end)}"
+                return f"{name} {ends}: {reason}"
         return None
 
     def _segment_refusal(self, start: Pose, end: Pose) -> str | None:
