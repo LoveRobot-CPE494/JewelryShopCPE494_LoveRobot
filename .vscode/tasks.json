@@ -8,7 +8,7 @@
   "tasks": [
     {
       "label": "Robot: Start",
-      "detail": "Bridge on the Robot PC and pc_sender here, side by side",
+      "detail": "Bridge on the Robot PC and pc_sender here; exit Unity Play Mode first to free UDP 9001",
       "dependsOn": ["Robot: Find", "Robot: Bridge and Sender"],
       "dependsOrder": "sequence",
       "problemMatcher": []
@@ -48,8 +48,26 @@
       "problemMatcher": []
     },
     {
+      "label": "Robot: MovL (real arm)",
+      "detail": "Start the MovL Bridge on the Robot PC and enable the MG400; have someone at the physical E-stop",
+      "type": "process",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\Dobot\\scripts\\robot.ps1", "-Bridge", "-BridgeArgs", "--linear-follow --trace-follow"],
+      "presentation": { "panel": "dedicated", "group": "robot", "reveal": "always", "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Robot: MovL Dry Run (remote)",
+      "detail": "Start the MovL Bridge on the Robot PC in dry-run mode and log follow timing",
+      "type": "process",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\Dobot\\scripts\\robot.ps1", "-Bridge", "-BridgeArgs", "--dry-run --linear-follow --trace-follow"],
+      "presentation": { "panel": "dedicated", "group": "robot", "reveal": "always", "focus": true },
+      "problemMatcher": []
+    },
+    {
       "label": "Robot: Sender",
-      "detail": "pc_sender.py against the Robot PC; type enable first",
+      "detail": "pc_sender.py against the Robot PC; exit Unity Play Mode first to free UDP 9001, then type enable in Sender",
       "type": "process",
       "command": "powershell",
       "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\Dobot\\scripts\\robot.ps1", "-Sender"],
@@ -72,6 +90,16 @@
       "type": "process",
       "command": "${workspaceFolder}\\Dobot\\.venv\\Scripts\\python.exe",
       "args": ["teleop\\pc_sender.py"],
+      "options": { "cwd": "${workspaceFolder}\\Dobot" },
+      "presentation": { "panel": "dedicated", "reveal": "always", "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Robot: MovL Dry Run (this PC)",
+      "detail": "Run the MovL Bridge locally in dry-run mode; set the Robot Address to 127.0.0.1 and turn Automatic off",
+      "type": "process",
+      "command": "${workspaceFolder}\\Dobot\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "hub.teleop", "--dry-run", "--linear-follow", "--trace-follow"],
       "options": { "cwd": "${workspaceFolder}\\Dobot" },
       "presentation": { "panel": "dedicated", "reveal": "always", "focus": true },
       "problemMatcher": []

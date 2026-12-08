@@ -498,6 +498,8 @@ class TeleopCore:
         workspace_map: WorkspaceMap | None = None,
         pack_settings: pack.PackSettings | None = None,
         dry_run: bool = False,
+        linear_follow: bool = False,
+        trace_follow: bool = False,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
@@ -509,6 +511,8 @@ class TeleopCore:
         included; the reach band still refuses while `arm.is_reach_checked` is False.
         `pack_settings` names the CSV Points File `pack` reads and the waits (ADR-0041).
         A dry run never writes the file, and may pack from an unknown arm pose.
+        Linear follow uses checked MovL paths for headset poses.
+        Follow tracing logs host-side timing for each motion call.
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
@@ -521,12 +525,15 @@ class TeleopCore:
         self._speed = speed_percent
         self._pack = pack_settings
         self._is_dry_run = dry_run
+        self._linear_follow = linear_follow
+        self._trace_follow = trace_follow
         self._running: _Running | None = None  # one Preset at a time
         self._is_speed_capped = False
         # receive() runs on the shell's UDP thread, tick() on its control loop: deque appends
         # and pops and one reference assignment are atomic, so no lock is needed.
         self._events: deque[dict[str, Any]] = deque()
         self._latest_pose: tuple[dict[str, Any], float] | None = None
+        self._follow_generation = 0  # release/stop invalidates a pose being planned
         self._is_engaged = False  # headset poses are followed only after engage
         self._is_stopped = False  # after stop nothing moves until resume or the next engage
         self._is_disabled = False  # after disable nothing moves until enable
@@ -555,18 +562,20 @@ class TeleopCore:
             logger.warning("[UDP] non-object message skipped: %r", data[:60])
             return
         kind = message.get("type")
+        if kind in ("release", "stop"):
+            self._follow_generation += 1
+            self._latest_pose = None
         if kind == "stop":
             self._emergency_stop()  # at once: it must cut in while a move is running
         if kind == "pose":
             self._latest_pose = (message, self._clock())
         else:
-            if kind in ("release", "stop"):
-                self._latest_pose = None
             # stop is queued too, so an engage queued before it cannot undo it.
             self._events.append(message)
 
     def tick(self) -> None:
         """Run the queued events, then follow the newest pose if it is fresh."""
+        generation = self._follow_generation
         while self._events:
             event = self._events.popleft()
             reason = self._safe(self._handle_event, event)
@@ -577,8 +586,8 @@ class TeleopCore:
             )
         pose = self._latest_pose
         if pose and self._clock() - pose[1] < STALE_S:
-            reason = self._safe(self._follow, pose[0])
-            if reason == REASON_DRAG_MODE:  # the other refusals of a pose are not reported
+            reason = self._safe(lambda message: self._follow(message, pose[1], generation), pose[0])
+            if reason and (self._linear_follow or reason == REASON_DRAG_MODE):
                 self._last_result = ("pose", "refused", reason)
         name = self._running.kind if self._running else "preset"
         reason = self._safe(self._step_preset, {"type": "preset"})
@@ -1277,11 +1286,15 @@ class TeleopCore:
             z_mm + (step_mm if axis == "z" else 0),
             r_deg,
         )
+        self._move_planned(*self._raise_to_floor((x_mm, y_mm, z_mm, r_deg)))
+
+    def _raise_to_floor(self, target: Pose) -> Pose:
         if self._workspace_map is not None:
-            floor_mm = self._workspace_map.floor_height(x_mm, y_mm)
-            if floor_mm is not None and z_mm < floor_mm:
-                z_mm = floor_mm
-        self._move_planned(x_mm, y_mm, z_mm, r_deg)
+            x, y, z, r = target
+            floor_mm = self._workspace_map.floor_height(x, y)
+            if floor_mm is not None and z < floor_mm:
+                return x, y, floor_mm, r
+        return target
 
     def _map_controller_to_robot(
         self, x_m: float, y_m: float, z_m: float
@@ -1300,10 +1313,13 @@ class TeleopCore:
         x0_mm, y0_mm, z0_mm = self._robot_origin_mm
         return x0_mm + forward_mm, y0_mm + left_mm, z0_mm + up_mm
 
-    def _follow(self, message: dict[str, Any]) -> None:
+    def _follow(self, message: dict[str, Any], received_at: float, generation: int) -> None:
         if self._is_stopped or self._is_disabled or self._running:
             return
-        if message.get("frame", "robot") == "headset":
+        started_at = self._clock()
+        is_headset = message.get("frame", "robot") == "headset"
+        linear = self._linear_follow and is_headset
+        if is_headset:
             if not self._is_engaged:
                 return  # Grip not held: the Deadman
             x, y, z = self._map_controller_to_robot(
@@ -1314,15 +1330,18 @@ class TeleopCore:
             x, y, z = float(message["x"]), float(message["y"]), float(message["z"])
             r = float(message.get("r", 0))
         target = self._bounded(x, y, z, r)
+        if linear:
+            target = self._raise_to_floor(target)
 
         previous = self._filtered
-        filtered = (
+        smoothed = (
             target
             if previous is None
             else tuple(
                 SMOOTHING * p + (1 - SMOOTHING) * t for p, t in zip(previous, target, strict=True)
             )
         )
+        filtered = self._raise_to_floor(smoothed) if linear else smoothed
         # The map checks the filtered pose, the one that would be sent. A refused one is
         # skipped, and the filter stays where it was, so it never drifts toward it.
         reason = self._map_refusal(filtered)
@@ -1331,9 +1350,6 @@ class TeleopCore:
                 logger.warning("[refused] pose: %s", reason)
             self._last_result = ("pose", "refused", reason)
         else:
-            self._filtered = filtered
-            if self._last_result[:2] == ("pose", "refused"):
-                self._last_result = ("pose", "done", "")
             last = self._last_sent
             if (
                 last is None
@@ -1348,11 +1364,36 @@ class TeleopCore:
                     self._end_engage()
                     self._restart_motion()
                     raise
+                points = self._plan(filtered) if linear else None
+                if generation != self._follow_generation or self._clock() - received_at >= STALE_S:
+                    return
                 self._last_sent = filtered  # set first: a target that errors is not resent
-                self._arm.move_to(*filtered)
+                self._send_follow_move(filtered, points, received_at, started_at)
+            self._filtered = smoothed
+            if self._last_result[:2] == ("pose", "refused"):
+                self._last_result = ("pose", "done", "")
 
-        if "grip" in message and self._is_engaged:  # the pump works only while Engaged
+        if "grip" in message and self._is_engaged and generation == self._follow_generation:
             self._set_pump(_on_off_mode(_number(message["grip"])))
+
+    def _send_follow_move(
+        self, target: Pose, points: Sequence[Pose] | None, received_at: float, started_at: float
+    ) -> None:
+        motion_at = self._clock()
+        try:
+            if points is None:
+                self._arm.move_to(*target)
+            else:
+                self._arm.move_path(points)
+        finally:
+            if self._trace_follow:
+                logger.info(
+                    "[follow] mode=%s pose_age_ms=%.1f prepare_ms=%.1f arm_call_ms=%.1f",
+                    "MovJ" if points is None else "MovL",
+                    1000 * (started_at - received_at),
+                    1000 * (motion_at - started_at),
+                    1000 * (self._clock() - motion_at),
+                )
 
     def _safe(
         self, handler: Callable[[dict[str, Any]], None], message: dict[str, Any]

@@ -325,6 +325,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Workspace Map file (JSON); missing or bad: the estimated clamps",
     )
     parser.add_argument("--dry-run", action="store_true", help="no arm: log each command")
+    parser.add_argument(
+        "--linear-follow",
+        action="store_true",
+        help="use checked MovL paths for headset poses during Engage",
+    )
+    parser.add_argument(
+        "--trace-follow",
+        action="store_true",
+        help="log pose age, preparation time and arm call time for each follow move",
+    )
     parser.add_argument("--beacon-ip", help="LAN address to announce (default: auto-picked)")
     parser.add_argument(
         "--suck-do", type=int, default=PUMP_SUCK_DO, help="the pump's suck output (DO number)"
@@ -424,6 +434,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             args.bow_wait_ms,
         ),
         dry_run=args.dry_run,
+        linear_follow=args.linear_follow,
+        trace_follow=args.trace_follow,
     )
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

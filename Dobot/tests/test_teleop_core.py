@@ -1763,6 +1763,55 @@ def send_headset_pose(core: TeleopCore, right_m: float, **extra: object) -> None
     core.tick()
 
 
+def test_linear_follow_sends_a_checked_path_along_the_floor(clock: Clock) -> None:
+    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))
+    core = TeleopCore(arm, clock, workspace_map=maps.box_map(), linear_follow=True)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    send(core, type="pose", frame="headset", x=-0.01, y=0.98, z=0.3)
+    core.tick()
+
+    assert arm.moves == []
+    assert arm.ends == [approx((300.0, 80.0, maps.TABLE_Z, 0.0))]
+
+
+@pytest.mark.parametrize("event", ["release", "stop"])
+def test_linear_follow_drops_a_path_if_cancelled_while_planning(clock: Clock, event: str) -> None:
+    class ArmDuringPlanning(FakeArm):
+        def get_pose(self) -> Sequence[float] | None:
+            if cancel:
+                send(core, type=event)
+            return super().get_pose()
+
+    cancel = False
+    arm = ArmDuringPlanning(pose=(300.0, 70.0, 50.0, 0.0))
+    core = TeleopCore(arm, clock, linear_follow=True)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    core.tick()
+    cancel = True
+    send_headset_pose(core, -0.02)
+    core.tick()
+
+    assert arm.paths == []
+    assert arm.moves == []
+
+
+def test_follow_trace_reports_pose_age_and_time_in_arm_call(
+    clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    class SlowArm(FakeArm):
+        def move_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+            super().move_to(x_mm, y_mm, z_mm, r_deg)
+            clock.now += 0.125
+
+    core = TeleopCore(SlowArm(), clock, trace_follow=True)
+    send(core, type="pose", frame="robot", x=300.0, y=0.0, z=50.0)
+    clock.now = 0.025
+    with caplog.at_level(logging.INFO):
+        core.tick()
+
+    assert "mode=MovJ pose_age_ms=25.0 prepare_ms=0.0 arm_call_ms=125.0" in caplog.text
+
+
 def test_with_a_map_a_refused_engage_target_is_not_sent_and_reports_the_reason(
     clock: Clock,
 ) -> None:

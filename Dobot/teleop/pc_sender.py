@@ -8,6 +8,7 @@ pc_sender.py  —  ส่งค่าทดสอบไปที่ Teleop Bridg
 """
 
 import argparse
+import errno
 import json
 import math
 import socket
@@ -76,7 +77,16 @@ def main():
     a = ap.parse_args()
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind(("0.0.0.0", a.status_port))       # Bridge ส่ง Robot Status กลับมาที่พอร์ตนี้
+    try:
+        sock.bind(("0.0.0.0", a.status_port))   # Bridge ส่ง Robot Status กลับมาที่พอร์ตนี้
+    except OSError as error:
+        sock.close()
+        if error.errno == errno.EADDRINUSE or getattr(error, "winerror", None) == 10048:
+            raise SystemExit(
+                f"[sender] Robot Status UDP port {a.status_port} is already in use. "
+                "Exit Unity Play Mode or close the other Sender, then run this task again."
+            ) from None
+        raise
     dest = (a.host, a.port)
     latest = {}
     waiting = threading.Event()                      # set ระหว่าง input(): status ที่มาตอนนั้นต้องพิมพ์ prompt ใหม่

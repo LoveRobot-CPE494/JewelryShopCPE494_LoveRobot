@@ -14,6 +14,19 @@ python -m hub.teleop --dry-run          # no arm: logs each command instead
 python -m hub.teleop --ip 192.168.1.6   # the real arm (--port 9000, --speed 30 by default)
 ```
 
+To compare headset follow modes, run these separately with the same input:
+
+```powershell
+python -m hub.teleop --dry-run --trace-follow
+python -m hub.teleop --dry-run --trace-follow --linear-follow
+```
+
+`--linear-follow` uses checked Planned Paths (MovL) during Engage and raises targets to the
+Workspace Map floor when needed. It waits for the path to complete before sending another.
+`--trace-follow` logs time from pose receipt to follow, preparation time, and time in the arm
+call. Dry-run logs measure Bridge work. Actual movement and stopping times require the real
+arm with the [remote-run safety rule](../Docs/lan/LAN_SETUP.md#1-remote-run-safety-rule-read-first).
+
 `--suck-do 9` and `--blow-do 10` (the defaults) name the pump's digital outputs; the Bridge refuses to start when they are equal.
 
 `--conveyor-do 2` (the default) names the conveyor's output and must differ from both pump outputs; `--conveyor-max-s 30` (the default, more than 0) is how long the conveyor runs after an On before the Bridge switches it off.
