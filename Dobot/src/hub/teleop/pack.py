@@ -245,6 +245,10 @@ def write_full(path: Path, full: bool, only: tuple[str, int] | None = None) -> N
             changed += 1
     if only is not None and not changed:
         raise PackError(f"{only[0]} {only[1]} is no longer in the points file")
+    _write_rows(path, fieldnames, rows, raw)
+
+
+def _write_rows(path: Path, fieldnames: list[str], rows: list[dict[str, str]], raw: bytes) -> None:
     text = io.StringIO(newline="")
     ending = "\r\n" if b"\r\n" in raw else "\n"
     writer = csv.DictWriter(text, fieldnames=fieldnames or list(COLUMNS), lineterminator=ending)
@@ -252,3 +256,50 @@ def write_full(path: Path, full: bool, only: tuple[str, int] | None = None) -> N
     writer.writerows(rows)
     bom = codecs.BOM_UTF8 if raw.startswith(codecs.BOM_UTF8) else b""
     _swap_in(path, bom + text.getvalue().encode())
+
+
+def taught_poses(path: Path) -> list[tuple[str, int | None, str, Pose]]:
+    """Return (kind, id, name, pose) of each row with readable numbers; [] for a missing file.
+
+    Unlike `load_points` it checks nothing else, so it works on a half-taught file.
+    """
+    if not path.exists():
+        return []
+    found = []
+    for cells in _read_rows(path)[1]:
+        try:
+            pose = tuple(float(cells[column]) for column in ("x", "y", "z", "r"))
+        except ValueError:
+            continue
+        found.append(
+            (cells["kind"].strip(), _int_or_none(cells["id"]), cells["name"].strip(), pose)
+        )
+    return found
+
+
+def save_taught(path: Path, kind: str, point_id: int | None, default_name: str, pose: Pose) -> None:
+    """Teach one point (teach mode, ADR-0041): set x, y, z, r of its row, or append a new row.
+
+    A row already there keeps its name, `full`, every other cell and every other row as written;
+    a new row gets `default_name` and `full` 1 (gem and bow rows only). A missing file is created.
+    Re-reads the file, so a person's edit since the last mark is kept.
+    """
+    fieldnames, rows, raw = _read_rows(path) if path.exists() else (list(COLUMNS), [], b"")
+    cells = next(
+        (
+            row
+            for row in rows
+            if row["kind"].strip() == kind
+            and (kind not in _TRAYS or _int_or_none(row["id"]) == point_id)
+        ),
+        None,
+    )
+    if cells is None:
+        cells = dict.fromkeys(fieldnames, "")
+        cells.update(kind=kind, id="" if point_id is None else str(point_id), name=default_name)
+        if kind in _TRAYS:
+            cells["full"] = "1"
+        rows.append(cells)
+    for column, value in zip(("x", "y", "z", "r"), pose, strict=True):
+        cells[column] = repr(round(value, 2))
+    _write_rows(path, fieldnames, rows, raw)

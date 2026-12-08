@@ -23,6 +23,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from hub.dashboard import TcpDashboard
+from hub.teleop import teach
 from hub.teleop.beacon import start_beacon
 from hub.teleop.core import (
     CONVEYOR_DO,
@@ -43,7 +44,13 @@ from hub.teleop.core import (
     load_presets,
 )
 from hub.teleop.mg400_arm import MG400Arm
-from hub.teleop.pack import DEFAULT_TRANSIT_Z_MM, DEFAULT_WAIT_MS, PackSettings
+from hub.teleop.pack import (
+    DEFAULT_TRANSIT_Z_MM,
+    DEFAULT_WAIT_MS,
+    PackError,
+    PackSettings,
+    check_writable,
+)
 from hub.teleop.record_map import MapRecorder, run_keys
 from hub.teleop.workspace_map import WorkspaceMap, WorkspaceMapError, load_map_file
 
@@ -313,7 +320,21 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_true",
         help="with --record-map, do not open the coverage plot window (e.g. over SSH)",
     )
+    parser.add_argument(
+        "--teach",
+        nargs="?",
+        const="",
+        metavar="POINT",
+        help="teach the Points File (--points) from console keys while Teleop runs; with POINT"
+        f" ({', '.join(teach.POINT_NAMES)}) teach only that one again (ADR-0041)",
+    )
     args = parser.parse_args(argv)
+    if args.teach is not None:
+        args.teach = args.teach.lower()
+        if args.teach and args.teach not in teach.POINT_NAMES:
+            parser.error(f"--teach {args.teach!r}: use one of {', '.join(teach.POINT_NAMES)}")
+        if args.record_map:
+            parser.error("--teach and --record-map both read the console keys: use one")
     if args.suck_do == args.blow_do:
         parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
     if args.conveyor_do in (args.suck_do, args.blow_do):
@@ -327,6 +348,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         try:
             load_map_file(args.record_map)  # fail before the arm is enabled
         except WorkspaceMapError as error:
+            parser.error(str(error))
+
+    if args.teach is not None and args.points.exists():
+        try:
+            check_writable(args.points)  # fail before the arm is enabled
+        except PackError as error:
             parser.error(str(error))
 
     workspace_map = load_workspace_map_or_warn(args.workspace_map)  # before the arm connects
@@ -375,6 +402,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             start_map_plot(args.record_map)
         threading.Thread(
             target=run_keys, args=(recorder, _thread.interrupt_main), daemon=True
+        ).start()
+    if args.teach is not None:  # Q, or the last point, stops the Bridge like Ctrl+C
+        teacher = teach.Teacher(arm, args.points, core.pack_point_refusal, only=args.teach or None)
+        threading.Thread(
+            target=teach.run_keys, args=(teacher, _thread.interrupt_main), daemon=True
         ).start()
     stop_beacon = start_beacon(args.port, args.ip, args.beacon_ip)
     try:

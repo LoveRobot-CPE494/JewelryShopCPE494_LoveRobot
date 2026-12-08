@@ -769,9 +769,12 @@ class TeleopCore:
         self._running = _Running(preset, kind=kind, of=of)
         logger.info("[%s] %d %s started", kind, preset.id, preset.name)
 
-    def _pack_point_refusal(self, target: Pose) -> str | None:
-        # A pack point is refused, never clamped (ADR-0041): with no map the reach band, Z and R
-        # limits refuse it; with a map the map does, as for a move_to.
+    def pack_point_refusal(self, target: Pose) -> str | None:
+        """Return why `pack` refuses this point (teach mode warns with it), or None.
+
+        A pack point is refused, never clamped (ADR-0041): with no map the reach band, Z and R
+        limits refuse it; with a map the map does, as for a move_to.
+        """
         _check_finite(*target)
         if not R_MIN_DEG <= target[3] <= R_MAX_DEG:  # with a map too: a move clamps R
             return f"r={target[3]:g} is outside {R_MIN_DEG:g} to {R_MAX_DEG:g} deg"
@@ -813,7 +816,7 @@ class TeleopCore:
         try:
             points = pack.load_points(settings.points_file)
             pack.check_geometry(
-                points, settings.transit_z_mm, self._pack_point_refusal, self._segment_refusal
+                points, settings.transit_z_mm, self.pack_point_refusal, self._segment_refusal
             )
             gems = pack.pick_gems(points, wanted)
             if not self._is_dry_run:
