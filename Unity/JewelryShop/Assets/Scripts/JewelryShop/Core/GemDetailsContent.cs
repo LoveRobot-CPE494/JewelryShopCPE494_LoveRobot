@@ -160,7 +160,7 @@ namespace JewelryShop.Core
                 FormatCarat(carat) + " ct");
         }
 
-        private static string FormatCarat(float carat) =>
+        internal static string FormatCarat(float carat) =>
             carat.ToString("0.##", CultureInfo.InvariantCulture);
     }
 }

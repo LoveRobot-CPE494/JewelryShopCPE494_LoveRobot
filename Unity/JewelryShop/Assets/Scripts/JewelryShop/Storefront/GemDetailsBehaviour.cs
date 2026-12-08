@@ -13,7 +13,9 @@ namespace JewelryShop.Storefront
     /// <summary>Shows and positions Gem Details for the held Gem Model (ADR-0031).</summary>
     public class GemDetailsBehaviour : MonoBehaviour
     {
-        private const float GemClearanceM = 0.07f;
+        /// <summary>Gap between the held Gem and a side panel's near edge (m); shared with
+        /// the Jewelry Ideas Panel.</summary>
+        public const float GemClearanceM = 0.07f;
         private const float SideFadeSeconds = 0.1f;
 
         [SerializeField] private XRBaseInteractor _interactor;
