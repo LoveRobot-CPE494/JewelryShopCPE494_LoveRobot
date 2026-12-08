@@ -1159,16 +1159,6 @@ namespace JewelryShop.ShortcutConfig
                     ""interactions"": """",
                     ""initialStateCheck"": true,
                     ""priority"": 0
-                },
-                {
-                    ""name"": ""AnyButton"",
-                    ""type"": ""Button"",
-                    ""id"": ""59d98dd3-f52c-4fd9-a1ce-50b1efc7b4de"",
-                    ""expectedControlType"": ""Button"",
-                    ""processors"": """",
-                    ""interactions"": """",
-                    ""initialStateCheck"": true,
-                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -1433,72 +1423,6 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""LeftHandMenuStick"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""9fd31ad6-dccf-4163-aabd-bac9223047d3"",
-                    ""path"": ""<XRController>{RightHand}/{MenuButton}"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": ""XR"",
-                    ""action"": ""AnyButton"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""69fa0841-94f3-44da-9620-175be4cf04bb"",
-                    ""path"": ""<XRController>{LeftHand}/primaryButton"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": ""XR"",
-                    ""action"": ""AnyButton"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""2d4b0f1d-3b4c-4f83-8af3-3d138d1b9baa"",
-                    ""path"": ""<XRController>{LeftHand}/secondaryButton"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": ""XR"",
-                    ""action"": ""AnyButton"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""6d893e90-927f-4fc9-9f78-36253a3a2209"",
-                    ""path"": ""<XRController>{LeftHand}/{TriggerButton}"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": ""XR"",
-                    ""action"": ""AnyButton"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""c7526c77-8713-429b-b8bb-6c0c0b7d5077"",
-                    ""path"": ""<XRController>{LeftHand}/{GripButton}"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": ""XR"",
-                    ""action"": ""AnyButton"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""6fd5bb3a-fa9b-4bf9-8f71-e6744237ce20"",
-                    ""path"": ""<XRController>{LeftHand}/{MenuButton}"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": ""XR"",
-                    ""action"": ""AnyButton"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -6922,7 +6846,6 @@ namespace JewelryShop.ShortcutConfig
             m_Teleop_Engage = m_Teleop.FindAction("Engage", throwIfNotFound: true);
             m_Teleop_LeftHandMenuToggle = m_Teleop.FindAction("LeftHandMenuToggle", throwIfNotFound: true);
             m_Teleop_LeftHandMenuStick = m_Teleop.FindAction("LeftHandMenuStick", throwIfNotFound: true);
-            m_Teleop_AnyButton = m_Teleop.FindAction("AnyButton", throwIfNotFound: true);
             // Controller Model
             m_ControllerModel = asset.FindActionMap("Controller Model", throwIfNotFound: true);
             m_ControllerModel_LeftGripPosition = m_ControllerModel.FindAction("Left Grip Position", throwIfNotFound: true);
@@ -7811,7 +7734,6 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Teleop_Engage;
         private readonly InputAction m_Teleop_LeftHandMenuToggle;
         private readonly InputAction m_Teleop_LeftHandMenuStick;
-        private readonly InputAction m_Teleop_AnyButton;
         /// <summary>
         /// Provides access to input actions defined in input action map "Teleop".
         /// </summary>
@@ -7867,10 +7789,6 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Teleop/LeftHandMenuStick".
             /// </summary>
             public InputAction @LeftHandMenuStick => m_Wrapper.m_Teleop_LeftHandMenuStick;
-            /// <summary>
-            /// Provides access to the underlying input action "Teleop/AnyButton".
-            /// </summary>
-            public InputAction @AnyButton => m_Wrapper.m_Teleop_AnyButton;
             /// <summary>
             /// Provides access to the underlying input action map instance.
             /// </summary>
@@ -7930,9 +7848,6 @@ namespace JewelryShop.ShortcutConfig
                 @LeftHandMenuStick.started += instance.OnLeftHandMenuStick;
                 @LeftHandMenuStick.performed += instance.OnLeftHandMenuStick;
                 @LeftHandMenuStick.canceled += instance.OnLeftHandMenuStick;
-                @AnyButton.started += instance.OnAnyButton;
-                @AnyButton.performed += instance.OnAnyButton;
-                @AnyButton.canceled += instance.OnAnyButton;
             }
 
             /// <summary>
@@ -7977,9 +7892,6 @@ namespace JewelryShop.ShortcutConfig
                 @LeftHandMenuStick.started -= instance.OnLeftHandMenuStick;
                 @LeftHandMenuStick.performed -= instance.OnLeftHandMenuStick;
                 @LeftHandMenuStick.canceled -= instance.OnLeftHandMenuStick;
-                @AnyButton.started -= instance.OnAnyButton;
-                @AnyButton.performed -= instance.OnAnyButton;
-                @AnyButton.canceled -= instance.OnAnyButton;
             }
 
             /// <summary>
@@ -11348,13 +11260,6 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnLeftHandMenuStick(InputAction.CallbackContext context);
-            /// <summary>
-            /// Method invoked when associated input action "AnyButton" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
-            /// </summary>
-            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
-            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
-            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
-            void OnAnyButton(InputAction.CallbackContext context);
         }
         /// <summary>
         /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Controller Model" which allows adding and removing callbacks.

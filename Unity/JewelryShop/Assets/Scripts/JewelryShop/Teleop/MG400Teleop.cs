@@ -78,13 +78,6 @@ public class MG400Teleop : MonoBehaviour
     [Header("แสดงสถานะ (ไม่ใส่ก็ได้)")]
     public TMPro.TMP_Text statusText;
 
-    [Tooltip("The Teleop HUD (#239). Without it there is no HUD Boot, so A is never held back by "
-        + "an invisible boot; a warning says so.")]
-    [SerializeField] private TeleopHudPanel _hud;
-
-    [Tooltip("Boot chime and HUD Notice sounds. Optional: without it the HUD is silent.")]
-    [SerializeField] private HudAudio _hudAudio;
-
     const int FallbackTeleopPort = 9000;
     private const float EngagePulseAmplitude = 0.4f;
     private const float EngagePulseSeconds = 0.1f;
@@ -96,7 +89,6 @@ public class MG400Teleop : MonoBehaviour
     readonly TeleopTarget target = new TeleopTarget();
     readonly TeleopSendTracker sendTracker = new TeleopSendTracker();
     private readonly TeleopSession _session = new TeleopSession();
-    private readonly HudNotices _notices = new HudNotices();
 
     /// <summary>Clock for the "has sent" window (tests may swap it).</summary>
     public Func<double> Clock { get; set; } = () => Time.realtimeSinceStartupAsDouble;
@@ -190,39 +182,6 @@ public class MG400Teleop : MonoBehaviour
         Retarget();
         WireHandMenu();
         WireLeftHandMenu();
-        StartHud();
-    }
-
-    // HUD Boot on every entry to AR Mode (this scene): A waits for it, B never does (#239).
-    private void StartHud()
-    {
-        if (_hud == null)
-        {
-            Debug.LogWarning("[MG400] no Teleop HUD wired: no HUD Boot, and Engage is not "
-                + "gated by it.", this);
-            return;
-        }
-        _notices.Raised += OnNoticeRaised;
-        _session.StartBoot(Time.unscaledTimeAsDouble);
-        if (_hudAudio != null) _hudAudio.PlayBoot();
-    }
-
-    private void OnNoticeRaised(HudNoticeKind kind)
-    {
-        if (_hudAudio != null) _hudAudio.PlayNotice(kind);
-    }
-
-    // The HUD only renders: this builds its state from the session and the Robot Panel.
-    private void UpdateHud()
-    {
-        if (_hud == null) return;
-        var now = Time.unscaledTimeAsDouble;
-        var robot = _leftHandMenu != null && _leftHandMenu.Menu != null
-            ? _leftHandMenu.Status : new RobotPanelView();   // no panel = link never alive
-        var mode = _rightHandMenu != null ? _rightHandMenu.Mode : AppMode.Ar;
-        var state = _session.HudState(robot, mode, now);
-        if (!state.IsBooting) _notices.Observe(state, now);   // no Notices under the boot
-        _hud.Render(state, _notices.Active);
     }
 
     private void WireLeftHandMenu()
@@ -326,7 +285,6 @@ public class MG400Teleop : MonoBehaviour
 
         SetStatus(Describe());
         if (statusText) statusText.text = status;
-        UpdateHud();
     }
 
     private TeleopFrame ReadFrame()
@@ -347,12 +305,6 @@ public class MG400Teleop : MonoBehaviour
             IsPoseDegraded = IsPoseDegraded(),
         };
         _isRecentered = _isBoundaryChanged = false;
-        // Every button on both Controllers skips the HUD Boot. AnyButton holds the ones no other
-        // action binds (a binding is never shared); the stick clicks are the two menu toggles.
-        frame.IsAnyButtonHeld = IsHeld(shortcuts.Teleop.AnyButton) || frame.IsEngageHeld
-            || frame.IsStopHeld || frame.IsTriggerHeld || frame.IsGripHeld || frame.IsHomeHeld
-            || IsHeld(shortcuts.Teleop.HandMenuToggle)
-            || IsHeld(shortcuts.Teleop.LeftHandMenuToggle);
         if (IsTracked() && TryGetPosition(out var pos))
         {
             frame.IsTracked = true;

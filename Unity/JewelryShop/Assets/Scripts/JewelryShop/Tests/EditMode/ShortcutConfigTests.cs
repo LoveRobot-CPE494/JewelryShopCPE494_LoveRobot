@@ -169,7 +169,7 @@ namespace JewelryShop.Tests
         }
 
         [TestCase("Storefront", 10)]
-        [TestCase("Teleop", 12)]
+        [TestCase("Teleop", 11)]
         [TestCase("Controller Model", 6)]
         public void SceneMap_HasNoOtherActions(string map, int count)
         {
