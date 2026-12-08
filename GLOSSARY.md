@@ -194,13 +194,17 @@ _Avoid_: over-the-shoulder camera
 The one Input System asset that defines every key, mouse input and Controller button in every scene, with one action map per scene, plus the copied XRI maps and one for the Controller model. Each action has a keyboard or mouse binding, and an XR binding when it is used in the headset. See [ADR-0028](Docs/adr/0028-single-shortcut-config.md)
 _Avoid_: keymap, hotkeys file, key bindings
 
-**Staff Room**:
-The staff area inside the shop, where the Staff Avatar waits while no Staff Call is being served. The Customer can see it from the Storefront. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
-_Avoid_: back office, backstage
+**Staff Rest Area**:
+The Staff's resting place outside the shop, behind the Staff Door, where the Staff Avatar starts and goes back to after Hang Up. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
+_Avoid_: Staff Room, back office, backstage
 
 **Staff Door**:
-The spot beside the Staff Room where Answer warps the Staff Avatar. It is not a door that opens
+The door at the back of the shop between the Storefront and the Staff Rest Area. It opens by itself for the Staff Avatar and closes again behind it
 _Avoid_: back door
+
+**Serving Spot**:
+The place in the Storefront where the Staff Avatar runs on Answer when it is not already in the Storefront
+_Avoid_: door point, staff spot
 
 **Front Door**:
 The glass door between the Storefront and the Street. It opens by itself for the Customer or the Staff Avatar and closes again behind them
@@ -211,7 +215,7 @@ The one block of road outside the Front Door, where the Customer and the Staff A
 _Avoid_: outside, city, exterior
 
 **Decor**:
-Everything in the Storefront, the Staff Room and the Street that is only there to look at and is never picked up. Decorative jewelry is never a Gem Model and stays out of the Customer's reach, except the two shelf crystals, which are only never grabbable
+Everything in the Storefront, the Staff Rest Area and the Street that is only there to look at and is never picked up. Decorative jewelry is never a Gem Model and stays out of the Customer's reach, except the two shelf crystals, which are only never grabbable
 _Avoid_: props, decoration
 
 **Customer Avatar**:
