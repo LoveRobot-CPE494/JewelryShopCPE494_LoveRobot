@@ -276,6 +276,7 @@ namespace JewelryShop.Tests
             Assert.That(v.ShoulderBackMaxMeters, Is.EqualTo(1.5f));
             Assert.That(v.ThirdPersonMinMeters, Is.EqualTo(1.2f));
             Assert.That(v.ThirdPersonMaxMeters, Is.EqualTo(2.5f));
+            Assert.That(v.ThirdPersonStartMeters, Is.EqualTo(2.5f));
             Assert.That(v.ZoomStepMeters, Is.EqualTo(0.1f));
             Assert.That(v.ShoulderHeightMeters, Is.EqualTo(0f));
             Assert.That(warnings, Is.Empty);
@@ -319,6 +320,7 @@ namespace JewelryShop.Tests
             var s = CameraSettings.Defaults;
             s.ThirdPersonMinMeters = 1.5f;
             s.ThirdPersonMaxMeters = 1.5f; // equal ends: zoom is simply fixed
+            s.ThirdPersonStartMeters = 1.5f;
             s.ShoulderBackMinMeters = 0.6f;
             s.ShoulderBackMaxMeters = 2f;
             s.ZoomStepMeters = 0.25f;
@@ -330,6 +332,46 @@ namespace JewelryShop.Tests
             Assert.That(v.ShoulderBackMaxMeters, Is.EqualTo(2f));
             Assert.That(v.ZoomStepMeters, Is.EqualTo(0.25f));
             Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
+        public void CameraZoom_ThirdPersonStartInsideAWiderRange_IsKept()
+        {
+            var s = CameraSettings.Defaults;
+            s.ThirdPersonMinMeters = 0.8f;
+            s.ThirdPersonMaxMeters = 4.5f;
+            s.ThirdPersonStartMeters = 2.5f;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.ThirdPersonStartMeters, Is.EqualTo(2.5f));
+            Assert.That(warnings, Is.Empty);
+        }
+
+        [TestCase(4f, 2.5f)] // past the widest: pulled in to Max
+        [TestCase(1f, 1.2f)] // under the closest: pushed out to Min
+        public void CameraZoom_ThirdPersonStartOutsideTheRange_IsClampedWithAWarning(
+            float start, float expected)
+        {
+            var s = CameraSettings.Defaults;
+            s.ThirdPersonStartMeters = start;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.ThirdPersonStartMeters, Is.EqualTo(expected));
+            Assert.That(warnings, Has.Count.EqualTo(1));
+            Assert.That(warnings[0], Does.Contain("ThirdPersonStartMeters"));
+        }
+
+        [TestCase(0f)] // an asset saved before the field existed
+        [TestCase(float.NaN)]
+        public void CameraZoom_ThirdPersonStartUnsetOrNaN_UsesTheDefaultWithAWarning(float start)
+        {
+            var s = CameraSettings.Defaults;
+            s.ThirdPersonStartMeters = start;
+            var warnings = new List<string>();
+            var v = s.Validated(warnings);
+            Assert.That(v.ThirdPersonStartMeters, Is.EqualTo(2.5f));
+            Assert.That(warnings, Has.Count.EqualTo(1));
+            Assert.That(warnings[0], Does.Contain("ThirdPersonStartMeters"));
         }
 
         [Test]

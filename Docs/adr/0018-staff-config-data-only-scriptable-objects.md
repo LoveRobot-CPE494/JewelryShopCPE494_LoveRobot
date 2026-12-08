@@ -58,7 +58,8 @@ Decided:
     - Side and back read 0 on an older asset and get the default with a warning; height accepts 0.
   - The mouse wheel zooms Third Person (orbit radius `ThirdPersonMinMeters` 1.2 to
     `ThirdPersonMaxMeters` 2.5) and both Shoulder Views (one shared back offset) by `ZoomStepMeters`
-    (0.1) per notch (#529). The scene starts at both wide ends; V and respawn keep each requested
+    (0.1) per notch (#529). Third Person starts at `ThirdPersonStartMeters` (2.5, kept inside its
+    range) and the shoulders at their wide end; V and respawn keep each requested
     distance; First Person and the pointer over UI ignore the wheel. Walls still pull the camera in,
     and it returns to the requested distance once clear.
     - Each end must lie in 0.5–10 m and the step in 0.01–1 m; 0, NaN or out-of-range values get the

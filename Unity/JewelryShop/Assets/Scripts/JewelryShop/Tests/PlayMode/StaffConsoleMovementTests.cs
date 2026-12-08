@@ -774,9 +774,9 @@ namespace JewelryShop.Tests
 
         // The camera starts at CameraStart, behind Cheryll toward -z. Wall faces: z = -2 and -2.5.
         private static readonly Vector3 CameraStart = new Vector3(0f, 2f, -3f);
-        // A fresh scene zooms to the widest Third-Person radius along that same direction.
+        // A fresh scene zooms to the Third-Person start radius along that same direction.
         private static Vector3 ThirdPersonStart => StartPivot +
-            (CameraStart - StartPivot).normalized * CameraSettings.Defaults.ThirdPersonMaxMeters;
+            (CameraStart - StartPivot).normalized * CameraSettings.Defaults.ThirdPersonStartMeters;
         private const float CameraSpawnHeightMeters = 0.05f;
         private const float WallNearFaceZMeters = -2f;
 
@@ -1507,7 +1507,7 @@ namespace JewelryShop.Tests
             AddFloor();
             AddCheryll(Vector3.up * CameraSpawnHeightMeters);
             yield return Wait(0.2f);
-            AssertCameraMeters(Cam.ThirdPersonMaxMeters, "a fresh scene starts at the wide end");
+            AssertCameraMeters(Cam.ThirdPersonStartMeters, "a fresh scene starts at the start distance");
 
             yield return Scroll(1f);
             yield return Wait(0.3f);

@@ -204,8 +204,10 @@ namespace JewelryShop.Core
         public float ShoulderSideMeters;
         /// <summary>Third Person: closest wheel zoom, radius from the eye pivot.</summary>
         public float ThirdPersonMinMeters;
-        /// <summary>Third Person: widest wheel zoom, and the distance a fresh scene starts at.</summary>
+        /// <summary>Third Person: widest wheel zoom.</summary>
         public float ThirdPersonMaxMeters;
+        /// <summary>Third Person: the distance a fresh scene starts at, kept inside Min..Max.</summary>
+        public float ThirdPersonStartMeters;
         /// <summary>Shoulder Views: closest wheel zoom, distance behind the eye pivot.</summary>
         public float ShoulderBackMinMeters;
         /// <summary>Shoulder Views: widest wheel zoom, and where a fresh scene starts.</summary>
@@ -238,6 +240,7 @@ namespace JewelryShop.Core
             ShoulderSideMeters = 0.45f,
             ThirdPersonMinMeters = 1.2f,
             ThirdPersonMaxMeters = 2.5f,
+            ThirdPersonStartMeters = 2.5f,
             ShoulderBackMinMeters = 0.9f,
             ShoulderBackMaxMeters = 1.5f,
             ZoomStepMeters = 0.1f,
@@ -279,6 +282,11 @@ namespace JewelryShop.Core
             var (backMin, backMax) = ZoomRange(nameof(ShoulderBackMinMeters),
                 ShoulderBackMinMeters, nameof(ShoulderBackMaxMeters), ShoulderBackMaxMeters,
                 d.ShoulderBackMinMeters, d.ShoulderBackMaxMeters, warnings);
+            // Unset (0) or nonsense falls back to the default start; then it must sit in the range.
+            var thirdStart = ConfigRule.Clamp(nameof(ThirdPersonStartMeters),
+                ConfigRule.DefaultIfOutside(nameof(ThirdPersonStartMeters), ThirdPersonStartMeters,
+                    MinZoomMeters, MaxZoomMeters, d.ThirdPersonStartMeters, warnings),
+                thirdMin, thirdMax, thirdMax, warnings);
 
             return new CameraSettings
             {
@@ -325,6 +333,7 @@ namespace JewelryShop.Core
                     ShoulderSideMeters, 0.05f, 2f, d.ShoulderSideMeters, warnings),
                 ThirdPersonMinMeters = thirdMin,
                 ThirdPersonMaxMeters = thirdMax,
+                ThirdPersonStartMeters = thirdStart,
                 ShoulderBackMinMeters = backMin,
                 ShoulderBackMaxMeters = backMax,
                 ZoomStepMeters = ConfigRule.DefaultIfOutside(nameof(ZoomStepMeters),

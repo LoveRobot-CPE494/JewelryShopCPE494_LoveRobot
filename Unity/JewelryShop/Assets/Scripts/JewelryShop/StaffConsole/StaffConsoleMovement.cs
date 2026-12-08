@@ -248,7 +248,7 @@ namespace JewelryShop.StaffConsole
             _startPositionMeters = transform.position;
             _startRotation = transform.rotation;
             _initialCameraDirection = (_staffCamera.position - CameraPivot).normalized;
-            _thirdPersonMeters = _camera.ThirdPersonMaxMeters;
+            _thirdPersonMeters = _camera.ThirdPersonStartMeters;
             _shoulderBackMeters = _camera.ShoulderBackMaxMeters;
             _cameraDistanceMeters = RestMeters;
             _initialCameraRotation = _staffCamera.rotation;
