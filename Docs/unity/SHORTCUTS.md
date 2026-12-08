@@ -66,6 +66,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | Engage | E [Keyboard] | primaryButton [RightHand XR Controller] |
 | LeftHandMenuToggle | V [Keyboard] | Primary2DAxisClick [LeftHand XR Controller] |
 | LeftHandMenuStick | Numpad (Numpad 8, Numpad 2, Numpad 4, Numpad 6) | Primary2DAxis [LeftHand XR Controller] |
+| AnyButton | - | MenuButton [RightHand XR Controller]<br>primaryButton [LeftHand XR Controller]<br>secondaryButton [LeftHand XR Controller]<br>TriggerButton [LeftHand XR Controller]<br>GripButton [LeftHand XR Controller]<br>MenuButton [LeftHand XR Controller] |
 
 ## Controller Model
 

@@ -53,6 +53,10 @@ namespace JewelryShop.Core
 
         /// <summary>The app has focus (not paused, no system menu over it).</summary>
         public bool HasFocus;
+
+        /// <summary>Any button on either Controller is held this frame; a press skips the HUD
+        /// Boot (one held when it started must be let go first).</summary>
+        public bool IsAnyButtonHeld;
     }
 
     /// <summary>
@@ -88,6 +92,8 @@ namespace JewelryShop.Core
         private double _nextPoseTime;
         private int _releasesLeft;
         private double? _nextReleaseTime;   // null = timed from the next Tick
+        private double _bootStart;
+        private bool _hasReleasedSinceBoot;   // a button held at boot start must be let go first
 
         /// <summary>Raised with each Teleop message to send, in order.</summary>
         public event Action<string> Sent;
@@ -140,8 +146,60 @@ namespace JewelryShop.Core
             set { if (TeleopChoices.IsScale(value)) _scale = value; }
         }
 
+        /// <summary>How long the HUD Boot runs unless skipped (seconds).</summary>
+        public double BootSeconds { get; set; } = 2.0;
+
+        /// <summary>The HUD Boot is running: A does not Engage until it ends or is skipped. B
+        /// (Stop) is never held back by it.</summary>
+        public bool IsBooting { get; private set; }
+
+        /// <summary>Starts the HUD Boot at this clock time: every entry to AR Mode (ADR-0026).
+        /// </summary>
+        public void StartBoot(double time)
+        {
+            _bootStart = time;
+            IsBooting = true;
+            _hasReleasedSinceBoot = false;
+        }
+
+        /// <summary>Seconds since the HUD Boot began; 0 when none runs.</summary>
+        public double BootElapsedSeconds(double time) =>
+            IsBooting ? Math.Max(0, time - _bootStart) : 0;
+
         /// <summary>Why the last Engage ended; None before the first end.</summary>
         public TeleopEndReason LastEnd { get; private set; }
+
+        /// <summary>The hint shown while not Engaged in AR Mode (ADR-0026): point the Controller
+        /// the way the arm reaches, not at the arm, then press A.</summary>
+        public const string EngageHint =
+            "ชี้ Controller ไปทางที่แขนเอื้อมไป (ไม่ใช่ที่แขน) แล้วกด A";
+
+        /// <summary>
+        /// What the HUD shows now, from this session and the Robot Panel's view. The hint shows
+        /// only while not Engaged in AR Mode.
+        /// </summary>
+        public TeleopHudState HudState(RobotPanelView robot, AppMode mode, double time)
+        {
+            var booting = IsBooting && time < _bootStart + BootSeconds;
+            return new TeleopHudState
+            {
+                Mode = mode,
+                IsEngaged = IsEngaged,
+                Scale = Scale,
+                Pump = Pump,
+                LinkAlive = robot.LinkAlive,
+                RobotMode = robot.Mode,
+                ErrorId = robot.ErrorId,
+                StopLatched = robot.StopLatched,
+                LastEnd = LastEnd,
+                Hint = !IsEngaged && mode == AppMode.Ar ? EngageHint : null,
+                IsBooting = booting,
+                BootElapsedSeconds = booting ? BootElapsedSeconds(time) : 0,
+                IsBootLinkOk = robot.LinkAlive,
+                IsBootModeOk = robot.LinkAlive && robot.Mode == "enabled",
+                IsBootPumpOk = robot.LinkAlive,   // Robot Status always carries the pump (suction)
+            };
+        }
 
         /// <summary>Degrees clockwise from above of a floor direction (ADR-0026).</summary>
         public static float YawDegrees(float forwardX, float forwardZ) =>
@@ -151,6 +209,9 @@ namespace JewelryShop.Core
         public void Tick(TeleopFrame frame)
         {
             RepeatRelease(frame.Time);
+            if (IsBooting && frame.Time >= _bootStart + BootSeconds) IsBooting = false;
+            var skipsBoot = IsBooting && _hasReleasedSinceBoot && frame.IsAnyButtonHeld;
+            if (!frame.IsAnyButtonHeld) _hasReleasedSinceBoot = true;
             if (frame.IsPoseDegraded) frame.IsTracked = false;
             if (frame.IsRecentered || frame.IsBoundaryChanged)
                 _settleEndTime = frame.Time + RecenterSettleSeconds;
@@ -176,6 +237,7 @@ namespace JewelryShop.Core
                     Follow(frame);
                 }
             }
+            if (skipsBoot) IsBooting = false;   // after the decisions: this press never Engages
             if (frame.IsTracked)
             {
                 _lastTrackedX = frame.X;
@@ -246,7 +308,7 @@ namespace JewelryShop.Core
         private static bool Pressed(bool isHeld, bool wasHeld) => isHeld && !wasHeld;
 
         private bool CanEngage(TeleopFrame frame) =>
-            !_isMenuOpen && frame.IsTracked && frame.IsUserPresent && frame.HasFocus
+            !IsBooting && !_isMenuOpen && frame.IsTracked && frame.IsUserPresent && frame.HasFocus
             && frame.Time >= _settleEndTime;
 
         // True when it ended Engage: an A pressed in that frame neither toggles nor re-Engages.
