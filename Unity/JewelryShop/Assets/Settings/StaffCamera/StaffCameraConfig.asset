@@ -34,7 +34,7 @@ MonoBehaviour:
     ShoulderSideMeters: 0.45
     ThirdPersonMinMeters: 0.8
     ThirdPersonMaxMeters: 4.5
-    ThirdPersonStartMeters: 2.5
+    ThirdPersonStartMeters: 1.5
     ShoulderBackMinMeters: 0.9
     ShoulderBackMaxMeters: 1.5
     ZoomStepMeters: 0.1
