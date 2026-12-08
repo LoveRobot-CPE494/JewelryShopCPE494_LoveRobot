@@ -60,6 +60,33 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void Step_StandingHeadSway_DoesNotStartWalking()
+        {
+            var smoother = new CustomerPoseSmoother();
+            var gait = new CustomerGait(1f);
+            for (var frame = 0; frame < 100; frame++)
+            {
+                var x = 0.03f * (float)System.Math.Sin(3f * System.Math.PI * frame * Dt);
+                var body = smoother.Step(x, 1.6f, 0f, 0f, Dt);
+                Assert.That(gait.Step(body, Dt).IsMoving, Is.False, $"frame {frame}");
+            }
+        }
+
+        [Test]
+        public void Step_PurposefulSlowMovement_StartsWalking()
+        {
+            var smoother = new CustomerPoseSmoother();
+            var gait = new CustomerGait(1f);
+            var output = default(CustomerGait.Output);
+            for (var frame = 0; frame <= 25; frame++)
+            {
+                var body = smoother.Step(0f, 1.6f, frame * Dt * 0.25f, 0f, Dt);
+                output = gait.Step(body, Dt);
+            }
+            Assert.That(output.IsMoving, Is.True);
+        }
+
+        [Test]
         public void Step_Teleport_ReportsNoWalk()
         {
             var gait = new CustomerGait(1f);

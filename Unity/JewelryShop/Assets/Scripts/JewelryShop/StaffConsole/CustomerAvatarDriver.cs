@@ -23,6 +23,7 @@ namespace JewelryShop.StaffConsole
         // Held Gem sits this fraction of the way from the wrist to the middle finger's base.
         private const float PalmBlendFraction = 0.5f;
         // Same Animator parameters the Staff Avatar's controller (CheryllPreview) uses.
+        private static readonly int s_idle = Animator.StringToHash("Base Layer.Idle");
         private static readonly int s_isMoving = Animator.StringToHash("IsMoving");
         private static readonly int s_walkHorizontal = Animator.StringToHash("WalkHorizontal");
         private static readonly int s_walkForward = Animator.StringToHash("WalkForward");
@@ -84,7 +85,7 @@ namespace JewelryShop.StaffConsole
                 && parameters.Any(p => p.nameHash == s_walkHorizontal && p.type == AnimatorControllerParameterType.Float);
             if (!_hasWalkParameters)
                 Debug.LogWarning("CustomerAvatarDriver: the Animator controller lacks IsMoving/WalkForward/WalkHorizontal; " +
-                    "the Customer Avatar will not walk. Assign the Cheryll controller.", this);
+                    "the Customer Avatar will not walk. Assign the Alice controller.", this);
             if (_hand == null)
                 Debug.LogWarning("CustomerAvatarDriver: no Humanoid right hand; the arm will not reach.", this);
             if (_link == null)
@@ -107,7 +108,8 @@ namespace JewelryShop.StaffConsole
             }
 
             var pose = mailbox.Latest;
-            var body = _smoother.Step(pose.HeadX, pose.HeadY, pose.HeadZ, pose.HeadYawDegrees, Time.deltaTime);
+            var body = _smoother.Step(pose.HeadX, pose.HeadY, pose.HeadZ, pose.HeadYawDegrees,
+                Time.deltaTime, pose.TeleportSequence);
             transform.SetPositionAndRotation(
                 new Vector3(body.X, _floorYMeters, body.Z), Quaternion.Euler(0f, body.YawDegrees, 0f));
             if (_hasWalkParameters)
@@ -116,6 +118,7 @@ namespace JewelryShop.StaffConsole
                 _animator.SetBool(s_isMoving, gait.IsMoving);
                 _animator.SetFloat(s_walkForward, gait.Forward);
                 _animator.SetFloat(s_walkHorizontal, gait.Right);
+                if (body.IsSnap) _animator.Play(s_idle, 0, 0f);
             }
             _handPosition = new Vector3(pose.HandX, pose.HandY, pose.HandZ);
             _handRotation = new Quaternion(pose.HandRotX, pose.HandRotY, pose.HandRotZ, pose.HandRotW);

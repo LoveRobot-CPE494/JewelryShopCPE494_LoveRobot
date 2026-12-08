@@ -2,6 +2,8 @@ using JewelryShop.Core;
 using JewelryShop.Networking;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 
 namespace JewelryShop.Storefront
 {
@@ -16,13 +18,23 @@ namespace JewelryShop.Storefront
         [SerializeField] private StaffLinkBehaviour _link;
         [Tooltip("The headset camera. Falls back to Camera.main.")]
         [SerializeField] private Transform _head;
-        [Tooltip("The right controller's transform (the hand the Customer Avatar reaches with).")]
+        [Tooltip("The right Controller's grip pose (the Customer Avatar's reach target).")]
         [SerializeField] private Transform _rightController;
+        [Tooltip("The rig's TeleportationProvider, including warp to the start point.")]
+        [SerializeField] private TeleportationProvider _teleportationProvider;
         [Tooltip("The right hand's interactor; its selected Gem Model is shown in the Customer Avatar's hand.")]
         [SerializeField] private XRBaseInteractor _rightInteractor;
         [Tooltip("The Customer's Payment Card; the Staff Console marks it while it is out of "
             + "the Card Pocket.")]
         [SerializeField] private PaymentCard _paymentCard;
+
+        private ushort _teleportSequence;
+
+        private void OnEnable()
+        {
+            if (_teleportationProvider != null)
+                _teleportationProvider.locomotionEnded += OnTeleportApplied;
+        }
 
         private void Start()
         {
@@ -35,7 +47,7 @@ namespace JewelryShop.Storefront
                     + "shows no card marker.", this);
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             if (_link == null) return;
             if (TryGetPose(out var pose)) _link.CustomerPose.Publish(pose);
@@ -44,8 +56,12 @@ namespace JewelryShop.Storefront
 
         private void OnDisable()
         {
+            if (_teleportationProvider != null)
+                _teleportationProvider.locomotionEnded -= OnTeleportApplied;
             if (_link != null) _link.CustomerPose.Clear();
         }
+
+        private void OnTeleportApplied(LocomotionProvider provider) => _teleportSequence++;
 
         private bool TryGetPose(out CustomerPose pose)
         {
@@ -57,6 +73,7 @@ namespace JewelryShop.Storefront
             pose.HeadY = head.position.y;
             pose.HeadZ = head.position.z;
             pose.HeadYawDegrees = head.eulerAngles.y;
+            pose.TeleportSequence = _teleportSequence;
             var hand = _rightController;
             pose.HandX = hand.position.x;
             pose.HandY = hand.position.y;

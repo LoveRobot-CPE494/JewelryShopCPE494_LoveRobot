@@ -17,6 +17,8 @@ namespace JewelryShop.Core
         public byte GemCode;
         /// <summary>True while the Payment Card is out of the Card Pocket (ADR-0033).</summary>
         public bool IsCardOut;
+        /// <summary>Changes after an applied XRI teleport, even one shorter than a step.</summary>
+        public ushort TeleportSequence;
         /// <summary>Payment Card position in meters; zero while it is in the Card Pocket.</summary>
         public float CardX, CardY, CardZ;
         /// <summary>Payment Card rotation as a unit quaternion; zero while it is in the Card
@@ -34,7 +36,8 @@ namespace JewelryShop.Core
         /// Payment Card's out-of-pocket flag changed); gates network writes.</summary>
         public bool HasChanged(in CustomerPose other)
         {
-            return GemCode != other.GemCode
+            return TeleportSequence != other.TeleportSequence
+                || GemCode != other.GemCode
                 || IsCardOut != other.IsCardOut
                 || Far(CardX, other.CardX, PositionEpsilonMeters)
                 || Far(CardY, other.CardY, PositionEpsilonMeters)
@@ -115,12 +118,12 @@ namespace JewelryShop.Core
     }
 
     /// <summary>
-    /// Smooths the Customer's head position and yaw, and snaps (no glide) when it jumps farther
-    /// than the threshold: the link has no teleport event, so a jump is the signal.
+    /// Smooths the Customer's head position and yaw. Snaps on an XRI teleport or a
+    /// large position discontinuity such as recentering the headset.
     /// </summary>
     public sealed class CustomerPoseSmoother
     {
-        /// <summary>A move larger than this between two updates counts as a teleport.</summary>
+        /// <summary>A horizontal gap larger than this snaps without a teleport signal.</summary>
         public const float TeleportSnapMeters = 1f;
         private const float FollowRatePerSecond = 15f;
 
@@ -136,6 +139,7 @@ namespace JewelryShop.Core
         }
 
         private Result _current;
+        private ushort _teleportSequence;
         private bool _hasValue;
 
         /// <summary>Forget the last placement; the next <see cref="Step"/> snaps.</summary>
@@ -147,13 +151,16 @@ namespace JewelryShop.Core
             ((to - from) % 360f + 540f) % 360f - 180f;
 
         /// <summary>Move toward the target by one frame; snaps on the first sample or a teleport.</summary>
-        public Result Step(float x, float y, float z, float yawDegrees, float deltaSeconds)
+        public Result Step(float x, float y, float z, float yawDegrees, float deltaSeconds,
+            ushort teleportSequence = 0)
         {
             var dx = x - _current.X;
             var dy = y - _current.Y;
             var dz = z - _current.Z;
             // Floor distance only: the avatar's feet ignore height.
-            var isSnap = !_hasValue || dx * dx + dz * dz > TeleportSnapMeters * TeleportSnapMeters;
+            var isSnap = !_hasValue || teleportSequence != _teleportSequence
+                || dx * dx + dz * dz > TeleportSnapMeters * TeleportSnapMeters;
+            _teleportSequence = teleportSequence;
             if (isSnap)
                 _current = new Result { X = x, Y = y, Z = z, YawDegrees = yawDegrees, IsSnap = true };
             else
@@ -178,7 +185,7 @@ namespace JewelryShop.Core
     public sealed class CustomerGait
     {
         /// <summary>Smoothed speed above this starts walking.</summary>
-        public const float StartSpeedMetersPerSecond = 0.15f;
+        public const float StartSpeedMetersPerSecond = 0.20f;
         /// <summary>Smoothed speed below this stops walking (lower than start: no flicker).</summary>
         public const float StopSpeedMetersPerSecond = 0.08f;
         /// <summary>Speed low-pass rate in 1/s (higher follows faster).</summary>

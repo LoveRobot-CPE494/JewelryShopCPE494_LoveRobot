@@ -38,6 +38,30 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void Step_ShortTeleport_SnapsOnceAndClearsGait()
+        {
+            const float deltaSeconds = 0.02f;
+            var smoother = new CustomerPoseSmoother();
+            var gait = new CustomerGait(1f);
+            gait.Step(smoother.Step(0f, 0f, 0f, 0f, deltaSeconds), deltaSeconds);
+            for (var frame = 1; frame <= 40; frame++)
+                gait.Step(smoother.Step(0f, 0f, frame * deltaSeconds, 0f, deltaSeconds),
+                    deltaSeconds);
+            Assert.That(gait.Step(smoother.Step(0f, 0f, 0.82f, 0f, deltaSeconds),
+                deltaSeconds).IsMoving, Is.True);
+
+            var arrival = smoother.Step(0f, 0f, 1.1f, 45f, deltaSeconds, teleportSequence: 1);
+            Assert.That(arrival.IsSnap, Is.True);
+            Assert.That(arrival.Z, Is.EqualTo(1.1f));
+            Assert.That(arrival.YawDegrees, Is.EqualTo(45f));
+            Assert.That(gait.Step(arrival, deltaSeconds).IsMoving, Is.False);
+
+            var next = smoother.Step(0f, 0f, 1.1f, 45f, deltaSeconds, teleportSequence: 1);
+            Assert.That(next.IsSnap, Is.False);
+            Assert.That(gait.Step(next, deltaSeconds).IsMoving, Is.False);
+        }
+
+        [Test]
         public void Step_YawAcrossWrap_TurnsTheShortWay()
         {
             var smoother = new CustomerPoseSmoother();
@@ -120,6 +144,16 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void HasChanged_TeleportSequenceChanged_SendsEvenWhenPositionMatches()
+        {
+            var previous = new CustomerPose { TeleportSequence = 65535 };
+            var current = new CustomerPose { TeleportSequence = 0 };
+
+            Assert.That(current.HasChanged(previous), Is.True);
+            Assert.That(current.HasChanged(current), Is.False);
+        }
+
+        [Test]
         public void HasChanged_PaymentCard_JitterIsQuiet_MoveOrFlagChangeIsNot()
         {
             var a = new CustomerPose { IsCardOut = true, CardX = 1f, CardY = 0.8f, CardZ = 2f };
@@ -147,13 +181,13 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void CustomerPose_CopiedAsRawBytes_KeepsThePaymentCardRotation()
+        public void CustomerPose_CopiedAsRawBytes_KeepsTeleportAndPaymentCardFields()
         {
             // The link copies the struct byte for byte (INetworkSerializeByMemcpy).
             var pose = new CustomerPose
             {
                 IsCardOut = true, CardX = 1f, CardRotX = 0.1f, CardRotY = 0.2f, CardRotZ = 0.3f,
-                CardRotW = 0.927f,
+                CardRotW = 0.927f, TeleportSequence = 89,
             };
             var bytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref pose, 1)).ToArray();
             var back = MemoryMarshal.Read<CustomerPose>(bytes);
@@ -161,6 +195,7 @@ namespace JewelryShop.Tests
             Assert.That(back.CardRotY, Is.EqualTo(0.2f));
             Assert.That(back.CardRotZ, Is.EqualTo(0.3f));
             Assert.That(back.CardRotW, Is.EqualTo(0.927f));
+            Assert.That(back.TeleportSequence, Is.EqualTo(89));
             Assert.That(back.HasChanged(pose), Is.False);
         }
 
