@@ -372,8 +372,8 @@ public class MG400Teleop : MonoBehaviour
     private string Describe()
     {
         var engage = _session.IsEngaged ? "Engaged"
-            : _session.LastEnd == TeleopEndReason.None ? "กด A เพื่อบังคับแขน"
-            : $"Engage ended ({_session.LastEnd}) — กด A เพื่อบังคับต่อ";
+            : _session.LastEnd == TeleopEndReason.None ? "กด A ค้างเพื่อบังคับแขน"
+            : $"Engage ended ({_session.LastEnd}) — กด A ค้างเพื่อบังคับต่อ";
         var mode = _rightHandMenu != null ? _rightHandMenu.Mode : AppMode.Ar;
         return $"{mode} | {engage} | pump {PumpLabel(_session.Pump)} | "
             + $"scale {_session.Scale:0.##}x";

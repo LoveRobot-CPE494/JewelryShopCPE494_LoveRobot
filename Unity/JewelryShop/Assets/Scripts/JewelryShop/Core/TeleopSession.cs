@@ -11,7 +11,7 @@ namespace JewelryShop.Core
     /// <summary>Why the last Engage ended, for the status line.</summary>
     public enum TeleopEndReason
     {
-        None, Toggled, Stopped, TrackingLost, HeadsetOff, FocusLost, MenuOpened, LeftArMode,
+        None, Released, Stopped, TrackingLost, HeadsetOff, FocusLost, MenuOpened, LeftArMode,
         Home, Interrupted, Recentered, BoundaryChanged, PoseJump,
     }
 
@@ -61,7 +61,8 @@ namespace JewelryShop.Core
 
     /// <summary>
     /// The Teleop session model (ADR-0026, #237), with no engine in it: input frames and menu
-    /// events in; Teleop messages, haptic requests and the status state out. A toggles Engage, and
+    /// events in; Teleop messages, haptic requests and the status state out. Holding A keeps Engage
+    /// active, and releasing it ends Engage.
     /// Engage ends on its own when the Controller stays untracked past the grace, the headset
     /// comes off, the app loses focus, the tracking space is recentered or its boundary changes,
     /// the Controller jumps farther in one frame than a hand can, B is pressed, a Hand Menu opens
@@ -170,9 +171,9 @@ namespace JewelryShop.Core
         public TeleopEndReason LastEnd { get; private set; }
 
         /// <summary>The hint shown while not Engaged in AR Mode (ADR-0026): point the Controller
-        /// the way the arm reaches, not at the arm, then press A.</summary>
+        /// the way the arm reaches, then hold A.</summary>
         public const string EngageHint =
-            "ชี้ Controller ไปทางที่แขนเอื้อมไป (ไม่ใช่ที่แขน) แล้วกด A";
+            "ชี้ Controller ไปทางที่แขนเอื้อมไป แล้วกด A ค้าง";
 
         /// <summary>
         /// What the HUD shows now, from this session and the Robot Panel's view. The hint shows
@@ -227,14 +228,15 @@ namespace JewelryShop.Core
                 {
                     Home();   // ends Engage before a pump edge in this frame is followed
                 }
-                else if (Pressed(frame.IsEngageHeld, _last.IsEngageHeld))
-                {
-                    if (IsEngaged) End(TeleopEndReason.Toggled);
-                    else if (!hasEndedNow && CanEngage(frame)) Start(frame);
-                }
                 else if (IsEngaged)
                 {
-                    Follow(frame);
+                    if (frame.IsEngageHeld) Follow(frame);
+                    else End(TeleopEndReason.Released);
+                }
+                else if (!hasEndedNow && Pressed(frame.IsEngageHeld, _last.IsEngageHeld)
+                    && CanEngage(frame))
+                {
+                    Start(frame);
                 }
             }
             if (skipsBoot) IsBooting = false;   // after the decisions: this press never Engages
@@ -308,10 +310,10 @@ namespace JewelryShop.Core
         private static bool Pressed(bool isHeld, bool wasHeld) => isHeld && !wasHeld;
 
         private bool CanEngage(TeleopFrame frame) =>
-            !IsBooting && !_isMenuOpen && frame.IsTracked && frame.IsUserPresent && frame.HasFocus
-            && frame.Time >= _settleEndTime;
+            !IsBooting && !_isMenuOpen && !frame.IsStopHeld && frame.IsTracked
+            && frame.IsUserPresent && frame.HasFocus && frame.Time >= _settleEndTime;
 
-        // True when it ended Engage: an A pressed in that frame neither toggles nor re-Engages.
+        // True when it ended Engage: a fresh press in that frame cannot re-Engage.
         private bool EndOnLostConditions(TeleopFrame frame)
         {
             if (!IsEngaged) return false;

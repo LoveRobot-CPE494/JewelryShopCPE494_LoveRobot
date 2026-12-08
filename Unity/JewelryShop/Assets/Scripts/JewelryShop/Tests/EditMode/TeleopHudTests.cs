@@ -66,10 +66,10 @@ namespace JewelryShop.Tests
             _session.Scale = 0.5f;
             Tick(1, engage: true);
             _frame.IsTriggerHeld = true;
-            Tick(2);   // trigger pressed
+            Tick(2, engage: true);   // trigger pressed while A stays held
             var sucking = _session.HudState(Robot(), AppMode.Ar, 2);
             _frame.IsTriggerHeld = false;
-            Tick(3);
+            Tick(3, engage: true);
             var holding = _session.HudState(Robot(), AppMode.Ar, 3);
 
             Assert.That(sucking.IsEngaged, Is.True);
@@ -89,9 +89,9 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void EngageHint_Always_IsThaiAndMentionsPressingA()
+        public void EngageHint_Always_IsThaiAndMentionsHoldingA()
         {
-            Assert.That(TeleopSession.EngageHint, Does.Contain("กด A"));
+            Assert.That(TeleopSession.EngageHint, Does.Contain("กด A ค้าง"));
         }
 
         [Test]
