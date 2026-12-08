@@ -20,9 +20,10 @@ namespace JewelryShop.Storefront
         private LoupeOnGemSettings _loupeOnGem = LoupeOnGemSettings.Defaults;
         [Tooltip("Untick to turn the Loupe View off (e.g. the headset drops frames).")]
         [SerializeField] private bool _isOn = true;
-        [Tooltip("Base fraction of the lens diameter used by the enlarged copy.")]
-        [Range(0.1f, 0.9f)]
-        [SerializeField] private float _imageSizeFraction = 0.6f;
+        [Tooltip("Copy size and Halo Ring gap: 90% of the lens with the Gem 30 cm behind it, "
+            + "150% at 4 cm, linear between (ADR-0043).")]
+        [SerializeField]
+        private LoupeLabelPlanSettings _labelPlan = LoupeLabelPlanSettings.Defaults;
         [Tooltip("Overlay material using the LoupeOverlay shader, so UI and the original Gem "
             + "cannot cover the lens image.")]
         [SerializeField] private Material _overlayMaterial;
@@ -62,7 +63,7 @@ namespace JewelryShop.Storefront
         private Transform _gemCopy;
         private readonly System.Collections.Generic.List<CalloutView> _callouts =
             new System.Collections.Generic.List<CalloutView>();
-        private float _calloutRowSpacing;
+        private float _maxLabelHeight;
         private Vector3 _copyPosition;
 
         private sealed class CalloutView
@@ -70,7 +71,7 @@ namespace JewelryShop.Storefront
             public Transform Label;
             public LineRenderer Line;
             public Vector3 GemLocalPoint;
-            public bool OnRight;
+            public Vector2 Size;
         }
 
         /// <summary>The copy's root while shown; null when closed.</summary>
@@ -175,8 +176,8 @@ namespace JewelryShop.Storefront
             var bounds = filter.sharedMesh.bounds;
             var geometry = _loupe.GetComponent<LoupeGeometry>();
             float largest = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
-            float targetSize = geometry.LensDiameterM * _imageSizeFraction;
-            float scale = largest > 0f ? targetSize / largest : 1f;
+            // Copy root scale 1 = the lens diameter; Follow grows it by the Loupe label plan.
+            float scale = largest > 0f ? geometry.LensDiameterM / largest : 1f;
             var gem = new GameObject("Gem").transform;
             gem.SetParent(_copy.transform, false);
             _gemCopy = gem;
@@ -260,8 +261,7 @@ namespace JewelryShop.Storefront
             lineMaterial.SetColor("_BaseColor", Color.white);
             lineMaterial.renderQueue = _overlayMaterial.renderQueue + 2;
             _runtimeMaterials.Add(lineMaterial);
-            var rowGap = _calloutLabelSize * 0.04f;
-            _calloutRowSpacing = _calloutLabelSize * 0.18f;
+            _maxLabelHeight = 0f;
             foreach (var callout in callouts)
             {
                 var go = new GameObject("Callout");
@@ -270,13 +270,11 @@ namespace JewelryShop.Storefront
                 text.fontSize = _calloutLabelSize;
                 text.textWrappingMode = TextWrappingModes.NoWrap;
                 SetCalloutLabel(text, callout);
-                var onRight = _callouts.Count % 2 == 0;
-                text.alignment = onRight
-                    ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
-                text.rectTransform.pivot = new Vector2(onRight ? 0f : 1f, 0.5f);
+                text.alignment = TextAlignmentOptions.Midline;
+                text.rectTransform.pivot = new Vector2(0.5f, 0.5f);
                 var preferredSize = text.GetPreferredValues();
                 text.rectTransform.sizeDelta = preferredSize;
-                _calloutRowSpacing = Mathf.Max(_calloutRowSpacing, preferredSize.y + rowGap);
+                _maxLabelHeight = Mathf.Max(_maxLabelHeight, preferredSize.y);
                 var line = go.AddComponent<LineRenderer>();
                 line.useWorldSpace = true;
                 line.positionCount = 2;
@@ -286,40 +284,42 @@ namespace JewelryShop.Storefront
                 {
                     Label = go.transform,
                     Line = line,
-                    OnRight = onRight,
+                    Size = preferredSize,
                     GemLocalPoint = bounds.center + new Vector3(
                         callout.Point.X, callout.Point.Y, callout.Point.Z),
                 });
             }
         }
 
-        // Keep labels in place while the Gem rotates under the leader lines.
-        private void FollowCallouts(Transform head, float lensRadius)
+        // Labels sit on the Halo Ring in the view plane, each at the angle of its point around
+        // the copy center, and slide round as the Gem turns. The line ends on the real point.
+        private void FollowCallouts(Transform head, float ringRadius)
         {
             var center = _copy.transform.position;
             var view = (center - head.position).normalized;
-            var horizontalView = Vector3.ProjectOnPlane(view, Vector3.up);
-            var labelRotation = horizontalView.sqrMagnitude > 1e-8f
-                ? Quaternion.LookRotation(horizontalView) : Quaternion.Euler(0f, head.eulerAngles.y, 0f);
-            var right = labelRotation * Vector3.right;
-            var labelCenter = center - labelRotation * Vector3.forward * 0.01f;
-            var columnOffset = lensRadius + 0.01f;
-            var topRowOffset = (CalloutRowCount - 1) * 0.5f * _calloutRowSpacing;
+            var up = Vector3.ProjectOnPlane(Vector3.up, view);
+            if (up.sqrMagnitude < 1e-8f) up = Vector3.ProjectOnPlane(head.up, view);
+            up.Normalize();
+            var right = Vector3.Cross(up, view);
             var labelScale = Vector3.one / _copy.transform.localScale.x;
-            for (var i = 0; i < _callouts.Count; i++)
+            foreach (var callout in _callouts)
             {
-                var callout = _callouts[i];
                 var anchor = _gemCopy.TransformPoint(callout.GemLocalPoint);
-                var rowOffset = topRowOffset - (i / 2) * _calloutRowSpacing;
-                var labelPosition = labelCenter
-                    + right * (callout.OnRight ? columnOffset : -columnOffset)
-                    + Vector3.up * rowOffset;
+                var offset = anchor - center;
+                var angle = Mathf.Atan2(Vector3.Dot(offset, up), Vector3.Dot(offset, right));
+                var direction = right * Mathf.Cos(angle) + up * Mathf.Sin(angle);
+                var ringPoint = center + direction * ringRadius;
+                // Push the label out by its own half-extent along the ring direction so it
+                // never covers the copy.
+                var halfExtent = (Mathf.Abs(Mathf.Cos(angle)) * callout.Size.x
+                    + Mathf.Abs(Mathf.Sin(angle)) * callout.Size.y) * 0.5f;
+                var labelPosition = ringPoint + direction * halfExtent;
                 callout.Label.localScale = labelScale;
                 callout.Label.position = labelPosition;
                 callout.Label.rotation = Quaternion.LookRotation(
                     labelPosition - head.position, Vector3.up);
                 callout.Line.SetPosition(0, anchor);
-                callout.Line.SetPosition(1, labelPosition);
+                callout.Line.SetPosition(1, ringPoint);
             }
         }
 
@@ -395,16 +395,15 @@ namespace JewelryShop.Storefront
             var copyOffset = Vector3.Distance(lensPosition, _copyPosition);
             _copy.transform.position = lensPosition + towardEye * copyOffset;
             var gemDepth = Vector3.Dot(held.position - lensPosition, _loupe.transform.forward);
-            var zoom = Mathf.Lerp(1.15f, 0.55f,
-                Mathf.InverseLerp(0.04f, _loupeOnGem.ShowMaxBehindM, gemDepth));
-            _copy.transform.localScale = Vector3.one * Mathf.Min(zoom, 0.75f / _imageSizeFraction);
-            var lensRadius = geometry.LensDiameterM * 0.5f;
-            FollowCallouts(head, lensRadius);
+            var lensDiameter = geometry.LensDiameterM;
+            var copyDiameter = LoupeLabelPlan.CopyDiameterM(gemDepth, lensDiameter, _labelPlan);
+            _copy.transform.localScale = Vector3.one * (copyDiameter / lensDiameter);
+            var ringRadius = LoupeLabelPlan.RingRadiusM(copyDiameter, lensDiameter, _labelPlan);
+            FollowCallouts(head, ringRadius);
             if (_legend == null) return;
             var legendTransform = _legend.transform;
             var viewUp = Vector3.ProjectOnPlane(head.up, eyeToLens).normalized;
-            var calloutHalfHeight = CalloutRowCount * _calloutRowSpacing * 0.5f;
-            var legendOffset = Mathf.Max(lensRadius, calloutHalfHeight) + 0.02f;
+            var legendOffset = ringRadius + _maxLabelHeight + 0.02f;
             var legendDepth = Mathf.Min(0.10f, eyeToLens.magnitude * 0.5f);
             legendTransform.position = lensPosition + towardEye * legendDepth + viewUp * legendOffset;
             var toLegend = legendTransform.position - head.position;
@@ -412,13 +411,12 @@ namespace JewelryShop.Storefront
                 legendTransform.rotation = Quaternion.LookRotation(toLegend, head.up);
         }
 
-        private int CalloutRowCount => (_callouts.Count + 1) / 2;
-
         private void Close()
         {
             _source = null;
             _gemCopy = null;
             _callouts.Clear();
+            _maxLabelHeight = 0f;
             if (_copy != null) Destroy(_copy);
             _copy = null;
             foreach (var material in _runtimeMaterials)
