@@ -5,7 +5,10 @@ Frozen: every transition returns a new Order, so the status thread always reads 
 
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from hub.teleop.core import _Running
 
 
 class OrderState(StrEnum):
@@ -20,19 +23,17 @@ class OrderState(StrEnum):
 
 @dataclass(frozen=True)
 class Order:
-    """The latest Order; `run` is its pack while packing.
-
-    `deadline_s` is the clock time packing times out, then the time closing ends.
-    """
+    """The latest Order; `run` is its pack while packing."""
 
     id: str
     state: OrderState
     reason: str = ""
-    run: Any = None
+    run: "_Running | None" = None
+    # Clock time: when packing times out, then when closing's Exit Time ends.
     deadline_s: float = 0.0
 
     @classmethod
-    def packing(cls, order_id: str, run: Any, timeout_at_s: float) -> "Order":
+    def packing(cls, order_id: str, run: "_Running | None", timeout_at_s: float) -> "Order":
         """Accept an Order whose pack `run` has started."""
         return cls(order_id, OrderState.PACKING, run=run, deadline_s=timeout_at_s)
 
@@ -48,15 +49,22 @@ class Order:
 
     def closing(self, done_at_s: float) -> "Order":
         """The pack finished; the conveyor runs until `done_at_s`."""
+        self._require(OrderState.PACKING)
         return replace(self, state=OrderState.CLOSING, run=None, deadline_s=done_at_s)
 
     def done(self) -> "Order":
         """The Exit Time has passed and the conveyor is off."""
+        self._require(OrderState.CLOSING)
         return replace(self, state=OrderState.DONE)
 
     def failed(self, reason: str) -> "Order":
         """End an active Order; nothing resumes."""
+        self._require(OrderState.PACKING, OrderState.CLOSING)
         return replace(self, state=OrderState.FAILED, reason=reason, run=None)
+
+    def _require(self, *states: OrderState) -> None:
+        if self.state not in states:
+            raise ValueError(f"order {self.id!r} cannot leave {self.state} that way")
 
     def status(self) -> dict[str, str]:
         """Return Robot Status `order`."""

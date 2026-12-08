@@ -3274,6 +3274,12 @@ def order(core: TeleopCore, order_id: object = "A1", gems: object = (3, 7)) -> N
     core.tick()
 
 
+def run_for(core: TeleopCore, clock: Clock, ticks: int, step_s: float = 1.0) -> None:
+    for _ in range(ticks):
+        clock.now += step_s
+        core.tick()
+
+
 def run_until(core: TeleopCore, clock: Clock, state: str, step_s: float = 0.5) -> None:
     for _ in range(1000):
         current = core.status()["order"]
@@ -3505,9 +3511,7 @@ def test_a_repeated_order_id_changes_nothing_and_never_packs_twice(
     paths, outputs, status = len(arm.paths), len(arm.outputs), core.status()
 
     order(core, "A1", (7,))
-    for _ in range(20):
-        clock.now += 1.0
-        core.tick()
+    run_for(core, clock, 20)
 
     assert len(arm.paths) == paths and len(arm.outputs) == outputs
     assert core.status() == status
@@ -3573,9 +3577,7 @@ def test_stop_fails_the_order_with_the_conveyor_off_and_nothing_resumes(
     paths, writes = len(arm.paths), conveyor_writes(arm)
 
     send(core, type="resume")
-    for _ in range(60):
-        clock.now += 1.0
-        core.tick()
+    run_for(core, clock, 60)
 
     assert len(arm.paths) == paths and conveyor_writes(arm) == writes
     assert core.status()["order"]["state"] == "failed"
@@ -3593,9 +3595,7 @@ def test_an_arm_error_while_packing_fails_the_order_with_its_reason(
     assert status["order"] == {"id": "A1", "state": "failed", "reason": "alarm 22"}
     assert status["pack"] is None and status["pump"] == "off"
     arm.path_error = None
-    for _ in range(60):
-        clock.now += 1.0
-        core.tick()
+    run_for(core, clock, 60)
     assert True not in conveyor_writes(arm)  # the conveyor never comes on
 
 
@@ -3799,9 +3799,7 @@ def test_a_pack_that_runs_past_the_pack_timeout_halts_and_fails_the_order(
     assert ("reset",) in arm.calls
     assert status["pack"] is None and status["pump"] == "off" and status["conveyor_on"] is False
     calls = len(arm.calls_without_outputs)
-    for _ in range(30):
-        clock.now += 10.0
-        core.tick()
+    run_for(core, clock, 30, step_s=10.0)
     assert arm.calls_without_outputs[calls:] == []  # nothing resumes
     assert True not in conveyor_writes(arm)
 
@@ -3830,3 +3828,43 @@ def test_the_bridge_refuses_a_pack_timeout_not_above_0_at_startup(
     with pytest.raises(SystemExit):
         main(["--dry-run", "--pack-timeout-s", value])
     assert "--pack-timeout-s" in capsys.readouterr().err
+
+
+def test_an_arm_error_mid_pack_halts_the_pack_and_fails_the_order(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    order(core, "A1", (3,))
+    arm.mode = "error"  # the arm alarms, but no move has failed yet
+
+    run_for(core, clock, 1)
+
+    status = core.status()
+    assert status["order"] == {"id": "A1", "state": "failed", "reason": "arm in error"}
+    assert ("reset",) in arm.calls
+    assert status["pack"] is None and status["pump"] == "off"
+    calls = len(arm.calls_without_outputs)
+    arm.mode = "enabled"
+    run_for(core, clock, 60)
+    assert arm.calls_without_outputs[calls:] == []  # nothing resumes
+    assert True not in conveyor_writes(arm)
+
+
+def test_the_holes_read_and_a_points_file_write_never_overlap(
+    core: TeleopCore, points_file: Path
+) -> None:
+    from hub.teleop.pack import POINTS_FILE_LOCK
+
+    results: list[object] = []
+    with POINTS_FILE_LOCK:  # held as a pack's write would hold it
+        reader = threading.Thread(target=lambda: results.append(core.status()["holes"]))
+        writer = threading.Thread(target=lambda: (send(core, type="refill"), core.tick()))
+        reader.start()
+        writer.start()
+        reader.join(0.2)
+        writer.join(0.2)
+        assert reader.is_alive() and writer.is_alive()  # both wait for the lock
+    reader.join(5)
+    writer.join(5)
+
+    assert results and all(results[0].values())
+    assert core.status()["result"] == "done"
