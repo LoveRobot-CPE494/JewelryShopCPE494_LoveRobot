@@ -173,9 +173,13 @@ def arm() -> FakeArm:
 
 @pytest.fixture
 def points_file(tmp_path: Path) -> Path:
-    """A copy of the shipped Points File: `pack` and `refill` write it."""
+    """A copy of a Points File inside the no-map limits: `pack` and `refill` write it.
+
+    These cores run without a Workspace Map, so the shipped file (taught on the real tray, below
+    z 0) would be refused; test_pack checks the shipped file against the real map.
+    """
     copy = tmp_path / "points.csv"
-    copy.write_bytes((Path(__file__).parents[1] / "points.csv").read_bytes())
+    copy.write_bytes((Path(__file__).parent / "points_no_map.csv").read_bytes())
     return copy
 
 
