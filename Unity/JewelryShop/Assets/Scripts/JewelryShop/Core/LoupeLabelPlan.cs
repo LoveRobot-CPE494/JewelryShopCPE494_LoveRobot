@@ -16,6 +16,14 @@ namespace JewelryShop.Core
         public float FarFraction;
         /// <summary>Gap between the copy or rim and the Halo Ring, in metres.</summary>
         public float RingGapM;
+        /// <summary>Gem distance under which the Close stage shows, in metres.</summary>
+        public float CloseBehindM;
+        /// <summary>Gem distance under which the Middle stage shows, in metres.</summary>
+        public float MiddleBehindM;
+        /// <summary>How much farther than an edge the Gem must go to leave the nearer stage.</summary>
+        public float HysteresisM;
+        /// <summary>Most labels at once, in every stage.</summary>
+        public int MaxLabels;
 
         public static LoupeLabelPlanSettings Defaults => new LoupeLabelPlanSettings
         {
@@ -24,7 +32,36 @@ namespace JewelryShop.Core
             NearFraction = 1.5f,
             FarFraction = 0.9f,
             RingGapM = 0.01f,
+            CloseBehindM = 0.10f,
+            MiddleBehindM = 0.20f,
+            HysteresisM = 0.01f,
+            MaxLabels = 3,
         };
+    }
+
+    /// <summary>How much the Loupe View labels, by how far the Gem is behind the lens.</summary>
+    public enum LoupeDepthStage
+    {
+        /// <summary>Legend only.</summary>
+        Far,
+        /// <summary>Cut-part Callouts.</summary>
+        Middle,
+        /// <summary>All Callouts.</summary>
+        Close,
+    }
+
+    /// <summary>The Depth Stage and the Callouts it labels, a prefix of the input list.</summary>
+    public readonly struct LoupeLabels
+    {
+        public readonly LoupeDepthStage Stage;
+        public readonly System.Collections.Generic.IReadOnlyList<LoupeCallout> Callouts;
+
+        public LoupeLabels(
+            LoupeDepthStage stage, System.Collections.Generic.IReadOnlyList<LoupeCallout> callouts)
+        {
+            Stage = stage;
+            Callouts = callouts;
+        }
     }
 
     /// <summary>The Loupe label plan: how big the copy is and where the Halo Ring sits.</summary>
@@ -48,5 +85,33 @@ namespace JewelryShop.Core
         public static float RingRadiusM(
             float copyDiameterM, float lensDiameterM, LoupeLabelPlanSettings settings) =>
             Math.Max(copyDiameterM, lensDiameterM) * 0.5f + settings.RingGapM;
+
+        /// <summary>The Depth Stage for the Gem's distance behind the lens, and the Callouts it
+        /// labels. <paramref name="previous"/> is the last stage (null when the view first shows:
+        /// no hysteresis bias); a nearer stage is held until the Gem passes its edge plus the
+        /// hysteresis. <paramref name="callouts"/> are Cut parts first (LoupeCallouts order), so
+        /// the labelled ones are always a prefix of it.</summary>
+        public static LoupeLabels Next(LoupeDepthStage? previous, float gemBehindM,
+            System.Collections.Generic.IReadOnlyList<LoupeCallout> callouts,
+            LoupeLabelPlanSettings settings)
+        {
+            var closeEdge = settings.CloseBehindM
+                + (previous == LoupeDepthStage.Close ? settings.HysteresisM : 0f);
+            var middleEdge = settings.MiddleBehindM
+                + (previous == LoupeDepthStage.Close || previous == LoupeDepthStage.Middle
+                    ? settings.HysteresisM : 0f);
+            var stage = gemBehindM < closeEdge ? LoupeDepthStage.Close
+                : gemBehindM < middleEdge ? LoupeDepthStage.Middle : LoupeDepthStage.Far;
+
+            var labelled = new System.Collections.Generic.List<LoupeCallout>();
+            if (stage != LoupeDepthStage.Far && callouts != null)
+                foreach (var callout in callouts)
+                {
+                    if (labelled.Count >= settings.MaxLabels) break;
+                    if (stage == LoupeDepthStage.Middle && !callout.IsCut) break;
+                    labelled.Add(callout);
+                }
+            return new LoupeLabels(stage, labelled);
+        }
     }
 }

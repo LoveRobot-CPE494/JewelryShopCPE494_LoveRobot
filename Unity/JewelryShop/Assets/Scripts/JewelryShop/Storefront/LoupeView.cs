@@ -20,8 +20,9 @@ namespace JewelryShop.Storefront
         private LoupeOnGemSettings _loupeOnGem = LoupeOnGemSettings.Defaults;
         [Tooltip("Untick to turn the Loupe View off (e.g. the headset drops frames).")]
         [SerializeField] private bool _isOn = true;
-        [Tooltip("Copy size and Halo Ring gap: 90% of the lens with the Gem 30 cm behind it, "
-            + "150% at 4 cm, linear between (ADR-0043).")]
+        [Tooltip("Copy size and Halo Ring gap (90% of the lens with the Gem 30 cm behind it, "
+            + "150% at 4 cm), Depth Stage edges and hysteresis, and the most labels at once "
+            + "(ADR-0043).")]
         [SerializeField]
         private LoupeLabelPlanSettings _labelPlan = LoupeLabelPlanSettings.Defaults;
         [Tooltip("Overlay material using the LoupeOverlay shader, so UI and the original Gem "
@@ -41,9 +42,6 @@ namespace JewelryShop.Storefront
         [Tooltip("Callout parts, one asset per Cut (Round, Emerald); a Cut with no asset or only "
             + "empty entries shows no part callouts (Inclusion callouts still show).")]
         [SerializeField] private CutCallouts[] _cutCallouts = { };
-        [Tooltip("Most callouts shown at once: Cut parts first, then Inclusion kinds.")]
-        [Range(0, 12)]
-        [SerializeField] private int _maxCallouts = 6;
         [Tooltip("Callout label font size (TextMeshPro world text: 0.2 is about 2 cm tall).")]
         [Min(0.01f)]
         [SerializeField] private float _calloutLabelSize = 0.2f;
@@ -60,6 +58,7 @@ namespace JewelryShop.Storefront
         private bool _hasWarnedOverlay;
         private bool _hasWarnedCallouts;
         private bool _wasShown;
+        private LoupeDepthStage? _stage;
         private Transform _gemCopy;
         private readonly System.Collections.Generic.List<CalloutView> _callouts =
             new System.Collections.Generic.List<CalloutView>();
@@ -72,6 +71,7 @@ namespace JewelryShop.Storefront
             public LineRenderer Line;
             public Vector3 GemLocalPoint;
             public Vector2 Size;
+            public LoupeCallout Callout;
         }
 
         /// <summary>The copy's root while shown; null when closed.</summary>
@@ -254,7 +254,7 @@ namespace JewelryShop.Storefront
                     + "only Inclusion callouts.", this);
             }
             var callouts = LoupeCallouts.Build(
-                cutAsset != null ? cutAsset.Parts : null, placed, gemSize, _maxCallouts);
+                cutAsset != null ? cutAsset.Parts : null, placed, gemSize, _labelPlan.MaxLabels);
             if (callouts.Count == 0) return;
 
             var lineMaterial = new Material(_overlayMaterial);
@@ -285,6 +285,7 @@ namespace JewelryShop.Storefront
                     Label = go.transform,
                     Line = line,
                     Size = preferredSize,
+                    Callout = callout,
                     GemLocalPoint = bounds.center + new Vector3(
                         callout.Point.X, callout.Point.Y, callout.Point.Z),
                 });
@@ -293,8 +294,10 @@ namespace JewelryShop.Storefront
 
         // Labels sit on the Halo Ring in the view plane, each at the angle of its point around
         // the copy center, and slide round as the Gem turns. The line ends on the real point.
-        private void FollowCallouts(Transform head, float ringRadius)
+        private void FollowCallouts(Transform head, float ringRadius, float gemDepth)
         {
+            var plan = LoupeLabelPlan.Next(_stage, gemDepth, CalloutList(), _labelPlan);
+            _stage = plan.Stage;
             var center = _copy.transform.position;
             var view = (center - head.position).normalized;
             var up = Vector3.ProjectOnPlane(Vector3.up, view);
@@ -302,8 +305,12 @@ namespace JewelryShop.Storefront
             up.Normalize();
             var right = Vector3.Cross(up, view);
             var labelScale = Vector3.one / _copy.transform.localScale.x;
-            foreach (var callout in _callouts)
+            for (var i = 0; i < _callouts.Count; i++)
             {
+                var callout = _callouts[i];
+                var labelled = i < plan.Callouts.Count; // labelled Callouts are a prefix
+                callout.Label.gameObject.SetActive(labelled);
+                if (!labelled) continue;
                 var anchor = _gemCopy.TransformPoint(callout.GemLocalPoint);
                 var offset = anchor - center;
                 var angle = Mathf.Atan2(Vector3.Dot(offset, up), Vector3.Dot(offset, right));
@@ -321,6 +328,13 @@ namespace JewelryShop.Storefront
                 callout.Line.SetPosition(0, anchor);
                 callout.Line.SetPosition(1, ringPoint);
             }
+        }
+
+        private System.Collections.Generic.IReadOnlyList<LoupeCallout> CalloutList()
+        {
+            var list = new System.Collections.Generic.List<LoupeCallout>(_callouts.Count);
+            foreach (var callout in _callouts) list.Add(callout.Callout);
+            return list;
         }
 
         private Material[] OverlayMaterials(Material[] sourceMaterials)
@@ -399,7 +413,7 @@ namespace JewelryShop.Storefront
             var copyDiameter = LoupeLabelPlan.CopyDiameterM(gemDepth, lensDiameter, _labelPlan);
             _copy.transform.localScale = Vector3.one * (copyDiameter / lensDiameter);
             var ringRadius = LoupeLabelPlan.RingRadiusM(copyDiameter, lensDiameter, _labelPlan);
-            FollowCallouts(head, ringRadius);
+            FollowCallouts(head, ringRadius, gemDepth);
             if (_legend == null) return;
             var legendTransform = _legend.transform;
             var viewUp = Vector3.ProjectOnPlane(head.up, eyeToLens).normalized;
@@ -417,6 +431,7 @@ namespace JewelryShop.Storefront
             _gemCopy = null;
             _callouts.Clear();
             _maxLabelHeight = 0f;
+            _stage = null;
             if (_copy != null) Destroy(_copy);
             _copy = null;
             foreach (var material in _runtimeMaterials)
