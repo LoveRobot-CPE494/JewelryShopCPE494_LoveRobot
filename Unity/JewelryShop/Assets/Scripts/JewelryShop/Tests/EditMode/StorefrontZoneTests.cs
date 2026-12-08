@@ -7,20 +7,20 @@ namespace JewelryShop.Tests
     [TestFixture]
     public class StorefrontZoneTests
     {
-        private GameObject _go;
+        private GameObject _zoneObject;
         private StorefrontZone _zone;
 
         [SetUp]
         public void SetUp()
         {
-            _go = new GameObject("Zone");
-            _go.transform.position = new Vector3(10f, 0f, 0f);
-            _go.AddComponent<BoxCollider>().size = new Vector3(4f, 2f, 6f);
-            _zone = _go.AddComponent<StorefrontZone>();
+            _zoneObject = new GameObject("Zone");
+            _zoneObject.transform.position = new Vector3(10f, 0f, 0f);
+            _zoneObject.AddComponent<BoxCollider>().size = new Vector3(4f, 2f, 6f);
+            _zone = _zoneObject.AddComponent<StorefrontZone>();
         }
 
         [TearDown]
-        public void TearDown() => Object.DestroyImmediate(_go);
+        public void TearDown() => Object.DestroyImmediate(_zoneObject);
 
         [Test]
         public void Contains_InsideBox_True() =>
@@ -36,7 +36,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Contains_RotatedBox_UsesTheBoxNotItsBounds()
         {
-            _go.transform.rotation = Quaternion.Euler(0f, 45f, 0f);
+            _zoneObject.transform.rotation = Quaternion.Euler(0f, 45f, 0f);
             // Inside the axis-aligned bounds of the rotated box, but off its corner.
             Assert.That(_zone.Contains(new Vector3(10f + 2.9f, 0f, 2.9f)), Is.False);
             Assert.That(_zone.Contains(new Vector3(10f, 0f, 2f)), Is.True);

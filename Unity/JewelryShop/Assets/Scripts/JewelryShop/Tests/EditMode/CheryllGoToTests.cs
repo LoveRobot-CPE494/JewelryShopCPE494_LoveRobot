@@ -14,8 +14,8 @@ namespace JewelryShop.Tests
         [TestCase(true, false, false, CheryllMove.Warp)]
         [TestCase(false, true, false, CheryllMove.Run)]
         [TestCase(false, false, false, CheryllMove.Warp)]
-        public void Decide_EveryCombination(bool isInStorefront, bool isRouteFound, bool isAnswer,
-            CheryllMove expected)
+        public void Decide_AnyCombination_ReturnsTheRuleMove(bool isInStorefront,
+            bool isRouteFound, bool isAnswer, CheryllMove expected)
         {
             Assert.That(CheryllGoTo.Decide(isInStorefront, isRouteFound, isAnswer),
                 Is.EqualTo(expected));

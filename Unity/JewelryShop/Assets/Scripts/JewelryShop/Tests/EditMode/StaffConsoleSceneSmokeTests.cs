@@ -29,7 +29,7 @@ namespace JewelryShop.Tests
                 "missing required component: StorefrontZone");
         }
 
-        static bool HasInScene<T>(System.Func<T, bool> match) where T : Component
+        private static bool HasInScene<T>(System.Func<T, bool> match) where T : Component
         {
             var open = SceneManager.GetSceneByPath(ScenePath);
             var wasOpen = open.isLoaded; // the Editor may have it open: leave it so
