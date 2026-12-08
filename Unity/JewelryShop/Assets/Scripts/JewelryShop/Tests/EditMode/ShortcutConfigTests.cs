@@ -112,7 +112,7 @@ namespace JewelryShop.Tests
         [TestCase("Storefront", "Roll", "<Mouse>/delta|Keyboard&Mouse")]
         [TestCase("Storefront", "RollScroll", "<Mouse>/scroll|Keyboard&Mouse")]
         [TestCase("Storefront", "Warp", "<XRController>{LeftHand}/{Primary2DAxisClick}|XR")]
-        [TestCase("Storefront", "Recenter", "<XRController>{RightHand}/secondaryButton|XR")]
+        [TestCase("Storefront", "NewTurn", "<XRController>{LeftHand}/secondaryButton|XR")]
         [TestCase("Storefront", "DevReturnCard", "<Keyboard>/u|Keyboard&Mouse")]
         [TestCase("Storefront", "DevCertificate", "<Keyboard>/o|Keyboard&Mouse")]
         [TestCase("Teleop", "Grip",
@@ -151,6 +151,13 @@ namespace JewelryShop.Tests
             var paths = _shortcuts.asset.FindActionMap(map, true).FindAction(action, true).bindings
                 .Where(b => !b.isComposite).Select(b => $"{b.path}|{b.groups}");
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
+        }
+
+        [Test]
+        public void NewTurn_LeftY_NeedsATwoSecondHold()
+        {
+            var binding = _shortcuts.Storefront.NewTurn.bindings.Single();
+            Assert.That(binding.interactions, Is.EqualTo("Hold(duration=2)"));
         }
 
         [TestCase("Storefront", 10)]
