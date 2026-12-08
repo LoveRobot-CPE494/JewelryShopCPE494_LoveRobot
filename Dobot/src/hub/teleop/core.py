@@ -3,7 +3,9 @@
 The only safety point for Teleop (ADR-0017): every move is clamped and filtered here. With a
 Workspace Map (ADR-0034), an Engage, jog, move_to, move_path or Preset target is checked with it
 instead of the reach and Z clamps: a refused target is not sent, and its reason goes into Robot
-Status. R is clamped either way. A move_path is sent whole or not at all (ADR-0038).
+Status. R is clamped either way. A move_path is sent whole or not at all (ADR-0038). A jog,
+move_to, home and Preset move run as a checked Planned Path (ADR-0040); a jog target under the
+Floor Surface is raised onto it instead of refused.
 
 With a map, the Reach Edge is the reach limit and the arm's own `InverseSolution()`, run before
 every MovJ, caps it (ADR-0036). The estimated reach band applies only while the arm reports that
@@ -978,16 +980,6 @@ class TeleopCore:
             raise RefusedError(reason)
         return target
 
-    def _move_once(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
-        # A jog: ends engage, then one clamped MovJ (move_to is a Planned Path, `_move_planned`).
-        self._check_can_move()
-        target = self._checked_target(x_mm, y_mm, z_mm, r_deg)
-        self._check_not_dragging()
-        self._end_engage()
-        self._filtered = None
-        self._last_sent = target  # set first: the next jog builds on it when the pose is unknown
-        self._arm.move_to(*target)
-
     def _move_planned(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
         # ADR-0040: a Planned Path from where the arm is to the target, checked whole (the start,
         # every point, then the line between neighbours), then sent as one blended MovL path.
@@ -1156,7 +1148,7 @@ class TeleopCore:
         self._check_not_dragging()
         self._end_engage()
         self._filtered = None
-        self._last_sent = targets[-1]  # as in _move_once: a jog builds on it if the pose is unknown
+        self._last_sent = targets[-1]  # `_current_robot_pose` falls back to it, as on a move_to
         self._arm.move_path(targets)
 
     def _start_following(
@@ -1276,13 +1268,20 @@ class TeleopCore:
             raise ValueError(f"jog axis must be x, y or z, got {axis!r}")
         if type(step_mm) not in (int, float) or abs(step_mm) not in JOG_STEPS_MM:
             raise ValueError(f"jog step must be +/- {JOG_STEPS_MM} mm, got {step_mm!r}")
+        # ADR-0040: a short Planned Path. A target under the Floor Surface is raised onto it, so
+        # a jog down stops on the table and a jog sideways slides along it or onto a block.
         x_mm, y_mm, z_mm, r_deg = self._current_robot_pose()
-        self._move_once(
+        x_mm, y_mm, z_mm, r_deg = self._bounded(
             x_mm + (step_mm if axis == "x" else 0),
             y_mm + (step_mm if axis == "y" else 0),
             z_mm + (step_mm if axis == "z" else 0),
             r_deg,
         )
+        if self._workspace_map is not None:
+            floor_mm = self._workspace_map.floor_height(x_mm, y_mm)
+            if floor_mm is not None and z_mm < floor_mm:
+                z_mm = floor_mm
+        self._move_planned(x_mm, y_mm, z_mm, r_deg)
 
     def _map_controller_to_robot(
         self, x_m: float, y_m: float, z_m: float
