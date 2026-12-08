@@ -38,12 +38,20 @@ namespace JewelryShop.Networking
         [Tooltip("Rejected / saved message.")]
         [SerializeField] private TMP_Text _entryMessage;
         [SerializeField] private TMP_Text _firewallLine;
+        [Header("Default IP and own IP")]
+        [SerializeField] private Button _resetButton;
+        [Tooltip("Shows \"This headset: x.x.x.x\".")]
+        [SerializeField] private TMP_Text _ownAddressLine;
 
         private readonly IpKeypad _keypad = new IpKeypad();
         private HostDiscovery _discovery;
         private RobotPanel _robotPanel;
         private bool _editing;
         private string _message = "";
+        // Enumerating network cards can hitch the frame, so the own IP is re-read slowly.
+        private const double OwnAddressSeconds = 5.0;
+        private double _nextOwnAddressAt;
+        private string _ownAddress;
 
         /// <summary>Set by the Robot Panel owner; its status feeds the Robot line. Pass the
         /// same clock (Time.realtimeSinceStartupAsDouble) that feeds Apply.</summary>
@@ -75,6 +83,7 @@ namespace JewelryShop.Networking
             Bind(_backspaceButton, "backspace", Backspace, missing);
             Bind(_clearButton, "clear", Clear, missing);
             Bind(_okButton, "ok", Commit, missing);
+            Bind(_resetButton, "reset button", ResetToDefaultIp, missing);
             for (var i = 0; i < 10; i++)
             {
                 var digit = (char)('0' + i);
@@ -88,6 +97,7 @@ namespace JewelryShop.Networking
             if (_robotLine == null) missing.Add("robot line");
             if (_entryMessage == null) missing.Add("entry message");
             if (_firewallLine == null) missing.Add("firewall line");
+            if (_ownAddressLine == null) missing.Add("own address line");
             if (_automaticToggle == null) missing.Add("automatic toggle");
             else
             {
@@ -150,6 +160,15 @@ namespace JewelryShop.Networking
             _discovery.Refresh(Time.realtimeSinceStartupAsDouble);
         }
 
+        /// <summary>Reset to Default IP: saves both config defaults and ends a keypad edit.</summary>
+        public void ResetToDefaultIp()
+        {
+            HostAddressStore.ResetToDefaults(_config);
+            _editing = false;
+            _message = _config == null ? "" : SettingsScreenText.ResetMessage;
+            _discovery.Refresh(Time.realtimeSinceStartupAsDouble);
+        }
+
         /// <summary>Checkbox: saves the Automatic IP in LAN flag.</summary>
         public void SetAutomatic(bool on)
         {
@@ -159,6 +178,12 @@ namespace JewelryShop.Networking
 
         private void Update()
         {
+            if (Time.realtimeSinceStartupAsDouble >= _nextOwnAddressAt)
+            {
+                _nextOwnAddressAt = Time.realtimeSinceStartupAsDouble + OwnAddressSeconds;
+                _ownAddress = LocalAddressReader.Pick();
+            }
+            Show(_ownAddressLine, SettingsScreenText.OwnAddressLine(_ownAddress));
             var now = Time.realtimeSinceStartupAsDouble;
             _discovery.Tick(now);
             var staff = _staffLink != null && _staffLink.Facade != null

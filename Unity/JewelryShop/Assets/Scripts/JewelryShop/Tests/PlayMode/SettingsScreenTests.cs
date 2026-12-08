@@ -105,11 +105,39 @@ namespace JewelryShop.Tests
         {
             var s = Make();
             yield return null;
+            Assert.That(HostAddressStore.Automatic, Is.False);
+            s.SetAutomatic(true);
             Assert.That(HostAddressStore.Automatic, Is.True);
             s.SetAutomatic(false);
             Assert.That(HostAddressStore.Automatic, Is.False);
             s.SetAutomatic(true);
             Assert.That(HostAddressStore.Automatic, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator ResetToDefaultIp_WhileEditing_SavesDefaultsEndsEditKeepsAutomatic()
+        {
+            var s = Make();
+            var config = ScriptableObject.CreateInstance<HostAddressConfig>();
+            typeof(SettingsScreen)
+                .GetField("_config", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(s, config);
+            var text = new GameObject("text").AddComponent<TMPro.TextMeshPro>();
+            text.transform.SetParent(_go.transform);
+            typeof(SettingsScreen).GetField("_hostFieldText",
+                BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s, text);
+            yield return null;
+            s.SetAutomatic(true);
+            s.SelectField(AddressField.Host);
+            Type(s, "10.0.0.5");
+            s.PressKey('9'); // an edit in progress
+            s.ResetToDefaultIp();
+            yield return null;
+            Assert.That(HostAddressStore.Typed(null), Is.EqualTo("127.0.0.1"));
+            Assert.That(HostAddressStore.TypedRobot(null), Is.EqualTo("127.0.0.1"));
+            Assert.That(HostAddressStore.Automatic, Is.True);
+            Assert.That(text.text, Is.EqualTo("127.0.0.1"));
+            Object.DestroyImmediate(config);
         }
     }
 }

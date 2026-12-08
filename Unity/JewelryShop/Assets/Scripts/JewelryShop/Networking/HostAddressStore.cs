@@ -21,8 +21,8 @@ namespace JewelryShop.Networking
         /// <summary>Raised after the Automatic flag was set.</summary>
         public static event Action AutomaticChanged;
 
-        /// <summary>Automatic IP in LAN (ADR-0023); ON until the Customer turns it off.</summary>
-        public static bool Automatic => PlayerPrefs.GetInt(AutomaticKey, 1) != 0;
+        /// <summary>Automatic IP in LAN (ADR-0023); OFF until the Customer turns it on.</summary>
+        public static bool Automatic => PlayerPrefs.GetInt(AutomaticKey, 0) != 0;
 
         /// <summary>Saves the Automatic flag and raises AutomaticChanged.</summary>
         public static void SetAutomatic(bool on)
@@ -56,6 +56,14 @@ namespace JewelryShop.Networking
             PlayerPrefs.Save();
             Changed?.Invoke();
             return true;
+        }
+
+        /// <summary>Saves both config defaults as the typed addresses; Automatic untouched.</summary>
+        public static void ResetToDefaults(HostAddressConfig config)
+        {
+            if (config == null) return;
+            TrySetTyped(config.DefaultHostAddress);
+            TrySetTypedRobot(config.DefaultRobotAddress);
         }
 
         /// <summary>The saved Robot Address if valid IPv4, else the config default.</summary>
