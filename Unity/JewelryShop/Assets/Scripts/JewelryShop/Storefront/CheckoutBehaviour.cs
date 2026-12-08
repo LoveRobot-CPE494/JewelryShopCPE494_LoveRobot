@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using JewelryShop.Core;
+using JewelryShop.Networking;
 using TMPro;
 using UnityEngine;
 
@@ -7,8 +8,9 @@ namespace JewelryShop.Storefront
 {
     /// <summary>Composition root of the Checkout (ADR-0008): builds the CheckoutFlow for the
     /// Order Tray's Order, wires the tap zone and the Card Terminal screen to it, and feeds
-    /// it time. The stand-in submitter is the only one wired until the Hub link (#75).</summary>
-    public class CheckoutBehaviour : MonoBehaviour
+    /// it time. With a Host Address Config and a Robot Address, Orders go to the Teleop Bridge
+    /// (ADR-0045) and it listens for Robot Status; otherwise the local stand-in answers.</summary>
+    public class CheckoutBehaviour : MonoBehaviour, IOrderSubmitter
     {
         [SerializeField] private OrderTray _tray;
         [SerializeField] private CardTerminalZone _tapZone;
@@ -26,20 +28,47 @@ namespace JewelryShop.Storefront
 
         [Tooltip("Seconds the empty-Order hint and Declined show.")]
         [SerializeField] private float _noticeSeconds = 2f;
-        [Tooltip("Stand-in submitter declines every Order (to try the Declined path). Changeable in play.")]
+        [Tooltip("Stand-in submitter declines every Order (to try the Declined path). "
+            + "Changeable in play.")]
         [SerializeField] private bool _declineOrders;
 
+        [Tooltip("Ports and Robot Address. Empty = the local stand-in answers every Order, "
+            + "with a warning.")]
+        [SerializeField] private HostAddressConfig _hostAddressConfig;
+        [Tooltip("The scene's Stock Counts owner; Robot Status holes feed it and Orders pick "
+            + "holes from it.")]
+        [SerializeField] private StockCountsBehaviour _stockCounts;
+        [Tooltip("Use Local Stand-in: answer every Order locally, even with a Host Address "
+            + "Config (no Bridge needed).")]
+        [SerializeField] private bool _isLocalStandIn;
+
         private CheckoutFlow _flow;
-        private readonly LocalOrderSubmitter _submitter = new LocalOrderSubmitter();
+        private RobotBridgeLink _bridge;
+        private readonly LocalOrderSubmitter _local = new LocalOrderSubmitter();
+
+        // The stand-in only when no config is wired or the toggle is on. With no Robot Address
+        // the Bridge path drops the sends and declines at the timeout: never Approve with no robot.
+        void IOrderSubmitter.Submit(Order order, System.Action<SubmitReply> onReply)
+        {
+            IOrderSubmitter chosen = _bridge == null || _isLocalStandIn ? _local : _bridge.Orders;
+            chosen.Submit(order, onReply);
+        }
+
+        private List<int> PickHoles(Order order) =>
+            _stockCounts != null && _tray != null
+            && _stockCounts.StockCounts.TryOrderHoles(order, _tray.TrayHolesOf, out var ids)
+                ? ids : null;
 
         private void OnEnable()
         {
             if (_tray == null || _tapZone == null || _screen == null)
             {
-                Debug.LogWarning("CheckoutBehaviour: tray, tap zone or screen is unwired; Checkout is off.", this);
+                Debug.LogWarning("CheckoutBehaviour: tray, tap zone or screen is unwired; "
+                    + "Checkout is off.", this);
                 return;
             }
-            _flow = new CheckoutFlow(_tray.Order, _submitter, _tray.CheckoutSucceeded,
+            StartBridge();
+            _flow = new CheckoutFlow(_tray.Order, this, _tray.CheckoutSucceeded,
                 _minProcessingSeconds, _approvedSeconds, _noticeSeconds);
             _flow.Changed += ShowScreen;
             _flow.Approved += OnApproved;
@@ -47,8 +76,25 @@ namespace JewelryShop.Storefront
             ShowScreen();
         }
 
+        private void StartBridge()
+        {
+            if (_hostAddressConfig == null)
+            {
+                Debug.LogWarning("CheckoutBehaviour: Host Address Config not wired; Orders use "
+                    + "the local stand-in and Robot Status is not heard.", this);
+                return;
+            }
+            if (_stockCounts == null)
+                Debug.LogWarning("CheckoutBehaviour: Stock Counts not wired; Orders cannot pick "
+                    + "Tray Holes and will be declined.", this);
+            _bridge = new RobotBridgeLink(_hostAddressConfig,
+                _stockCounts != null ? _stockCounts.StockCounts : null, PickHoles);
+        }
+
         private void OnDisable()
         {
+            _bridge?.Dispose();
+            _bridge = null;
             if (_flow == null) return;
             _flow.Changed -= ShowScreen;
             _flow.Approved -= OnApproved;
@@ -59,7 +105,8 @@ namespace JewelryShop.Storefront
 
         private void Update()
         {
-            _submitter.Decline = _declineOrders;
+            _local.Decline = _declineOrders;
+            _bridge?.Tick(Time.unscaledTimeAsDouble, Time.unscaledDeltaTime);
             _flow?.Tick(Time.deltaTime);
         }
 
@@ -74,7 +121,8 @@ namespace JewelryShop.Storefront
         {
             _screen.text = _flow.ScreenText;
             if (_feedback != null) _feedback.StateChanged(_flow.State);
-            if (_receipt != null && _flow.State == CheckoutState.Processing) _receipt.Hide(); // next Checkout begins
+            // The next Checkout begins.
+            if (_receipt != null && _flow.State == CheckoutState.Processing) _receipt.Hide();
         }
     }
 }

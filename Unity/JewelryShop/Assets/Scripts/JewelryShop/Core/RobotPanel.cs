@@ -123,6 +123,13 @@ namespace JewelryShop.Core
         private double _lastGoodAt;
         private bool _hasStatus;
 
+        /// <summary>The Order id and state in the latest accepted status; both null when it
+        /// carried no <c>order</c> (or a malformed one).</summary>
+        public string OrderId { get; private set; }
+
+        /// <summary>The state of <see cref="OrderId"/> in the latest accepted status.</summary>
+        public string OrderState { get; private set; }
+
         /// <summary>A panel that hands each status's Tray Hole map to
         /// <paramref name="stockCounts"/> (null: the holes are ignored).</summary>
         public RobotPanel(StockCounts stockCounts = null) { _stockCounts = stockCounts; }
@@ -142,6 +149,17 @@ namespace JewelryShop.Core
             if (!TryDecode(m, out var view) || !TryHoles(m, out var holes)) return false;
             // No holes key: the stock counts are unchanged.
             if (holes != null) _stockCounts?.SetHoles(holes);
+            OrderId = null;
+            OrderState = null;
+            if (m.TryGetValue("order", out var rawOrder)
+                && rawOrder is Dictionary<string, object> orderMap
+                && Str(orderMap, "id", out var orderId)
+                && Str(orderMap, "state", out var orderState)
+                && orderId.Length > 0 && orderState.Length > 0)
+            {
+                OrderId = orderId;
+                OrderState = orderState;
+            }
             _last = view;
             _lastGoodAt = nowSeconds;
             _hasStatus = true;

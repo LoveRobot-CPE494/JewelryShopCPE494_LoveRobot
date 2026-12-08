@@ -388,6 +388,28 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void Apply_StatusWithOrder_ExposesItsIdAndState_NullClearsIt()
+        {
+            var panel = new RobotPanel();
+            panel.Apply(StatusWithExtra(
+                ",\"order\":{\"id\":\"a1\",\"state\":\"packing\",\"reason\":\"\"}"), 0);
+            Assert.That((panel.OrderId, panel.OrderState), Is.EqualTo(("a1", "packing")));
+            panel.Apply(StatusWithExtra(",\"order\":null"), 1);
+            Assert.That(panel.OrderId, Is.Null);
+            panel.Apply(StatusWithExtra(",\"order\":{\"id\":\"a1\",\"state\":\"done\"}"), 2);
+            panel.Apply(StatusWithExtra(""), 3);
+            Assert.That(panel.OrderId, Is.Null);
+        }
+
+        [Test]
+        public void Apply_MalformedOrder_IsIgnored_StatusStillCounts()
+        {
+            var panel = new RobotPanel();
+            Assert.That(panel.Apply(StatusWithExtra(",\"order\":{\"id\":5}"), 0), Is.True);
+            Assert.That(panel.OrderId, Is.Null);
+        }
+
+        [Test]
         public void Apply_EmptyHoles_IsAStatusThatHasArrived()
         {
             var stockCounts = new StockCounts();
