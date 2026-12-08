@@ -206,6 +206,44 @@ namespace JewelryShop.Tests
             Assert.That(raised, Is.EqualTo(0));
         }
 
+        private void ApproveOne()
+        {
+            TapToProcessing();
+            _submitter.Reply(SubmitReply.Accepted);
+            _flow.Tick(1.5f);
+            _flow.Tick(2f);
+        }
+
+        [Test]
+        public void OrderNumber_StartsAtOne_AndCountsEachApproval()
+        {
+            var seen = new List<int>();
+            _flow.Approved += _ => seen.Add(_flow.OrderNumber);
+            ApproveOne();
+            ApproveOne();
+            Assert.That(seen, Is.EqualTo(new[] { 1, 2 }));
+        }
+
+        [Test]
+        public void OrderNumber_DeclineBetweenApprovals_DoesNotSkipANumber()
+        {
+            var seen = new List<int>();
+            _flow.Approved += _ => seen.Add(_flow.OrderNumber);
+            ApproveOne();
+            TapToProcessing();
+            _submitter.Reply(SubmitReply.Declined);
+            _flow.Tick(1.5f);
+            _flow.Tick(2f);
+            _flow.Tap();
+            _submitter.Reply(SubmitReply.Accepted);
+            _flow.Tick(1.5f);
+            Assert.That(seen, Is.EqualTo(new[] { 1, 2 }));
+        }
+
+        [Test]
+        public void OrderNumber_BeforeAnyApproval_IsZero() =>
+            Assert.That(_flow.OrderNumber, Is.EqualTo(0));
+
         [Test]
         public void StandIn_DeclinesWhenSwitched()
         {

@@ -44,6 +44,11 @@ namespace JewelryShop.Core
 
         public CheckoutState State { get; private set; }
 
+        /// <summary>The number of the latest Approved Checkout, counted from 1 since this flow
+        /// began (local only, never sent to the Hub). Set before <see cref="Approved"/> is raised;
+        /// a Declined reply does not use a number. 0 until the first approval.</summary>
+        public int OrderNumber { get; private set; }
+
         /// <summary>Stop listening to the Order.</summary>
         public void Detach() => _order.Changed -= OnOrderChanged;
 
@@ -89,6 +94,7 @@ namespace JewelryShop.Core
                 {
                     var sold = new List<OrderLine>(_order.Lines); // the Order empties in _checkoutSucceeded
                     Enter(CheckoutState.Approved);
+                    OrderNumber++;
                     _checkoutSucceeded();
                     Approved?.Invoke(sold);
                 }

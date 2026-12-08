@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using JewelryShop.Core;
 using TMPro;
@@ -15,7 +16,7 @@ namespace JewelryShop.Storefront
         [SerializeField] private TMP_Text _screen;
         [Tooltip("Optional: spinner, Approved animation, beep and haptic.")]
         [SerializeField] private CheckoutFeedback _feedback;
-        [Tooltip("Optional: the Receipt slip that slides out on Approved.")]
+        [Tooltip("Optional: the paper Receipt that comes out of the Card Terminal slot on Approved.")]
         [SerializeField] private ReceiptSlip _receipt;
         [Tooltip("Optional: the Payment Card that flies back to the Card Pocket on Approved.")]
         [SerializeField] private PaymentCard _card;
@@ -66,7 +67,8 @@ namespace JewelryShop.Storefront
         private void OnApproved(IReadOnlyList<OrderLine> sold)
         {
             if (_feedback != null) _feedback.PlayApproved();
-            if (_receipt != null) _receipt.Show(ReceiptText.Build(sold, _tray.NameOf));
+            if (_receipt != null)
+                _receipt.Show(ReceiptText.Build(sold, _tray.NameOf, _flow.OrderNumber, DateTime.Now));
             if (_card != null) _card.ReturnToPocket();
         }
 
@@ -74,7 +76,8 @@ namespace JewelryShop.Storefront
         {
             _screen.text = _flow.ScreenText;
             if (_feedback != null) _feedback.StateChanged(_flow.State);
-            if (_receipt != null && _flow.State == CheckoutState.Processing) _receipt.Hide(); // next Checkout begins
+            // The next Checkout begins: an untaken Receipt still in the slot is taken back.
+            if (_receipt != null && _flow.State == CheckoutState.Processing) _receipt.Hide();
         }
     }
 }
