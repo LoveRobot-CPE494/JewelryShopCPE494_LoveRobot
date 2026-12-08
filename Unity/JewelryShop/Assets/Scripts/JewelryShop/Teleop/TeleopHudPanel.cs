@@ -14,7 +14,7 @@ namespace JewelryShop.Teleop
     /// </summary>
     public sealed class TeleopHudPanel : MonoBehaviour
     {
-        private static readonly Color s_cyan = new Color(0.35f, 0.9f, 1f);
+        internal static readonly Color s_cyan = new Color(0.35f, 0.9f, 1f);
         private static readonly Color s_white = new Color(0.95f, 0.98f, 1f);
         private static readonly Color s_amber = new Color(1f, 0.75f, 0.2f);
         private static readonly Color s_red = new Color(1f, 0.3f, 0.3f);

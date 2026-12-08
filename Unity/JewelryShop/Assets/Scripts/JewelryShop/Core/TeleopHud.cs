@@ -52,6 +52,9 @@ namespace JewelryShop.Core
         /// <summary>The pump check of the boot: the link is alive and Robot Status reports the
         /// pump (a held Gem Piece is no fault).</summary>
         public bool IsBootPumpOk;
+
+        /// <summary>The Engage Arrow (#587); null while not Engaged.</summary>
+        public EngageArrow EngageArrow;
     }
 
     /// <summary>The HUD Boot's timing (ADR-0026): black for at most

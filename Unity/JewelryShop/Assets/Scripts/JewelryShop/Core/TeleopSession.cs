@@ -86,6 +86,7 @@ namespace JewelryShop.Core
         private bool _isMenuOpen;
         private float _scale = 1f;
         private float _yawDeg;
+        private EngageArrow _engageArrow;   // placed at Engage; shown only while Engaged
         private float _zOffset;
         private bool _isTriggerLive;   // pressed during this Engage and still held
         private bool _isGripLive;
@@ -198,6 +199,7 @@ namespace JewelryShop.Core
                 IsBootLinkOk = robot.LinkAlive,
                 IsBootModeOk = robot.LinkAlive && robot.Mode == "enabled",
                 IsBootPumpOk = robot.LinkAlive,   // Robot Status always carries the pump (suction)
+                EngageArrow = IsEngaged ? _engageArrow : null,
             };
         }
 
@@ -360,6 +362,7 @@ namespace JewelryShop.Core
         private void Start(TeleopFrame frame)
         {
             _yawDeg = YawDegrees(frame.ForwardX, frame.ForwardZ);
+            _engageArrow = new EngageArrow(frame.X, frame.Y, frame.Z, _yawDeg);
             // Owed repeats: one goes first (engage alone leaves the pump as it is), none after.
             if (_releasesLeft > 0) Send(TeleopMessages.Release);
             _releasesLeft = 0;
