@@ -43,7 +43,7 @@ namespace JewelryShop.Networking
             }
         }
 
-        /// <summary>Hands each waiting packet (at most 32) to <paramref name="onPacket"/>.</summary>
+        /// <summary>Hands each waiting packet (up to 32) to <paramref name="onPacket"/>.</summary>
         public void Poll(Action<byte[]> onPacket)
         {
             if (_socket == null) return;

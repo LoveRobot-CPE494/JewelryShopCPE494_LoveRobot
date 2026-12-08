@@ -8,7 +8,9 @@ using UnityEngine;
 
 namespace JewelryShop.Tests
 {
-    /// <summary>The left Hand Menu, the Robot Panel (ADR-0026, #238): slots, enabling, rebuild, choices.</summary>
+    /// <summary>
+    /// The left Hand Menu, the Robot Panel (ADR-0026, #238): slots, enabling, rebuild, choices.
+    /// </summary>
     [TestFixture]
     public sealed class LeftHandMenuTests
     {
@@ -34,12 +36,14 @@ namespace JewelryShop.Tests
         private static string Status(string modeAndLatch, string presets = null) =>
             "{\"type\":\"status\",\"error_id\":0,\"x\":300.0,\"y\":0.0,\"z\":50.0,\"r\":0.0," +
             "\"suction\":false,\"last_command\":\"\",\"result\":\"\",\"reason\":\"\"," +
-            "\"presets\":" + (presets ?? "[{\"id\":1,\"name\":\"Square\",\"valid\":true,\"reason\":\"\"}]")
+            "\"presets\":"
+                + (presets ?? "[{\"id\":1,\"name\":\"Square\",\"valid\":true,\"reason\":\"\"}]")
             + "," + modeAndLatch + "}";
 
         private void Apply(string modeAndLatch, string presets = null)
         {
-            Assert.That(_panel.Apply(Encoding.UTF8.GetBytes(Status(modeAndLatch, presets)), _now), Is.True);
+            var packet = Encoding.UTF8.GetBytes(Status(modeAndLatch, presets));
+            Assert.That(_panel.Apply(packet, _now), Is.True);
             _menu.Refresh(_now);
         }
 
@@ -72,7 +76,8 @@ namespace JewelryShop.Tests
         private void AssertSent(string example)
         {
             Assert.That(_sent, Has.Count.EqualTo(1));
-            Assert.That(JsonLite.TryParse(Encoding.UTF8.GetString(_sent[0]), out var actual), Is.True);
+            var text = Encoding.UTF8.GetString(_sent[0]);
+            Assert.That(JsonLite.TryParse(text, out var actual), Is.True);
             Assert.That(Canon(actual), Is.EqualTo(Canon(Example(example))));
         }
 
@@ -123,9 +128,13 @@ namespace JewelryShop.Tests
             Apply(Enabled);
 
             Assert.That(_menu.Root.Select(s => s.Label), Is.EqualTo(new[]
-                { "Enable", "Disable", "Clear Error", "Resume", "Preset >", "Speed >", "Scale >" }));
-            Assert.That(Sub("Speed >").Select(s => s.Label), Is.EqualTo(new[] { "10 %", "30 %", "50 %" }));
-            Assert.That(Sub("Scale >").Select(s => s.Label), Is.EqualTo(new[] { "0.25x", "0.5x", "1x" }));
+                {
+                    "Enable", "Disable", "Clear Error", "Resume", "Preset >", "Speed >", "Scale >",
+                }));
+            Assert.That(Sub("Speed >").Select(s => s.Label),
+                Is.EqualTo(new[] { "10 %", "30 %", "50 %" }));
+            Assert.That(Sub("Scale >").Select(s => s.Label),
+                Is.EqualTo(new[] { "0.25x", "0.5x", "1x" }));
         }
 
         // ---- slots that would be refused are disabled ----
@@ -213,8 +222,10 @@ namespace JewelryShop.Tests
 
             Apply(Enabled, "[{\"id\":1,\"name\":\"Square\",\"valid\":true,\"reason\":\"\"}," +
                 "{\"id\":3,\"name\":\"Wave\",\"valid\":true,\"reason\":\"\"}]");
-            Assert.That(Sub("Preset >").Select(s => s.Label), Is.EqualTo(new[] { "Square", "Wave" }));
-            Assert.That(ReferenceEquals(Sub("Preset >"), submenu), Is.True, "the menu's list is live");
+            Assert.That(Sub("Preset >").Select(s => s.Label),
+                Is.EqualTo(new[] { "Square", "Wave" }));
+            Assert.That(ReferenceEquals(Sub("Preset >"), submenu), Is.True,
+                "the menu's list is live");
         }
 
         [Test]
@@ -238,7 +249,7 @@ namespace JewelryShop.Tests
         // ---- the menu model sees live changes ----
 
         [Test]
-        public void HandMenu_Refresh_BumpsLevelVersionAndClearsHighlight()
+        public void HandMenu_Refresh_BumpsLevelVersion()
         {
             Apply(Enabled);
             var model = new HandMenu(_menu.Root, HandMenuTuning.Default);

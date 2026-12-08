@@ -21,13 +21,15 @@ namespace JewelryShop.HandMenus
 
         [Tooltip("Robot Status port comes from here (9001). Empty = 9001 with a warning.")]
         [SerializeField] private HostAddressConfig _hostAddressConfig;
+        [Tooltip("Keeps Scale and Speed for the app run. Empty = this scene only, with a warning.")]
+        [SerializeField] private TeleopChoicesAsset _choicesAsset;
         [Tooltip("Live: change it in Play Mode to tune in the headset.")]
         [SerializeField] private HandMenuTuningSettings _tuning = new HandMenuTuningSettings();
 
         private readonly RobotPanel _panel = new RobotPanel();
         private Shortcuts _shortcuts;
         private RobotStatusReceiver _receiver;
-        private LeftHandMenu _slots;
+        private LeftHandMenu _robotPanelMenu;
 
         /// <summary>The menu model: MG400Teleop subscribes to its Opened and Closed.</summary>
         public HandMenu Menu { get; private set; }
@@ -35,13 +37,24 @@ namespace JewelryShop.HandMenus
         /// <summary>The Robot Panel as of now: link, mode, Presets (for a HUD).</summary>
         public RobotPanelView Status => _panel.View(Time.unscaledTimeAsDouble);
 
+        /// <summary>The Scale and Speed picked; MG400Teleop sends Scale with Engage.</summary>
+        public TeleopChoices Choices { get; private set; }
+
         /// <summary>Raised with each command for the Robot Address, on UDP 9000.</summary>
         public event Action<byte[]> CommandRequested;
 
         private void Awake()
         {
-            _slots = new LeftHandMenu(_panel, TeleopChoices.Shared, bytes => CommandRequested?.Invoke(bytes));
-            Menu = new HandMenu(_slots.Root, _tuning.ToTuning());
+            if (_choicesAsset != null) Choices = _choicesAsset.Choices;
+            else
+            {
+                Choices = new TeleopChoices();   // safe: Scale 1x, lost on the next scene load
+                Debug.LogWarning("LeftHandMenuBehaviour: Teleop Choices asset not wired; Scale "
+                    + "and Speed reset on each entry to AR Mode.", this);
+            }
+            _robotPanelMenu = new LeftHandMenu(_panel, Choices,
+                bytes => CommandRequested?.Invoke(bytes));
+            Menu = new HandMenu(_robotPanelMenu.Root, _tuning.ToTuning());
             Menu.Opened += OnOpened;
             _shortcuts = new Shortcuts();
 #if !UNITY_EDITOR
@@ -51,7 +64,7 @@ namespace JewelryShop.HandMenus
             if (_hostAddressConfig == null)
                 Debug.LogWarning("LeftHandMenuBehaviour: Host Address Config not wired; Robot "
                     + "Status listens on UDP " + FallbackStatusPort + ".", this);
-            _slots.Refresh(Time.unscaledTimeAsDouble);
+            _robotPanelMenu.Refresh(Time.unscaledTimeAsDouble);
         }
 
         private void OnOpened() => RefreshSlots();
@@ -95,7 +108,7 @@ namespace JewelryShop.HandMenus
 
         private void RefreshSlots()
         {
-            if (_slots.Refresh(Time.unscaledTimeAsDouble)) Menu.Refresh();
+            if (_robotPanelMenu.Refresh(Time.unscaledTimeAsDouble)) Menu.Refresh();
         }
     }
 }

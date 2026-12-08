@@ -7,13 +7,16 @@ using UnityEngine.TestTools;
 
 namespace JewelryShop.Tests
 {
-    /// <summary>The Robot Status socket (UDP 9001, #238): receives without blocking, fails soft.</summary>
+    /// <summary>
+    /// The Robot Status socket (UDP 9001, #238): receives without blocking, fails soft.
+    /// </summary>
     [TestFixture]
     public sealed class RobotStatusReceiverTests
     {
         private static ushort FreePort()
         {
-            using (var probe = new UdpClient(0)) return (ushort)((IPEndPoint)probe.Client.LocalEndPoint).Port;
+            using (var probe = new UdpClient(0))
+                return (ushort)((IPEndPoint)probe.Client.LocalEndPoint).Port;
         }
 
         [Test]
@@ -47,7 +50,8 @@ namespace JewelryShop.Tests
                 var port = (ushort)((IPEndPoint)taken.Client.LocalEndPoint).Port;
                 using (var receiver = new RobotStatusReceiver(port))
                 {
-                    LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("RobotStatusReceiver"));
+                    LogAssert.Expect(UnityEngine.LogType.Warning,
+                        new System.Text.RegularExpressions.Regex("RobotStatusReceiver"));
 
                     Assert.That(receiver.Start(), Is.False);
                     Assert.That(receiver.IsActive, Is.False);

@@ -64,7 +64,8 @@ namespace JewelryShop.Tests
             _session.Scale = 0.25f;
             Press(Button.Engage);
 
-            Assert.That(_sent[0], Is.EqualTo(TeleopMessages.Engage(HandX, HandY, HandZ, 0f, 0.25f)));
+            Assert.That(_sent[0],
+                Is.EqualTo(TeleopMessages.Engage(HandX, HandY, HandZ, 0f, 0.25f)));
         }
 
         [TestCase(1.5f)]

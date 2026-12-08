@@ -29,7 +29,7 @@ namespace JewelryShop.HandMenus
 
         [Tooltip("The right Hand Menu this view draws. Leave empty on the left one.")]
         [SerializeField] private RightHandMenuBehaviour _menu;
-        [Tooltip("Any other Hand Menu to draw (the Left Hand Menu Behaviour); needs IHandMenuSource.")]
+        [Tooltip("Any other Hand Menu to draw (the Left Hand Menu Behaviour), an IHandMenuSource.")]
         [SerializeField] private MonoBehaviour _source;
         [Tooltip("The Controller that opens the menu (Right Controller). Empty = in front of the head.")]
         [SerializeField] private Transform _anchor;

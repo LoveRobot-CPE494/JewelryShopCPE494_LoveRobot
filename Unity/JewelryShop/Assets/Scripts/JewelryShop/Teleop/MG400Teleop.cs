@@ -227,7 +227,9 @@ public class MG400Teleop : MonoBehaviour
         _session.TrackingGraceFrames = _trackingGraceFrames;
         _session.PoseHz = sendHz;
         _session.NudgeSpeed = thumbstickSpeed;
-        _session.Scale = TeleopChoices.Shared.Scale;   // the Robot Panel's pick, for the next Engage
+        // The Robot Panel's pick, for the next Engage; 1x without a left Hand Menu.
+        if (_leftHandMenu != null && _leftHandMenu.Choices != null)
+            _session.Scale = _leftHandMenu.Choices.Scale;
         _session.Tick(ReadFrame());
 
         SetStatus(Describe());

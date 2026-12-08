@@ -21,7 +21,7 @@ namespace JewelryShop.Core
         private readonly List<HandMenuSlot> _speeds = new List<HandMenuSlot>();
         private readonly List<HandMenuSlot> _scales = new List<HandMenuSlot>();
         private readonly StringBuilder _signature = new StringBuilder();
-        private string _built;
+        private string _lastSignature;
 
         public LeftHandMenu(RobotPanel panel, TeleopChoices choices, Action<byte[]> send)
         {
@@ -30,7 +30,9 @@ namespace JewelryShop.Core
             _send = send ?? throw new ArgumentNullException(nameof(send));
         }
 
-        /// <summary>The top level; hand it to <see cref="HandMenu"/> once, it updates in place.</summary>
+        /// <summary>
+        /// The top level; hand it to <see cref="HandMenu"/> once, it updates in place.
+        /// </summary>
         public IReadOnlyList<HandMenuSlot> Root => _root;
 
         /// <summary>
@@ -41,8 +43,8 @@ namespace JewelryShop.Core
         {
             var view = _panel.View(nowSeconds);
             var signature = Signature(view);
-            if (signature == _built) return false;
-            _built = signature;
+            if (signature == _lastSignature) return false;
+            _lastSignature = signature;
             Build(view, nowSeconds);
             return true;
         }
@@ -66,11 +68,19 @@ namespace JewelryShop.Core
             _root.Clear();
             _root.Add(Command("Enable", PanelButton.Enable, RobotPanelCommands.Enable, v, now));
             _root.Add(Command("Disable", PanelButton.Disable, RobotPanelCommands.Disable, v, now));
-            _root.Add(Command("Clear Error", PanelButton.ClearError, RobotPanelCommands.ClearError, v, now));
+            _root.Add(Command("Clear Error", PanelButton.ClearError, RobotPanelCommands.ClearError,
+                v, now));
             _root.Add(Command("Resume", PanelButton.Resume, RobotPanelCommands.Resume, v, now));
             BuildPresets(v, now);
-            BuildSpeeds(v, now);
-            BuildScales();
+            var speedOn = _panel.IsEnabled(PanelButton.Speed, now);
+            BuildChoices(_speeds, TeleopChoices.SpeedsPercent, p => p + " %",
+                p => _choices.SpeedPercent == p,
+                p => { if (_choices.TrySetSpeed(p)) Send(RobotPanelCommands.Speed(p)); },
+                speedOn, speedOn ? null : Reason(v));
+            // Scale is the Quest's own choice, sent with the next Engage: always available.
+            BuildChoices(_scales, TeleopChoices.Scales,
+                x => x.ToString("0.##", CultureInfo.InvariantCulture) + "x",
+                x => _choices.Scale == x, x => _choices.TrySetScale(x), true, null);
             _root.Add(new HandMenuSlot("Preset >", _presets));
             _root.Add(new HandMenuSlot("Speed >", _speeds));
             _root.Add(new HandMenuSlot("Scale >", _scales));
@@ -106,29 +116,16 @@ namespace JewelryShop.Core
                     "Robot Status lists none"));
         }
 
-        private void BuildSpeeds(RobotPanelView v, double now)
+        private static void BuildChoices<T>(List<HandMenuSlot> slots, IReadOnlyList<T> offered,
+            Func<T, string> label, Func<T, bool> isCurrent, Action<T> pick, bool enabled,
+            string reason)
         {
-            _speeds.Clear();
-            var enabled = _panel.IsEnabled(PanelButton.Speed, now);
-            foreach (var percent in TeleopChoices.Speeds)
+            slots.Clear();
+            foreach (var value in offered)
             {
-                var chosen = percent;
-                _speeds.Add(new HandMenuSlot(percent + " %", () =>
-                {
-                    if (_choices.TrySetSpeed(chosen)) Send(RobotPanelCommands.Speed(chosen));
-                }, enabled, enabled ? null : Reason(v), isCurrent: _choices.SpeedPercent == percent));
-            }
-        }
-
-        // Scale is the Quest's own choice, sent with the next Engage: always available.
-        private void BuildScales()
-        {
-            _scales.Clear();
-            foreach (var scale in TeleopChoices.Scales)
-            {
-                var chosen = scale;
-                _scales.Add(new HandMenuSlot(scale.ToString("0.##", CultureInfo.InvariantCulture) + "x", () => _choices.TrySetScale(chosen),
-                    isCurrent: _choices.Scale == scale));
+                var chosen = value;
+                slots.Add(new HandMenuSlot(label(chosen), () => pick(chosen), enabled, reason,
+                    isCurrent: isCurrent(chosen)));
             }
         }
 

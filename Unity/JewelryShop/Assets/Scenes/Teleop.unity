@@ -587,6 +587,7 @@ MonoBehaviour:
   rightController: {fileID: 1413008032}
   _trackingGraceFrames: 2
   _rightHandMenu: {fileID: 0}
+  _leftHandMenu: {fileID: 1596768056}
   thumbstickSpeed: 0.05
   statusText: {fileID: 1187243897}
 --- !u!4 &796828080
@@ -1626,6 +1627,77 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!1 &1596768054
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1596768057}
+  - component: {fileID: 1596768056}
+  - component: {fileID: 1596768055}
+  m_Layer: 0
+  m_Name: Left Hand Menu
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1596768055
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1596768054}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 320643a6ba3748c4187419387729d162, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.HandMenu::JewelryShop.HandMenus.HandMenuView
+  _menu: {fileID: 0}
+  _source: {fileID: 1596768056}
+  _anchor: {fileID: 732045048}
+  _offset: {x: 0, y: 0.12, z: 0}
+  _head: {fileID: 1413008033}
+  _fallbackDistance: 0.5
+  _wedgeMaterial: {fileID: 2100000, guid: 6271a8f2002e57e4484a8c2787f8fd32, type: 2}
+  _font: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+--- !u!114 &1596768056
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1596768054}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5604ea268f99350479cd4da5e2819456, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.HandMenu::JewelryShop.HandMenus.LeftHandMenuBehaviour
+  _hostAddressConfig: {fileID: 11400000, guid: e4d2522bea4243a4eb826c49398ff19a, type: 2}
+  _choicesAsset: {fileID: 11400000, guid: 408ed8cc63de62841b86e3b21d9c1a6d, type: 2}
+  _tuning:
+    SelectThreshold: 0.7
+    DwellSeconds: 0.15
+    CentreThreshold: 0.25
+--- !u!4 &1596768057
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1596768054}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2015748433
 GameObject:
   m_ObjectHideFlags: 0
@@ -1657,6 +1729,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: JewelryShop.HandMenu::JewelryShop.HandMenus.HandMenuView
   _menu: {fileID: 2015748435}
+  _source: {fileID: 0}
   _anchor: {fileID: 1413008032}
   _offset: {x: 0, y: 0.12, z: 0}
   _head: {fileID: 1413008033}
@@ -1896,4 +1969,5 @@ SceneRoots:
   - {fileID: 690005764}
   - {fileID: 183400073}
   - {fileID: 2015748436}
+  - {fileID: 1596768057}
   - {fileID: 824988488}
