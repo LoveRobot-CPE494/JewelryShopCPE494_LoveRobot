@@ -23,10 +23,13 @@ namespace JewelryShop.HandMenus
         [SerializeField] private HostAddressConfig _hostAddressConfig;
         [Tooltip("Keeps Scale and Speed for the app run. Empty = this scene only, with a warning.")]
         [SerializeField] private TeleopChoicesAsset _choicesAsset;
+        [Tooltip("The scene's Stock Counts owner; each Robot Status fills it. Empty = Robot "
+            + "Status does not change Stock Counts, with a warning.")]
+        [SerializeField] private StockCountsBehaviour _stockCounts;
         [Tooltip("Live: change it in Play Mode to tune in the headset.")]
         [SerializeField] private HandMenuTuningSettings _tuning = new HandMenuTuningSettings();
 
-        private readonly RobotPanel _panel = new RobotPanel();
+        private RobotPanel _panel;
         private Shortcuts _shortcuts;
         private RobotStatusReceiver _receiver;
         private LeftHandMenu _robotPanelMenu;
@@ -45,6 +48,10 @@ namespace JewelryShop.HandMenus
 
         private void Awake()
         {
+            if (_stockCounts == null)
+                Debug.LogWarning("LeftHandMenuBehaviour: Stock Counts not wired; Robot Status "
+                    + "leaves the Storefront's Stock Counts alone.", this);
+            _panel = new RobotPanel(_stockCounts == null ? null : _stockCounts.StockCounts);
             if (_choicesAsset != null) Choices = _choicesAsset.Choices;
             else
             {

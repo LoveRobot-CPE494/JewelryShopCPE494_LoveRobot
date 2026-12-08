@@ -65,6 +65,14 @@ namespace JewelryShop.Core
             foreach (var line in _lines)
                 if (stock.TryGetValue(line.Key, out var left))
                     stock[line.Key] = Math.Max(0, left - 1);
+            Clear();
+        }
+
+        /// <summary>Empties the Order without touching any Stock Count and raises Changed once.
+        /// An empty Order changes nothing.</summary>
+        public void Clear()
+        {
+            if (_lines.Count == 0) return;
             _lines.Clear();
             TotalBaht = 0;
             Changed?.Invoke();

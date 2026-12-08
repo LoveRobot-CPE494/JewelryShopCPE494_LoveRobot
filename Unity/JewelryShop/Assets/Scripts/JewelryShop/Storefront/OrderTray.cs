@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using JewelryShop.Core;
+using JewelryShop.Networking;
 using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -28,13 +29,14 @@ namespace JewelryShop.Storefront
         [SerializeField] private int _tokensPerRow = 10;
         [Tooltip("Shows \"Order is full\" / \"Sold out\" after a refused drop (#81); no message when unwired.")]
         [SerializeField] private TMP_Text _message;
+        [Tooltip("The scene's Stock Counts owner. Empty = the catalog's starting number, with "
+            + "a warning.")]
+        [SerializeField] private StockCountsBehaviour _stockCounts;
         [Tooltip("Seconds a refusal message stays.")]
         [SerializeField] private float _messageSeconds = 3f;
 
         private readonly List<GameObject> _tokens = new List<GameObject>();
         private readonly Dictionary<GemKey, string> _gemNamesByKey = new Dictionary<GemKey, string>();
-        // Session Stock Counts (ADR-0011): seeded on a Gem's first drop, gone on app restart.
-        private readonly Dictionary<GemKey, int> _stock = new Dictionary<GemKey, int>();
         private Order _order;
         private GemModel _lastDropped;
         private int _lastDropFrame = -1;
@@ -47,15 +49,24 @@ namespace JewelryShop.Storefront
         /// <summary>Display name of a Gem dropped in this tray, or null if never dropped (#80).</summary>
         public string NameOf(GemKey key) => _gemNamesByKey.TryGetValue(key, out var name) ? name : null;
 
-        /// <summary>Payment succeeded (CheckoutBehaviour calls it on Approved): lower Stock Counts and empty the Order.</summary>
+        /// <summary>Payment succeeded (CheckoutBehaviour calls it on Approved): empty the Order.
+        /// Before any Robot Status it also lowers the stored Stock Counts; after one the Tray
+        /// Holes alone decide. Unwired, it only empties the Order.</summary>
         [ContextMenu("Checkout succeeded (Editor test)")]
-        public void CheckoutSucceeded() => Order.CheckoutSucceeded(_stock);
+        public void CheckoutSucceeded()
+        {
+            if (_stockCounts != null) _stockCounts.StockCounts.CheckoutSucceeded(Order);
+            else Order.Clear();
+        }
 
         private void Awake()
         {
             if (!GetComponent<Collider>().isTrigger)
                 Debug.LogWarning("OrderTray: collider is not a trigger; drops unseen.", this);
             if (_tokenRoot == null) _tokenRoot = transform;
+            if (_stockCounts == null)
+                Debug.LogWarning("OrderTray: Stock Counts not wired; Stock Count is the "
+                    + "catalog's starting number and Checkout lowers nothing.", this);
             if (_message == null) Debug.LogWarning("OrderTray: no message text wired; refusals show nothing.", this);
             else _message.gameObject.SetActive(false);
         }
@@ -86,9 +97,9 @@ namespace JewelryShop.Storefront
             if (gem.TryGetKey(out var key))
             {
                 _gemNamesByKey[key] = gem.Entry.GemName; // before Add: Changed listeners read it
-                _stock.TryAdd(key, gem.Entry.StartingStockCount);
                 ShowMessage(OrderFeedback.MessageFor(
-                    Order.Add(key, gem.Entry.PriceBaht, _stock[key])));
+                    Order.Add(key, gem.Entry.PriceBaht, gem.Entry.StockCountIn(
+                        _stockCounts == null ? null : _stockCounts.StockCounts))));
             }
             gem.ReturnHomeNow(); // refused drops go home too
         }

@@ -1,4 +1,5 @@
 using JewelryShop.Core;
+using JewelryShop.Networking;
 using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -14,6 +15,9 @@ namespace JewelryShop.Storefront
         private const string BaseVisualChildName = "Greybox";
 
         [SerializeField] private GemCatalogEntry _entry;
+        [Tooltip("The scene's Stock Counts owner. Empty = the catalog's starting number, with "
+            + "a warning.")]
+        [SerializeField] private StockCountsBehaviour _stockCounts;
         [Tooltip("Seconds after release before the Gem Model flies home.")]
         [SerializeField] private float _returnDelaySeconds = 3f;
         [Tooltip("Seconds the fly home takes.")]
@@ -87,6 +91,9 @@ namespace JewelryShop.Storefront
 
         private void Awake()
         {
+            if (_stockCounts == null)
+                Debug.LogWarning("GemModel: Stock Counts not wired; the Sold out tag uses the "
+                    + "catalog's starting number.", this);
             _timer = new GemReturnTimer(_returnDelaySeconds, _flightDurationSeconds);
             _neighbors = new HeldNeighbors(transform, () => _grab != null && _grab.isSelected);
             _home = new Pose(transform.position, transform.rotation);
@@ -188,7 +195,8 @@ namespace JewelryShop.Storefront
         private void UpdateSoldOutTag()
         {
             if (_entry == null) return;
-            bool isSoldOut = OrderFeedback.ShowsSoldOutTag(_entry.StartingStockCount);
+            bool isSoldOut = OrderFeedback.ShowsSoldOutTag(
+                _entry.StockCountIn(_stockCounts == null ? null : _stockCounts.StockCounts));
             if (_soldOutTag.gameObject.activeSelf != isSoldOut) _soldOutTag.gameObject.SetActive(isSoldOut);
             var cam = Camera.main;
             if (isSoldOut && cam != null)
