@@ -118,9 +118,21 @@ namespace JewelryShop.Core
 
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
+        private readonly StockCounts _stockCounts;
         private RobotPanelView _last = new RobotPanelView();
         private double _lastGoodAt;
         private bool _hasStatus;
+
+        /// <summary>The Order id and state in the latest accepted status; both null when it
+        /// carried no <c>order</c> (or a malformed one).</summary>
+        public string OrderId { get; private set; }
+
+        /// <summary>The state of <see cref="OrderId"/> in the latest accepted status.</summary>
+        public string OrderState { get; private set; }
+
+        /// <summary>A panel that hands each status's Tray Hole map to
+        /// <paramref name="stockCounts"/> (null: the holes are ignored).</summary>
+        public RobotPanel(StockCounts stockCounts = null) { _stockCounts = stockCounts; }
 
         /// <summary>
         /// Takes one Robot Status packet. False, and the view unchanged, for anything that is
@@ -134,7 +146,20 @@ namespace JewelryShop.Core
             catch (ArgumentException) { return false; }
             if (!JsonLite.TryParse(text, out var root) || !(root is Dictionary<string, object> m))
                 return false;
-            if (!TryDecode(m, out var view)) return false;
+            if (!TryDecode(m, out var view) || !TryHoles(m, out var holes)) return false;
+            // No holes key: the stock counts are unchanged.
+            if (holes != null) _stockCounts?.SetHoles(holes);
+            OrderId = null;
+            OrderState = null;
+            if (m.TryGetValue("order", out var rawOrder)
+                && rawOrder is Dictionary<string, object> orderMap
+                && Str(orderMap, "id", out var orderId)
+                && Str(orderMap, "state", out var orderState)
+                && orderId.Length > 0 && orderState.Length > 0)
+            {
+                OrderId = orderId;
+                OrderState = orderState;
+            }
             _last = view;
             _lastGoodAt = nowSeconds;
             _hasStatus = true;
@@ -214,6 +239,24 @@ namespace JewelryShop.Core
                     || !Str(p, "reason", out var reason)) return false;
                 list.Add(new PresetInfo { Id = id, Name = name, Valid = valid, Reason = reason });
             }
+            return true;
+        }
+
+        // holes is optional: {"3": true, "7": false}. Null out when absent; {} has no holes.
+        private static bool TryHoles(Dictionary<string, object> m,
+            out Dictionary<int, bool> holes)
+        {
+            holes = null;
+            if (!m.TryGetValue("holes", out var raw) || raw == null) return true;
+            if (!(raw is Dictionary<string, object> map)) return false;
+            var result = new Dictionary<int, bool>();
+            foreach (var kv in map)
+            {
+                if (!int.TryParse(kv.Key, NumberStyles.None, CultureInfo.InvariantCulture,
+                        out var id) || !(kv.Value is bool isFull)) return false;
+                result[id] = isFull;
+            }
+            holes = result;
             return true;
         }
 

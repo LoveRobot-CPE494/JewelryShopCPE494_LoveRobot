@@ -117,5 +117,21 @@ namespace JewelryShop.Tests
             Assert.That(entries.Select(e => e.InclusionSeed).Distinct().Count(),
                 Is.EqualTo(CatalogSize));
         }
+
+        [Test]
+        public void TrayHoleIds_NewEntry_IsEmpty()
+        {
+            var entry = UnityEngine.ScriptableObject.CreateInstance<GemCatalogEntry>();
+            try { Assert.That(entry.TrayHoleIds, Is.Empty); }
+            finally { UnityEngine.Object.DestroyImmediate(entry); }
+        }
+
+        [Test]
+        public void StockCountIn_NoStockCounts_IsTheStartingStockCount()
+        {
+            var entry = UnityEngine.ScriptableObject.CreateInstance<GemCatalogEntry>();
+            try { Assert.That(entry.StockCountIn(null), Is.EqualTo(entry.StartingStockCount)); }
+            finally { UnityEngine.Object.DestroyImmediate(entry); }
+        }
     }
 }

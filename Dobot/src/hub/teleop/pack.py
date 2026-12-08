@@ -10,6 +10,7 @@ import csv
 import io
 import math
 import os
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +30,10 @@ GEM_MARKER, BOW_MARKER, ROD_MARKER = "gem", "bow", "rod"  # steps that only mark
 PROGRESS_MARKERS = (GEM_MARKER, BOW_MARKER, ROD_MARKER)
 _NO_HOVER = ("drop", "standby", "bowpoint", "bin")  # reached as taught, no hover over them
 _TRAYS = ("gem", "bow")  # the kinds that have many rows, an id, a name and a `full` flag
+
+# Held by every swap of the Points File and by the Robot Status `holes` read on another thread:
+# on Windows a replace fails while another handle has the file open.
+POINTS_FILE_LOCK = threading.Lock()
 
 Pose = tuple[float, float, float, float]
 Refusal = Callable[[Pose], str | None]
@@ -397,7 +402,8 @@ def _swap_in(path: Path, data: bytes) -> None:
     temporary = path.with_name(path.name + ".tmp")
     try:
         temporary.write_bytes(data)
-        os.replace(temporary, path)
+        with POINTS_FILE_LOCK:
+            os.replace(temporary, path)
     except OSError as error:
         temporary.unlink(missing_ok=True)
         raise PackError(f"points file not saved: {error}") from None

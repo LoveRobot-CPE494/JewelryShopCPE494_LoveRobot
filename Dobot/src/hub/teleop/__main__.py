@@ -29,8 +29,10 @@ from hub.teleop.beacon import start_beacon
 from hub.teleop.core import (
     CONVEYOR_DO,
     CONVEYOR_MAX_S,
+    EXIT_TIME_S,
     MAX_REACH_MM,
     MIN_REACH_MM,
+    PACK_TIMEOUT_S,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
     STATUS_HZ,
@@ -382,6 +384,18 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="the conveyor goes off this long after the last On (seconds)",
     )
     parser.add_argument(
+        "--exit-time-s",
+        type=float,
+        default=EXIT_TIME_S,
+        help="after an Order's pack the conveyor runs this long, under --conveyor-max-s (ADR-0045)",
+    )
+    parser.add_argument(
+        "--pack-timeout-s",
+        type=float,
+        default=PACK_TIMEOUT_S,
+        help="an Order's pack that runs longer is halted and the Order fails (seconds)",
+    )
+    parser.add_argument(
         "--record-map",
         type=Path,
         metavar="FILE",
@@ -413,6 +427,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error(f"--conveyor-do must differ from the pump's outputs, it is {args.conveyor_do}")
     if not args.conveyor_max_s > 0:  # NaN fails too
         parser.error("--conveyor-max-s must be more than 0")
+    if not 0 < args.exit_time_s < args.conveyor_max_s:  # NaN fails too
+        parser.error(
+            "--exit-time-s must be more than 0 and under"
+            f" --conveyor-max-s ({args.conveyor_max_s:g})"
+        )
+    if not args.pack_timeout_s > 0:  # NaN fails too
+        parser.error("--pack-timeout-s must be more than 0")
     waits = (args.suck_wait_ms, args.blow_wait_ms, args.bow_suck_wait_ms, args.bow_wait_ms)
     if not all(wait >= 0 for wait in waits):  # NaN fails too
         parser.error("the --suck, --blow and --bow wait settings (-ms) must be 0 or more")
@@ -467,6 +488,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         linear_follow=args.linear_follow,
         trace_follow=args.trace_follow,
         fixed_yaw_deg=args.fixed_yaw,
+        exit_time_s=args.exit_time_s,
+        pack_timeout_s=args.pack_timeout_s,
     )
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

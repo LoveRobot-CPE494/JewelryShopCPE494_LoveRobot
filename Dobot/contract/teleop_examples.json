@@ -1,5 +1,5 @@
 {
-  "about": "Example Teleop Bridge messages (ADR-0017, ADR-0024, ADR-0026). Commands go to UDP 9000, one JSON object per packet; Robot Status comes back on UDP 9001. Python tests read this file; Unity tests can read it by this path from the repo root. engage may carry yaw (the Controller's forward flattened onto the floor, in degrees clockwise seen from above: atan2(forward.x, forward.z) in Unity; 0 when missing) and scale (0.1-1, 1 when missing). pump (suck / off / blow) and grip (1 = suck, 0 = off) work only while Engaged; otherwise they are refused with reason 'not engaged'. Status pump is suck, off (holding) or blow; suction is true only while sucking.",
+  "about": "Example Teleop Bridge messages (ADR-0017, ADR-0024, ADR-0026). Commands go to UDP 9000, one JSON object per packet; Robot Status comes back on UDP 9001. Python tests read this file; Unity tests can read it by this path from the repo root. engage may carry yaw (the Controller's forward flattened onto the floor, in degrees clockwise seen from above: atan2(forward.x, forward.z) in Unity; 0 when missing) and scale (0.1-1, 1 when missing). pump (suck / off / blow) and grip (1 = suck, 0 = off) work only while Engaged; otherwise they are refused with reason 'not engaged'. Status pump is suck, off (holding) or blow; suction is true only while sucking. order (ADR-0045) is the Storefront's paid Order: gems are Tray Hole ids (whole numbers), packed in that order with one Bow, then the conveyor runs for the Exit Time. Status order is null or the latest Order {id, state, reason} (an Order declined busy, while another packs or closes, does not replace it): state packing (its pack runs), closing (the conveyor runs), done, declined or failed (reason says why; nothing resumes). A repeated order_id changes nothing: its first answer stands. Status holes maps each Tray Hole id (as a string) to true when full; {} when the Points File cannot be read.",
   "commands": [
     {"name": "engage", "message": {"type": "engage", "x": 0.0, "y": 1.0, "z": 0.3}},
     {"name": "engage_yaw_scale", "message": {"type": "engage", "x": 0.0, "y": 1.0, "z": 0.3, "yaw": 90.0, "scale": 0.5}},
@@ -30,7 +30,8 @@
     {"name": "pack_bow_2", "message": {"type": "pack", "gems": [3], "bow": 2}},
     {"name": "conveyor_on", "message": {"type": "conveyor", "on": true}},
     {"name": "conveyor_off", "message": {"type": "conveyor", "on": false}},
-    {"name": "refill", "message": {"type": "refill"}}
+    {"name": "refill", "message": {"type": "refill"}},
+    {"name": "order", "message": {"type": "order", "order_id": "A1", "gems": [3, 7]}}
   ],
   "status": [
     {
@@ -43,7 +44,9 @@
         "last_command": "", "result": "", "reason": "",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -56,7 +59,9 @@
         "last_command": "jog", "result": "done", "reason": "",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -69,7 +74,9 @@
         "last_command": "pump", "result": "done", "reason": "",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -82,7 +89,9 @@
         "last_command": "pump", "result": "refused", "reason": "not engaged",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -95,7 +104,9 @@
         "last_command": "home", "result": "refused", "reason": "stop latched",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -108,7 +119,9 @@
         "last_command": "move_to", "result": "refused", "reason": "arm refused MovJ",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -121,7 +134,9 @@
         "last_command": "", "result": "", "reason": "",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -137,7 +152,9 @@
           {"id": 2, "name": "Too far", "valid": false, "reason": "move x=600 y=0 is outside reach 225-365 mm"}
         ],
         "running_preset": {"id": 1, "step": 2, "of": 5},
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -150,7 +167,9 @@
         "last_command": "pack", "result": "done", "reason": "",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": {"phase": "gem", "n": 2, "of": 3}
+        "pack": {"phase": "gem", "n": 2, "of": 3},
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -163,7 +182,9 @@
         "last_command": "pack", "result": "done", "reason": "",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": {"phase": "bow"}
+        "pack": {"phase": "bow"},
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -176,7 +197,9 @@
         "last_command": "pack", "result": "done", "reason": "",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": {"phase": "rod"}
+        "pack": {"phase": "rod"},
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     },
     {
@@ -189,7 +212,69 @@
         "last_command": "pack", "result": "refused", "reason": "gem 3 (row 4) is empty",
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
-        "pack": null
+        "pack": null,
+        "order": null,
+        "holes": {"1": true, "2": true, "3": false, "7": true}
+      }
+    },
+    {
+      "name": "order_packing",
+      "message": {
+        "type": "status", "mode": "enabled", "error_id": 0,
+        "x": 300.0, "y": -30.0, "z": 120.0, "r": 0.0,
+        "suction": false, "pump": "off", "stop_latched": false,
+        "conveyor_on": false, "conveyor_s_left": 0.0,
+        "last_command": "order", "result": "done", "reason": "",
+        "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
+        "running_preset": null,
+        "pack": {"phase": "gem", "n": 1, "of": 2},
+        "order": {"id": "A1", "state": "packing", "reason": ""},
+        "holes": {"1": true, "2": true, "3": false, "7": true}
+      }
+    },
+    {
+      "name": "order_closing",
+      "message": {
+        "type": "status", "mode": "enabled", "error_id": 0,
+        "x": 284.6, "y": 0.0, "z": 121.2, "r": 0.0,
+        "suction": false, "pump": "off", "stop_latched": false,
+        "conveyor_on": true, "conveyor_s_left": 26.0,
+        "last_command": "order", "result": "done", "reason": "",
+        "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
+        "running_preset": null,
+        "pack": null,
+        "order": {"id": "A1", "state": "closing", "reason": ""},
+        "holes": {"1": true, "2": true, "3": false, "7": false}
+      }
+    },
+    {
+      "name": "order_declined",
+      "message": {
+        "type": "status", "mode": "enabled", "error_id": 0,
+        "x": 300.0, "y": 0.0, "z": 50.0, "r": 0.0,
+        "suction": false, "pump": "off", "stop_latched": false,
+        "conveyor_on": false, "conveyor_s_left": 0.0,
+        "last_command": "order", "result": "refused", "reason": "gem 3 (row 4) is empty",
+        "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
+        "running_preset": null,
+        "pack": null,
+        "order": {"id": "B2", "state": "declined", "reason": "gem 3 (row 4) is empty"},
+        "holes": {"1": true, "2": true, "3": false, "7": true}
+      }
+    },
+    {
+      "name": "order_failed",
+      "message": {
+        "type": "status", "mode": "enabled", "error_id": 0,
+        "x": 300.0, "y": 0.0, "z": 50.0, "r": 0.0,
+        "suction": false, "pump": "off", "stop_latched": true,
+        "conveyor_on": false, "conveyor_s_left": 0.0,
+        "last_command": "stop", "result": "done", "reason": "",
+        "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
+        "running_preset": null,
+        "pack": null,
+        "order": {"id": "A1", "state": "failed", "reason": "stopped"},
+        "holes": {"1": true, "2": true, "3": false, "7": true}
       }
     }
   ]

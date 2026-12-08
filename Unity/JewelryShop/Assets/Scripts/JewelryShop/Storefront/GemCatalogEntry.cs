@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using JewelryShop.Core;
 using UnityEngine;
 
@@ -16,6 +18,10 @@ namespace JewelryShop.Storefront
         [SerializeField] private string _origin;
         [SerializeField] private int _priceBaht;
         [SerializeField] private int _startingStockCount = 2;
+        [Tooltip("Tray Hole ids of the real Gem Tray holding this Gem. Each hole belongs to one "
+            + "Gem. Empty until filled in; once Robot Status arrives, a Gem with no hole is "
+            + "sold out.")]
+        [SerializeField] private int[] _trayHoleIds = Array.Empty<int>();
 
         [Tooltip("Colored Gems: the color in words, e.g. Royal blue. Leave empty when the Gem "
             + "has a Color Grade.")]
@@ -61,6 +67,17 @@ namespace JewelryShop.Storefront
 
         /// <summary>Stock Count at app start (ADR-0011).</summary>
         public int StartingStockCount => _startingStockCount;
+
+        /// <summary>Tray Hole ids this Gem is paired with; empty by default. Each hole belongs
+        /// to one Gem (a hole paired to two Gems is counted for both).</summary>
+        public IReadOnlyList<int> TrayHoleIds => _trayHoleIds ?? Array.Empty<int>();
+
+        /// <summary>Stock Count now (ADR-0045): from the Gem Tray once Robot Status arrived.
+        /// With no <paramref name="stockCounts"/> it is the catalog's starting
+        /// number.</summary>
+        public int StockCountIn(StockCounts stockCounts) => stockCounts == null
+            ? StartingStockCount
+            : stockCounts.StockCount(Key, TrayHoleIds, StartingStockCount);
 
         /// <summary>Color in words for a colored Gem; empty for the Diamond.</summary>
         public string ColorQuality => _colorQuality ?? "";

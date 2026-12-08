@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0045
 ---
 
 # Stock Count is entered by the Staff, not sensed by the Packing Station

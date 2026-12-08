@@ -367,5 +367,83 @@ namespace JewelryShop.Tests
                 .Replace("\"stop_latched\":false", "\"stop_latched\":true")), 0);
             Assert.That(panel.IsEnabled(PanelButton.Preset, 0, 1), Is.False);
         }
+
+        // Tray Holes (ADR-0045)
+
+        private static readonly GemKey RedRound = new GemKey(GemCut.Round, GemColor.Red);
+
+        private static byte[] StatusWithExtra(string extra) => Encoding.UTF8.GetBytes(
+            "{\"type\":\"status\",\"mode\":\"enabled\",\"error_id\":0,\"x\":1,\"y\":2,"
+            + "\"z\":3,\"r\":4,\"suction\":false,\"stop_latched\":false,"
+            + "\"last_command\":\"\",\"result\":\"\",\"reason\":\"\"" + extra + "}");
+
+        [Test]
+        public void Apply_StatusWithHoles_FillsTheStockCounts()
+        {
+            var stockCounts = new StockCounts();
+            var panel = new RobotPanel(stockCounts);
+            Assert.That(panel.Apply(StatusWithExtra(",\"holes\":{\"3\":true,\"7\":false}"), 0),
+                Is.True);
+            Assert.That(stockCounts.StockCount(RedRound, new[] { 3, 7 }, 9), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Apply_StatusWithOrder_ExposesItsIdAndState_NullClearsIt()
+        {
+            var panel = new RobotPanel();
+            panel.Apply(StatusWithExtra(
+                ",\"order\":{\"id\":\"a1\",\"state\":\"packing\",\"reason\":\"\"}"), 0);
+            Assert.That((panel.OrderId, panel.OrderState), Is.EqualTo(("a1", "packing")));
+            panel.Apply(StatusWithExtra(",\"order\":null"), 1);
+            Assert.That(panel.OrderId, Is.Null);
+            panel.Apply(StatusWithExtra(",\"order\":{\"id\":\"a1\",\"state\":\"done\"}"), 2);
+            panel.Apply(StatusWithExtra(""), 3);
+            Assert.That(panel.OrderId, Is.Null);
+        }
+
+        [Test]
+        public void Apply_MalformedOrder_IsIgnored_StatusStillCounts()
+        {
+            var panel = new RobotPanel();
+            Assert.That(panel.Apply(StatusWithExtra(",\"order\":{\"id\":5}"), 0), Is.True);
+            Assert.That(panel.OrderId, Is.Null);
+        }
+
+        [Test]
+        public void Apply_EmptyHoles_IsAStatusThatHasArrived()
+        {
+            var stockCounts = new StockCounts();
+            new RobotPanel(stockCounts).Apply(StatusWithExtra(",\"holes\":{}"), 0);
+            Assert.That(stockCounts.HasStatus, Is.True);
+        }
+
+        [Test]
+        public void Apply_StatusWithoutHoles_ChangesNothing()
+        {
+            var stockCounts = new StockCounts();
+            var panel = new RobotPanel(stockCounts);
+            Assert.That(panel.Apply(StatusWithExtra(""), 0), Is.True);
+            Assert.That(stockCounts.HasStatus, Is.False);
+            panel.Apply(StatusWithExtra(",\"holes\":{\"3\":true}"), 1);
+            panel.Apply(StatusWithExtra(""), 2);
+            Assert.That(stockCounts.StockCount(RedRound, new[] { 3 }, 9), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Apply_HolesWithNoStockCounts_StillAcceptsTheStatus()
+        {
+            Assert.That(new RobotPanel().Apply(StatusWithExtra(",\"holes\":{\"3\":true}"), 0),
+                Is.True);
+        }
+
+        [TestCase(",\"holes\":[1,2]")]
+        [TestCase(",\"holes\":{\"x\":true}")]
+        [TestCase(",\"holes\":{\"3\":1}")]
+        public void Apply_MalformedHoles_RejectsPacketAndKeepsStockCounts(string extra)
+        {
+            var stockCounts = new StockCounts();
+            Assert.That(new RobotPanel(stockCounts).Apply(StatusWithExtra(extra), 0), Is.False);
+            Assert.That(stockCounts.HasStatus, Is.False);
+        }
     }
 }
