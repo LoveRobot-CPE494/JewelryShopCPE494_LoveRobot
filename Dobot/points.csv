@@ -1,12 +1,12 @@
 kind,id,name,x,y,z,r,full
 gem,1,Ruby Round,159.98,368.9,-79.07,65.17,1
-gem,2,Ruby Oval,158.51,329.85,-77.73,62.31,0
+gem,2,Ruby Oval,158.51,329.85,-77.73,62.31,1
 gem,3,Sapphire Round,157.48,289.23,-77.09,60.51,1
-gem,4,Sapphire Oval,157.34,249.56,-75.91,56.95,0
-gem,5,Emerald Round,198.15,249.41,-76.54,50.3,0
+gem,4,Sapphire Oval,157.34,249.56,-75.91,56.95,1
+gem,5,Emerald Round,198.15,249.41,-76.54,50.3,1
 gem,6,Emerald Oval,198.38,289.19,-77.52,54.3,1
 gem,7,Diamond Round,199.18,329.09,-78.58,57.48,1
-gem,8,Diamond Oval,199.33,370.47,-79.74,60.33,0
+gem,8,Diamond Oval,199.33,370.47,-79.74,60.33,1
 gem,9,Amethyst Round,238.62,371.14,-79.2,56.15,1
 gem,10,Amethyst Oval,238.54,330.08,-79.14,52.72,1
 gem,11,Topaz Round,237.9,290.31,-78.11,49.01,1
