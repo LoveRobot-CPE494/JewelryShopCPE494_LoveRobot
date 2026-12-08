@@ -44,6 +44,11 @@ STALE_S = 0.5  # a pose older than this is not followed
 # The two-mode pump (ADR-0026): defaults for the Bridge's --suck-do and --blow-do.
 PUMP_SUCK_DO = 9
 PUMP_BLOW_DO = 10
+# The conveyor motor (ADR-0016, ADR-0027): plain on/off on one MG400 output; only the Bridge
+# writes it.
+CONVEYOR_DO = 1
+CONVEYOR_MAX_S = 30.0  # the conveyor goes off this long after the last accepted On
+CONVEYOR_CHECK_S = 1.0  # while on, the arm's mode is read at most this often
 PUMP_MODES = ("suck", "off", "blow")  # off = holding: the Gem Piece stays on by vacuum
 JOG_STEPS_MM = (1, 10, 50)
 PRESET_MAX_SPEED_PCT = 30  # a Preset never moves faster, whatever the speed setting (ADR-0024)
@@ -464,6 +469,8 @@ class TeleopCore:
         speed_percent: int = PRESET_MAX_SPEED_PCT,
         suck_do: int = PUMP_SUCK_DO,
         blow_do: int = PUMP_BLOW_DO,
+        conveyor_do: int = CONVEYOR_DO,
+        conveyor_max_s: float = CONVEYOR_MAX_S,
         workspace_map: WorkspaceMap | None = None,
         pack_settings: pack.PackSettings | None = None,
         dry_run: bool = False,
@@ -472,6 +479,8 @@ class TeleopCore:
 
         `speed_percent` is the arm's current speed setting, so a Preset can cap it and restore it.
         `suck_do` and `blow_do` are the pump's digital outputs; they must differ.
+        `conveyor_do` is the conveyor's output; it must differ from the pump's. The conveyor goes
+        off `conveyor_max_s` seconds after the last accepted On.
         `workspace_map`, when given, replaces the reach and Z clamps for every move, Presets
         included; the reach band still refuses while `arm.is_reach_checked` is False.
         `pack_settings` names the CSV Points File `pack` reads, Transit Z and the waits (ADR-0041).
@@ -479,6 +488,8 @@ class TeleopCore:
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
+        if conveyor_do in (suck_do, blow_do):
+            raise ValueError(f"the conveyor output must differ from the pump's, DO{conveyor_do}")
         self._arm = arm
         self._clock = clock
         self._workspace_map = workspace_map
@@ -500,6 +511,9 @@ class TeleopCore:
         self._filtered: Pose | None = None
         self._suck_do, self._blow_do = suck_do, blow_do
         self._pump: str | None = None  # None until the first command writes both outputs
+        self._conveyor_do, self._conveyor_max_s = conveyor_do, conveyor_max_s
+        self._conveyor_off_at_s: float | None = None  # None = off; set when an On is accepted
+        self._conveyor_next_check_s = 0.0
         self._controller_origin_m = _DEFAULT_CONTROLLER_ORIGIN_M
         self._yaw_rad = 0.0  # taken at Engage, held until it ends
         self._scale = MAX_SCALE
@@ -547,6 +561,7 @@ class TeleopCore:
         if reason is not None:
             self._last_result = (name, "refused", reason)
             self._safe(lambda _: self._end_preset(), {"type": "pump"})
+        self._watch_conveyor()
         if self._is_speed_capped and self._running is None:  # a stop cancels from the UDP thread
             self._is_speed_capped = False
             self._safe(lambda _: self._arm.set_speed(self._speed), {"type": "speed"})
@@ -575,6 +590,8 @@ class TeleopCore:
             "suction": self._pump == "suck",
             "pump": self._pump or "off",
             "stop_latched": self._is_stopped,
+            "conveyor_on": self._conveyor_off_at_s is not None,
+            "conveyor_s_left": self._conveyor_s_left(),
             "last_command": command,
             "result": result,
             "reason": reason,
@@ -642,6 +659,54 @@ class TeleopCore:
             self._arm.set_digital_output(self._suck_do, False)
             self._arm.set_digital_output(self._blow_do, False)
         self._pump = mode
+
+    def _conveyor_s_left(self) -> float:
+        if self._conveyor_off_at_s is None:
+            return 0.0
+        return max(0.0, self._conveyor_off_at_s - self._clock())
+
+    def _conveyor_on(self) -> None:
+        if self._arm.get_mode() == "error":
+            raise RefusedError("arm in error")
+        logger.info("[conveyor] on")
+        self._arm.set_digital_output(self._conveyor_do, True)
+        now = self._clock()
+        self._conveyor_off_at_s = now + self._conveyor_max_s
+        self._conveyor_next_check_s = now + CONVEYOR_CHECK_S
+
+    def _conveyor_off(self) -> None:
+        # Due now first: a failed write leaves it reported on, and the next tick's watch retries.
+        if self._conveyor_off_at_s is not None:
+            self._conveyor_off_at_s = min(self._conveyor_off_at_s, self._clock())
+        logger.info("[conveyor] off")
+        self._arm.set_digital_output(self._conveyor_do, False)
+        self._conveyor_off_at_s = None
+
+    def _force_conveyor_off(self) -> None:
+        # For stop, disable and the watch: a failed write never blocks the rest of them.
+        try:
+            self._conveyor_off()
+        except (OSError, RobotError) as error:
+            logger.error("[conveyor] could not switch off: %s; use the real E-stop!", error)
+
+    def _watch_conveyor(self) -> None:
+        off_at = self._conveyor_off_at_s
+        if off_at is None:
+            return
+        now = self._clock()
+        if now >= off_at:
+            logger.warning("[conveyor] time cap reached or an off is due, off")
+            self._force_conveyor_off()
+        elif now >= self._conveyor_next_check_s:
+            self._conveyor_next_check_s = now + CONVEYOR_CHECK_S
+            try:
+                is_error = self._arm.get_mode() == "error"
+            except (OSError, RobotError) as error:
+                logger.warning("[conveyor] could not read the arm mode: %s", error)
+                return
+            if is_error:
+                logger.warning("[conveyor] arm in error, off")
+                self._force_conveyor_off()
 
     def _end_preset(self) -> None:
         # A Preset that ends, fails or is cancelled never leaves the pump on; a stop does this on
@@ -1050,6 +1115,7 @@ class TeleopCore:
             logger.info("[calibrate] Controller origin = %s", self._controller_origin_m)
         elif kind == "stop":
             self._halt()  # the arm was reset in receive(); outputs stay on this thread
+            self._force_conveyor_off()
             self._set_pump("off")
         elif kind in ("pump", "grip"):
             if kind == "pump":
@@ -1059,6 +1125,14 @@ class TeleopCore:
             if not self._is_engaged:
                 raise RefusedError("not engaged")
             self._set_pump(mode)
+        elif kind == "conveyor":
+            is_on = event.get("on")
+            if type(is_on) is not bool:
+                raise ValueError(f"conveyor on must be true or false, got {is_on!r}")
+            if is_on:
+                self._conveyor_on()
+            else:
+                self._conveyor_off()
         elif kind == "home":
             self._move_planned(*HOME_POSE)
             self._restart_motion()
@@ -1092,6 +1166,7 @@ class TeleopCore:
             try:
                 self._arm.disable()  # first: a failed output write never blocks it
             finally:
+                self._force_conveyor_off()
                 self._set_pump("off")  # and the pump holds even when disable fails
         elif kind == "clear_error":
             self._arm.clear_error()

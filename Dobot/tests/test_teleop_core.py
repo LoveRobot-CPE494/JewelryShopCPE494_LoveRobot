@@ -11,6 +11,7 @@ import pytest
 
 from hub.teleop.__main__ import DEFAULT_WORKSPACE_MAP, DryRunArm, load_workspace_map_or_warn
 from hub.teleop.core import (
+    CONVEYOR_DO,
     DEFAULT_ROBOT_POSE,
     FLOOR_CLEARANCE_MM,
     HOME_POSE,
@@ -73,6 +74,8 @@ class FakeArm:
         self.reach_refusal: str | None = None
         self.path_error: Exception | None = None
         self.during_path: Callable[[], None] | None = None
+        self.output_error: Exception | None = None
+        self.mode_reads = 0
 
     def reset(self) -> None:
         self.calls.append(("reset",))
@@ -86,6 +89,8 @@ class FakeArm:
 
     def set_digital_output(self, index: int, is_on: bool) -> None:
         self.calls.append(("set_digital_output", index, is_on))
+        if self.output_error:
+            raise self.output_error
 
     def move_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
         self.calls.append(("move_to", x_mm, y_mm, z_mm, r_deg))
@@ -115,6 +120,7 @@ class FakeArm:
         self.calls.append(("clear_error",))
 
     def get_mode(self) -> str:
+        self.mode_reads += 1
         if self.mode_error:
             raise self.mode_error
         return self.mode
@@ -719,6 +725,8 @@ def test_status_carries_mode_pose_suction_and_last_result(clock: Clock) -> None:
         "suction": True,
         "pump": "suck",
         "stop_latched": False,
+        "conveyor_on": False,
+        "conveyor_s_left": 0.0,
         "last_command": "pump",
         "result": "done",
         "reason": "",
@@ -2890,3 +2898,286 @@ def test_a_datagram_error_is_logged_and_the_bridge_keeps_listening(
     assert inbox.received == [b'{"type":"stop"}']  # the stop after the bad datagram still lands
     assert last_sender == ["127.0.0.1"]
     assert "[UDP] datagram dropped" in caplog.text
+
+
+# --- Conveyor (DO1): on and off, with the Bridge's own safety ---
+
+
+def conveyor_writes(arm: FakeArm, index: int = CONVEYOR_DO) -> list[bool]:
+    return [is_on for i, is_on in arm.outputs if i == index]
+
+
+def conveyor(core: TeleopCore, is_on: object) -> None:
+    send(core, type="conveyor", on=is_on)
+    core.tick()
+
+
+def test_conveyor_on_and_off_write_the_output_and_set_the_result(
+    core: TeleopCore, arm: FakeArm
+) -> None:
+    conveyor(core, True)
+
+    assert conveyor_writes(arm) == [True]
+    status = core.status()
+    assert (status["last_command"], status["result"]) == ("conveyor", "done")
+    assert status["conveyor_on"] is True
+
+    conveyor(core, False)
+
+    assert conveyor_writes(arm) == [True, False]
+    assert core.status()["conveyor_on"] is False
+    assert core.status()["result"] == "done"
+
+
+def test_conveyor_on_must_be_a_boolean(core: TeleopCore, arm: FakeArm) -> None:
+    conveyor(core, 1)
+
+    assert conveyor_writes(arm) == []
+    assert core.status()["result"] == "refused"
+
+
+def test_conveyor_on_is_refused_in_error(core: TeleopCore, arm: FakeArm) -> None:
+    arm.mode = "error"
+    conveyor(core, True)
+
+    assert conveyor_writes(arm) == []
+    status = core.status()
+    assert (status["result"], status["reason"]) == ("refused", "arm in error")
+    assert status["conveyor_on"] is False
+
+
+def test_conveyor_off_is_allowed_in_error(core: TeleopCore, arm: FakeArm) -> None:
+    conveyor(core, True)
+    arm.mode = "error"
+    conveyor(core, False)
+
+    assert conveyor_writes(arm) == [True, False]
+    assert core.status()["result"] == "done"
+
+
+@pytest.mark.parametrize("setup", ["disabled", "stopped", "engaged", "preset", "pack"])
+def test_conveyor_on_is_allowed_in_every_other_state(
+    core: TeleopCore, arm: FakeArm, setup: str
+) -> None:
+    arm.pose = (300.0, 0.0, 50.0, 0.0)
+    if setup == "disabled":
+        send(core, type="disable")
+    elif setup == "stopped":
+        send(core, type="stop")
+    elif setup == "engaged":
+        send(core, type="engage", x=0.0, y=1.0, z=0.3)
+    elif setup == "preset":
+        send(core, type="preset", id=1)
+    else:
+        send(core, type="pack", gems=[1], bow=False)
+    core.tick()
+    if setup in ("preset", "pack"):
+        assert core.status()["running_preset" if setup == "preset" else "pack"]
+
+    conveyor(core, True)
+
+    assert core.status()["conveyor_on"] is True
+    assert core.status()["last_command"] == "conveyor"
+    assert core.status()["result"] == "done"
+
+
+@pytest.mark.parametrize("kind", ["stop", "disable"])
+def test_stop_and_disable_switch_the_conveyor_off(
+    core: TeleopCore, arm: FakeArm, kind: str
+) -> None:
+    conveyor(core, True)
+    send(core, type=kind)
+    core.tick()
+
+    assert conveyor_writes(arm)[-1] is False
+    assert core.status()["conveyor_on"] is False
+    assert core.status()["conveyor_s_left"] == 0
+
+
+def test_stop_writes_the_output_on_the_tick_not_in_receive(core: TeleopCore, arm: FakeArm) -> None:
+    conveyor(core, True)
+    send(core, type="stop")
+
+    assert conveyor_writes(arm) == [True]  # receive() only resets the arm
+    core.tick()
+    assert conveyor_writes(arm) == [True, False]
+
+
+def test_disable_switches_the_conveyor_off_even_when_the_arm_disable_fails(
+    core: TeleopCore, arm: FakeArm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conveyor(core, True)
+    monkeypatch.setattr(arm, "disable", lambda: (_ for _ in ()).throw(RobotError("no")))
+    send(core, type="disable")
+    core.tick()
+
+    assert conveyor_writes(arm)[-1] is False
+    assert core.status()["conveyor_on"] is False
+
+
+@pytest.mark.parametrize("kind", ["stop", "disable"])
+def test_a_failed_conveyor_off_does_not_block_the_pump_off(
+    core: TeleopCore, arm: FakeArm, kind: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    conveyor(core, True)
+    arm.output_error = OSError("link down")
+    with caplog.at_level(logging.ERROR):
+        send(core, type=kind)
+        core.tick()
+
+    assert ("set_digital_output", PUMP_SUCK_DO, False) in arm.calls
+    assert "conveyor" in caplog.text
+    assert core.status()["conveyor_on"] is True  # unknown: still reported on
+
+    arm.output_error = None
+    core.tick()
+    assert conveyor_writes(arm)[-1] is False  # retried on the next tick, not at the cap
+    assert core.status()["conveyor_on"] is False
+
+
+def test_resume_never_switches_the_conveyor_back_on(core: TeleopCore, arm: FakeArm) -> None:
+    conveyor(core, True)
+    send(core, type="stop")
+    send(core, type="resume")
+    core.tick()
+
+    assert conveyor_writes(arm) == [True, False]
+    assert core.status()["conveyor_on"] is False
+
+
+def test_conveyor_goes_off_when_the_arm_errors(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    conveyor(core, True)
+    arm.mode = "error"
+    clock.now = 1.0
+    core.tick()
+
+    assert conveyor_writes(arm) == [True, False]
+    assert core.status()["conveyor_on"] is False
+
+
+def test_the_error_check_reads_the_mode_at_most_once_a_second_and_only_while_on(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    core.tick()
+    assert arm.mode_reads == 0  # off: no reads
+
+    conveyor(core, True)
+    reads = arm.mode_reads  # on's own check
+    for now in (0.1, 0.5, 0.99):
+        clock.now = now
+        core.tick()
+    assert arm.mode_reads == reads
+
+    clock.now = 1.0
+    core.tick()
+    assert arm.mode_reads == reads + 1
+    clock.now = 1.5
+    core.tick()
+    assert arm.mode_reads == reads + 1
+    clock.now = 2.0
+    core.tick()
+    assert arm.mode_reads == reads + 2
+
+
+def test_a_mode_read_that_fails_leaves_the_conveyor_on_and_retries(
+    core: TeleopCore, arm: FakeArm, clock: Clock
+) -> None:
+    conveyor(core, True)
+    arm.mode_error = OSError("link down")
+    clock.now = 1.0
+    core.tick()
+    assert core.status()["conveyor_on"] is True
+
+    arm.mode_error = None
+    arm.mode = "error"
+    clock.now = 2.0
+    core.tick()
+    assert core.status()["conveyor_on"] is False
+
+
+def test_conveyor_goes_off_at_the_cap_on_the_injected_clock(arm: FakeArm, clock: Clock) -> None:
+    core = TeleopCore(arm, clock, conveyor_max_s=5.0)
+    clock.now = 100.0
+    conveyor(core, True)
+    clock.now = 104.9
+    core.tick()
+    assert core.status()["conveyor_on"] is True
+    assert core.status()["conveyor_s_left"] == pytest.approx(0.1)
+
+    clock.now = 105.0
+    core.tick()
+
+    assert conveyor_writes(arm) == [True, False]
+    assert core.status()["conveyor_on"] is False
+    assert core.status()["conveyor_s_left"] == 0
+
+
+def test_a_second_on_restarts_the_cap(arm: FakeArm, clock: Clock) -> None:
+    core = TeleopCore(arm, clock, conveyor_max_s=5.0)
+    conveyor(core, True)
+    clock.now = 4.0
+    conveyor(core, True)
+    clock.now = 8.0
+    core.tick()
+    assert core.status()["conveyor_on"] is True
+
+    clock.now = 9.0
+    core.tick()
+    assert core.status()["conveyor_on"] is False
+
+
+def test_the_cap_defaults_to_30_seconds(core: TeleopCore, clock: Clock) -> None:
+    conveyor(core, True)
+
+    assert core.status()["conveyor_s_left"] == 30
+
+
+def test_a_failed_explicit_off_is_retried_on_the_next_tick(core: TeleopCore, arm: FakeArm) -> None:
+    conveyor(core, True)
+    arm.output_error = OSError("link down")
+    conveyor(core, False)
+    assert core.status()["conveyor_on"] is True
+
+    arm.output_error = None
+    core.tick()
+    assert conveyor_writes(arm)[-1] is False
+    assert core.status()["conveyor_on"] is False
+
+
+def test_a_failed_cap_off_is_retried_on_the_next_tick(arm: FakeArm, clock: Clock) -> None:
+    core = TeleopCore(arm, clock, conveyor_max_s=5.0)
+    conveyor(core, True)
+    arm.output_error = OSError("link down")
+    clock.now = 5.0
+    core.tick()
+    assert core.status()["conveyor_on"] is True
+
+    arm.output_error = None
+    core.tick()
+    assert core.status()["conveyor_on"] is False
+
+
+def test_conveyor_do_is_configurable_and_must_differ_from_the_pump(
+    arm: FakeArm, clock: Clock
+) -> None:
+    core = TeleopCore(arm, clock, conveyor_do=3)
+    conveyor(core, True)
+    assert conveyor_writes(arm, 3) == [True]
+
+    with pytest.raises(ValueError, match="DO"):
+        TeleopCore(arm, clock, conveyor_do=PUMP_SUCK_DO)
+    with pytest.raises(ValueError, match="DO"):
+        TeleopCore(arm, clock, conveyor_do=PUMP_BLOW_DO)
+
+
+def test_dry_run_reports_the_conveyor_and_logs_the_write(
+    clock: Clock, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    core = TeleopCore(DryRunArm(), clock, dry_run=True)
+    with caplog.at_level(logging.INFO):
+        conveyor(core, True)
+
+    assert core.status()["conveyor_on"] is True
+    assert "set_digital_output" in caplog.text + capsys.readouterr().out

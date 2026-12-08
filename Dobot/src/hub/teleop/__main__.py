@@ -25,6 +25,8 @@ from pathlib import Path
 from hub.dashboard import TcpDashboard
 from hub.teleop.beacon import start_beacon
 from hub.teleop.core import (
+    CONVEYOR_DO,
+    CONVEYOR_MAX_S,
     MAX_REACH_MM,
     MIN_REACH_MM,
     PUMP_BLOW_DO,
@@ -292,6 +294,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--blow-do", type=int, default=PUMP_BLOW_DO, help="the pump's blow output (DO number)"
     )
     parser.add_argument(
+        "--conveyor-do", type=int, default=CONVEYOR_DO, help="the conveyor's output (DO number)"
+    )
+    parser.add_argument(
+        "--conveyor-max-s",
+        type=float,
+        default=CONVEYOR_MAX_S,
+        help="the conveyor goes off this long after the last On (seconds)",
+    )
+    parser.add_argument(
         "--record-map",
         type=Path,
         metavar="FILE",
@@ -305,6 +316,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.suck_do == args.blow_do:
         parser.error(f"--suck-do and --blow-do must differ, both are {args.suck_do}")
+    if args.conveyor_do in (args.suck_do, args.blow_do):
+        parser.error(f"--conveyor-do must differ from the pump's outputs, it is {args.conveyor_do}")
+    if not args.conveyor_max_s > 0:  # NaN fails too
+        parser.error("--conveyor-max-s must be more than 0")
     if not (args.suck_wait_ms >= 0 and args.blow_wait_ms >= 0):  # NaN fails too
         parser.error("--suck-wait-ms and --blow-wait-ms must be 0 or more")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -338,6 +353,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         speed_percent=args.speed,
         suck_do=args.suck_do,
         blow_do=args.blow_do,
+        conveyor_do=args.conveyor_do,
+        conveyor_max_s=args.conveyor_max_s,
         workspace_map=workspace_map,
         pack_settings=PackSettings(
             args.points, args.transit_z, args.suck_wait_ms, args.blow_wait_ms
@@ -368,6 +385,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         if stop_beacon:
             stop_beacon.set()
         if mg400:
+            try:
+                mg400.set_digital_output(args.conveyor_do, False)  # never left running
+            except (OSError, RobotError) as error:
+                logger.error("could not switch the conveyor off on exit: %s", error)
             try:
                 mg400.set_digital_output(args.blow_do, False)  # never left blowing
                 mg400.set_digital_output(args.suck_do, False)

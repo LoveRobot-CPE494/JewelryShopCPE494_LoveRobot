@@ -16,6 +16,8 @@ python -m hub.teleop --ip 192.168.1.6   # the real arm (--port 9000, --speed 30 
 
 `--suck-do 9` and `--blow-do 10` (the defaults) name the pump's digital outputs; the Bridge refuses to start when they are equal.
 
+`--conveyor-do 1` (the default) names the conveyor's output and must differ from both pump outputs; `--conveyor-max-s 30` (the default, more than 0) is how long the conveyor runs after an On before the Bridge switches it off.
+
 It receives UDP on port 9000 and drives the MG400:
 - `core.py`: no sockets or threads. Clamps every move to the safe workspace (reach 225-365 mm, Z, R), filters jitter, follows only fresh poses, and handles `stop`. All the Teleop limits live here. With a Workspace Map, a target is refused instead when it is outside its Reach Edge or closer than `EDGE_INSET_MM` inside it ([ADR-0037](../Docs/adr/0037-margins-inside-the-reach-edge-and-reach-ceiling.md)), below its Floor Surface or above Z_MAX, and the 225-365 mm reach band is not applied while the arm's own `InverseSolution()` checks every move; it still applies when that check is off ([ADR-0036](../Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md)).
 - `mg400_arm.py`: the MG400 adapter over the dashboard (29999) and motion (30003) ports, with the IK check and error recovery.
@@ -28,6 +30,11 @@ Engage and the pump ([ADR-0026](../Docs/adr/0026-teleop-controls-engage-toggle-p
 - `pump` (`mode`: `suck`, `off` or `blow`) switches DO9 and DO10. Every switch turns the other output off first, so both are never on together. `off` is holding: the Gem Piece stays on by vacuum. The old `grip` (`value` 1 = suck, 0 = off) maps to it.
 - `pump` and `grip` work only while Engaged; otherwise they touch no output and are refused with reason `not engaged`. A `grip` field inside a `pose` message is dropped silently while not Engaged (no Robot Status report). Every end of Engage (`release`, `stop`, `disable`, `home`, `joint`, `jog`, `move_to`, `move_path`, a Preset starting) sets the pump off. Nothing ever blows on its own. `--dry-run` logs each pump change (`[pump] suck`) and its DO calls.
 - Robot Status carries `pump` (`suck`, `off` or `blow`; `off` before the first command) and still `suction` (true only while sucking) until the Unity side moves to `pump`.
+
+The conveyor ([ADR-0016](../Docs/adr/0016-mg400-io-runs-conveyor-uno-only-bag-closer.md), spec #494):
+- `conveyor` (`on`: `true` or `false`, a JSON bool) switches the conveyor's output (DO1). On is refused with reason `arm in error` while the arm is in error; otherwise it works whatever the state (disabled, stopped, engaged, a Preset or `pack` running). Off is always accepted.
+- The Bridge switches it off on `stop`, on `disable` (even when the arm's disable fails), when the arm goes into error (the mode is read at most once a second while it runs), `--conveyor-max-s` after the last On, and on exit. `resume` never switches it back on. A failed off write is logged and retried every tick.
+- Robot Status carries `conveyor_on` and `conveyor_s_left` (seconds until the cap, 0 when off). `--dry-run` logs the output write instead.
 
 Robot Panel commands on 9000: `enable`, `disable`, `clear_error`, `resume`, `jog` (axis `x`/`y`/`z`, step ±1/10/50 mm) and `move_to` (x, y, z, r). After `stop`, every move is refused until `resume` or `engage`; after `disable`, until `enable`.
 
