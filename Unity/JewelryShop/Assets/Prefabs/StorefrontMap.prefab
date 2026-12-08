@@ -10660,7 +10660,12 @@ MonoBehaviour:
     HideMaxBehindM: 0.35
     CopyOffsetM: 0.03
   _isOn: 1
-  _imageSizeFraction: 0.6
+  _labelPlan:
+    NearBehindM: 0.04
+    FarBehindM: 0.3
+    NearFraction: 1.5
+    FarFraction: 0.9
+    RingGapM: 0.01
   _overlayMaterial: {fileID: 2100000, guid: 3d0c743c165e3f444a70a89f597d59d6, type: 2}
   _inclusionContrast: 0.7
   _inclusionMaterial: {fileID: 2100000, guid: 9993fb99631af08478ea6c080f303002, type: 2}
@@ -15525,7 +15530,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 400000000000000002, guid: ec1bfb5297f44007a50a66628cab1fd8, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 4.56
+      value: 5.311
       objectReference: {fileID: 0}
     - target: {fileID: 400000000000000002, guid: ec1bfb5297f44007a50a66628cab1fd8, type: 3}
       propertyPath: m_AnchoredPosition.y
