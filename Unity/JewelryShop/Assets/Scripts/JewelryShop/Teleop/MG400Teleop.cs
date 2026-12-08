@@ -30,6 +30,7 @@ using JewelryShop.ShortcutConfig;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using UnityEngine.Serialization;
 using UnityEngine.XR;
 using InputDevice = UnityEngine.XR.InputDevice;   // ชื่อซ้ำกับ UnityEngine.InputSystem
 using XrUsages = UnityEngine.XR.CommonUsages;
@@ -42,11 +43,14 @@ public class MG400Teleop : MonoBehaviour
     [Tooltip("Robot Address and Teleop port come from here (ADR-0023/0024); the address is the "
         + "discovered or typed Robot Address, never a field on this script.")]
     [SerializeField] HostAddressConfig hostAddressConfig;
-    [Range(5, 60)] public float sendHz = 20f;
+    [Range(5, 200)] public float sendHz = 20f;
 
+    /// <summary>The right Controller's aim Transform supplies the Engage yaw (ADR-0026).</summary>
     [Header("Controller ขวา")]
-    [Tooltip("ลาก XR Origin > Camera Offset > Right Controller มาใส่ (เว้นว่างได้ จะอ่านจากอุปกรณ์ตรง ๆ)")]
-    public Transform rightController;
+    [FormerlySerializedAs("rightController")]
+    [Tooltip("The right Controller aim Transform supplies yaw at Engage. Position comes from "
+        + "the Teleop Position action.")]
+    public Transform RightControllerAim;
 
     [Tooltip("Untracked frames in a row that Engage survives; it ends on the next one. Tune on "
         + "the headset (ADR-0026).")]
@@ -302,15 +306,14 @@ public class MG400Teleop : MonoBehaviour
             HasFocus = HasFocus(),
             IsRecentered = _isRecentered,
             IsBoundaryChanged = _isBoundaryChanged,
-            IsPoseDegraded = IsPoseDegraded(),
         };
         _isRecentered = _isBoundaryChanged = false;
-        if (IsTracked() && TryGetPosition(out var pos))
+        if (TryGetGripPosition(out var position))
         {
             frame.IsTracked = true;
-            frame.X = pos.x;
-            frame.Y = pos.y;
-            frame.Z = pos.z;
+            frame.X = position.x;
+            frame.Y = position.y;
+            frame.Z = position.z;
             var forward = Forward();
             frame.ForwardX = forward.x;
             frame.ForwardZ = forward.z;
@@ -331,65 +334,50 @@ public class MG400Teleop : MonoBehaviour
     private static string PumpLabel(PumpMode mode) =>
         mode == PumpMode.Suck ? "sucking" : mode == PumpMode.Blow ? "blowing" : "holding";
 
-    // The real right Controller's own tracking flag. With no such device (the Editor with the
-    // Simulator or keys) a wired Controller counts as tracked, until a real one has been seen:
-    // after that, and always in a build, no device means untracked.
-    private bool IsTracked()
-    {
-        foreach (var control in shortcuts.Teleop.Position.controls)
-            if (!IsSimulated(control) && control.device is TrackedDevice tracked)
-            {
-                // Engaged without it: its pose would make the arm jump.
-                if (!_hasSeenController) _session.Interrupt();
-                _hasSeenController = true;
-                return tracked.isTracked.isPressed;
-            }
-        return Application.isEditor && !_hasSeenController;
-    }
-
-    // Tracked, yet missing the Position or the Rotation bit: the pose is not trustworthy.
-    private bool IsPoseDegraded()
-    {
-        const InputTrackingState fullPose =
-            InputTrackingState.Position | InputTrackingState.Rotation;
-        foreach (var control in shortcuts.Teleop.Position.controls)
-            if (!IsSimulated(control) && control.device is TrackedDevice tracked)
-                return ((InputTrackingState)tracked.trackingState.ReadValue() & fullPose)
-                    != fullPose;
-        return false;   // no real Controller: IsTracked decides
-    }
-
     // Not reported by every headset: then the headset counts as worn.
     private bool IsUserPresent() =>
         !_head.isValid || !_head.TryGetFeatureValue(XrUsages.userPresence, out bool present)
         || present;
 
-    // ตำแหน่งใน tracking space (หน่วยเมตร) — ใช้ localPosition เพื่อไม่ขึ้นกับว่า XR Origin วางตรงไหนในฉาก
-    bool TryGetPosition(out Vector3 pos)
+    private bool TryGetGripPosition(out Vector3 position)
     {
-        if (rightController)
-        {
-            pos = rightController.localPosition;
-            return true;
-        }
-        // A Controller with no pose yet reads exactly zero: engaging there would make the arm jump.
+        // Teleop Position binds devicePosition, the OpenXR grip position in tracking space.
+        Vector3Control gripPosition = null;
         foreach (var control in shortcuts.Teleop.Position.controls)
         {
-            if (!IsSimulated(control) && control is Vector3Control position
-                && !position.CheckStateIsAtDefault())
+            if (control is not Vector3Control candidate) continue;
+            if (!IsSimulated(candidate))
             {
-                pos = position.ReadValue();
-                return true;
+                // Switching from the Simulator to a real Controller can jump across space.
+                if (!_hasSeenController) _session.Interrupt();
+                _hasSeenController = true;
+                gripPosition = candidate;
+                break;
             }
+            if (Application.isEditor && !_hasSeenController)
+                gripPosition ??= candidate;
         }
-        pos = default;
+
+        const InputTrackingState fullPose =
+            InputTrackingState.Position | InputTrackingState.Rotation;
+        // A Controller may report tracking before it has populated the position.
+        if (gripPosition?.device is TrackedDevice tracked
+            && tracked.isTracked.isPressed
+            && ((InputTrackingState)tracked.trackingState.ReadValue() & fullPose) == fullPose
+            && !gripPosition.CheckStateIsAtDefault())
+        {
+            position = gripPosition.ReadValue();
+            return true;
+        }
+
+        position = default;
         return false;
     }
 
     // Where the Controller points, in the same tracking space as its position (ADR-0026 yaw).
     private Vector3 Forward()
     {
-        if (rightController) return rightController.localRotation * Vector3.forward;
+        if (RightControllerAim) return RightControllerAim.localRotation * Vector3.forward;
         if (right.isValid
             && right.TryGetFeatureValue(XrUsages.deviceRotation, out Quaternion rotation))
             return rotation * Vector3.forward;
