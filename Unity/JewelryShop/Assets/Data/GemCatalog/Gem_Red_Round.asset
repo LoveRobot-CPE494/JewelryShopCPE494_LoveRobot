@@ -20,6 +20,8 @@ MonoBehaviour:
   _origin: Mogok, Myanmar
   _priceBaht: 45900
   _startingStockCount: 2
+  _trayHoleIds:
+  - 1
   _colorQuality: Deep red
   _colorGrade: 
   _cutGrade: 

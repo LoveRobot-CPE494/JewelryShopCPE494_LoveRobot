@@ -20,6 +20,8 @@ MonoBehaviour:
   _origin: Chanthaburi, Thailand
   _priceBaht: 27500
   _startingStockCount: 2
+  _trayHoleIds:
+  - 9
   _colorQuality: Vivid yellow
   _colorGrade: 
   _cutGrade: 
