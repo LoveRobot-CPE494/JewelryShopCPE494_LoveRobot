@@ -154,6 +154,15 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void HasChanged_AirborneFlagChanged_Sends()
+        {
+            var ground = new CustomerPose();
+            var air = new CustomerPose { IsAirborne = true };
+            Assert.That(air.HasChanged(ground), Is.True);
+            Assert.That(air.HasChanged(air), Is.False);
+        }
+
+        [Test]
         public void HasChanged_PaymentCard_JitterIsQuiet_MoveOrFlagChangeIsNot()
         {
             var a = new CustomerPose { IsCardOut = true, CardX = 1f, CardY = 0.8f, CardZ = 2f };
@@ -187,7 +196,7 @@ namespace JewelryShop.Tests
             var pose = new CustomerPose
             {
                 IsCardOut = true, CardX = 1f, CardRotX = 0.1f, CardRotY = 0.2f, CardRotZ = 0.3f,
-                CardRotW = 0.927f, TeleportSequence = 89,
+                CardRotW = 0.927f, TeleportSequence = 89, IsAirborne = true,
             };
             var bytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref pose, 1)).ToArray();
             var back = MemoryMarshal.Read<CustomerPose>(bytes);
@@ -196,6 +205,7 @@ namespace JewelryShop.Tests
             Assert.That(back.CardRotZ, Is.EqualTo(0.3f));
             Assert.That(back.CardRotW, Is.EqualTo(0.927f));
             Assert.That(back.TeleportSequence, Is.EqualTo(89));
+            Assert.That(back.IsAirborne, Is.True);
             Assert.That(back.HasChanged(pose), Is.False);
         }
 

@@ -63,6 +63,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -1728013695380148634, guid: cc42f4514be4f19409eb4c37e8c7706c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4025370179850881788}
+    - targetCorrespondingSourceObject: {fileID: -1728013695380148634, guid: cc42f4514be4f19409eb4c37e8c7706c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8358953239318930981}
   m_SourcePrefab: {fileID: -3956505258223990651, guid: cc42f4514be4f19409eb4c37e8c7706c, type: 3}
 --- !u!1 &324268510193329076 stripped
 GameObject:
@@ -83,6 +86,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: JewelryShop.StaffConsole::JewelryShop.StaffConsole.CustomerAvatarDriver
   _link: {fileID: 0}
   _floorYMeters: 0
+  _gemOffsetEulerDegrees: {x: 0, y: 0, z: 0}
   _heldGems:
   - CutKind: 1
     ColorKind: 1
@@ -111,3 +115,29 @@ MonoBehaviour:
   - CutKind: 1
     ColorKind: 6
     Prefab: {fileID: 3464782415927699837, guid: 0c495584394d29848879da62cbaa8e04, type: 3}
+--- !u!114 &8358953239318930981
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 324268510193329076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e61231692a2a9f94198a74a77ec44e43, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.StaffConsole::JewelryShop.StaffConsole.StaffConsoleJumpSkirt
+  _avatar: {fileID: 2943299962992418189}
+  _movement: {fileID: 0}
+  _skirtConfig: {fileID: 11400000, guid: 67b7a817a019457dbbf870a57dce7700, type: 2}
+--- !u!114 &2943299962992418189 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: -4297446187249348513, guid: cc42f4514be4f19409eb4c37e8c7706c, type: 3}
+  m_PrefabInstance: {fileID: 7819608838514937298}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 324268510193329076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bfba4ccd3f854e64f868ce83553071a9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: VRM10::UniVRM10.Vrm10Instance

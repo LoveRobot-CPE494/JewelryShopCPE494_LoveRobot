@@ -7,7 +7,9 @@ using UniVRM10;
 
 namespace JewelryShop.StaffConsole
 {
-    /// <summary>Keeps Cheryll's skirt draped through strides, jumps and bows.</summary>
+    /// <summary>Keeps Cheryll's (and Alice's) skirt draped through strides, jumps and bows.
+    /// Without a <see cref="StaffConsoleMovement"/> it reads the jump from the Animator's
+    /// "Jump" tag.</summary>
     [DefaultExecutionOrder(10990)] // Apply the pose before Vrm10Instance solves the springs.
     public sealed class StaffConsoleJumpSkirt : MonoBehaviour
     {
@@ -29,6 +31,7 @@ namespace JewelryShop.StaffConsole
         private IVrm10SpringBoneRuntime _springs;
         private SkirtSettings _skirt;
         private bool _isLimited;
+        private bool _hasRunBlend;
         private float _jumpFlareDegrees;
         private float _runClearanceMeters;
 
@@ -46,6 +49,9 @@ namespace JewelryShop.StaffConsole
                 return;
             }
 
+            // Alice (the Customer Avatar) has no RunBlend; she never runs.
+            _hasRunBlend = _animator.parameters.Any(p =>
+                p.nameHash == s_runBlend && p.type == AnimatorControllerParameterType.Float);
             _leftKnee = _avatar.Humanoid.LeftLowerLeg;
             _rightKnee = _avatar.Humanoid.RightLowerLeg;
             var chains = _avatar.SpringBone.Springs
@@ -85,7 +91,8 @@ namespace JewelryShop.StaffConsole
             var flareStepDegrees = _skirt.FlareSpeedDegreesPerSecond * Time.deltaTime;
             _jumpFlareDegrees = Mathf.MoveTowards(_jumpFlareDegrees,
                 isJumping ? _skirt.FlareDegrees : 0f, flareStepDegrees);
-            var runWeight = _movement != null ? _movement.RunBlend : _animator.GetFloat(s_runBlend);
+            var runWeight = _movement != null ? _movement.RunBlend :
+                _hasRunBlend ? _animator.GetFloat(s_runBlend) : 0f;
             var kneeLeadMeters = _leftKnee != null && _rightKnee != null ? Mathf.Max(
                 Vector3.Dot(_leftKnee.position - _hips.position, transform.forward),
                 Vector3.Dot(_rightKnee.position - _hips.position, transform.forward)) : 0f;

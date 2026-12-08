@@ -8,10 +8,12 @@ namespace JewelryShop.Tests
     {
         private const float Dt = 0.02f;
 
-        private static CustomerPoseSmoother.Result At(float x, float z, float yaw = 0f, bool isSnap = false) =>
+        private static CustomerPoseSmoother.Result At(float x, float z, float yaw = 0f,
+            bool isSnap = false) =>
             new CustomerPoseSmoother.Result { X = x, Z = z, YawDegrees = yaw, IsSnap = isSnap };
 
-        private static CustomerGait.Output Walk(CustomerGait gait, float speed, float yaw, float dirX, float dirZ, int steps)
+        private static CustomerGait.Output Walk(CustomerGait gait, float speed, float yaw,
+            float dirX, float dirZ, int steps)
         {
             var output = default(CustomerGait.Output);
             for (var i = 1; i <= steps; i++)
@@ -180,6 +182,113 @@ namespace JewelryShop.Tests
             while (output.IsMoving && steps++ < 500) output = gait.Step(At(0f, z), Dt);
             Assert.That(output.IsMoving, Is.False);
             Assert.That(steps, Is.GreaterThan(1).And.LessThan(500));
+        }
+
+        [Test]
+        public void Step_SlowWalk_BlendStaysUnitLengthAndRateDrops()
+        {
+            var gait = new CustomerGait(1f);
+            gait.Step(At(0f, 0f), Dt);
+            var output = Walk(gait, 0.3f, 0f, 0f, 1f, 100);
+            Assert.That(output.IsMoving, Is.True);
+            Assert.That(output.Forward, Is.EqualTo(1f).Within(0.01f));
+            Assert.That(output.PlaybackRate, Is.EqualTo(CustomerGait.MinPlaybackRate));
+        }
+
+        [Test]
+        public void Step_QuestSpeed_PlaybackRateFollowsSpeed()
+        {
+            var gait = new CustomerGait(1f);
+            gait.Step(At(0f, 0f), Dt);
+            var slow = Walk(gait, 1.5f, 0f, 0f, 1f, 80);
+            Assert.That(slow.PlaybackRate, Is.EqualTo(1.5f).Within(0.03f));
+            var fast = Walk(gait, 5f, 0f, 0f, 1f, 80);
+            Assert.That(fast.PlaybackRate, Is.EqualTo(CustomerGait.MaxPlaybackRate));
+        }
+
+        [Test]
+        public void Step_Still_PlaybackRateIsOne()
+        {
+            var gait = new CustomerGait(1f);
+            Assert.That(gait.Step(At(0f, 0f), Dt).PlaybackRate, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void BodyYaw_StandingGlanceInsideDeadZone_HoldsBody()
+        {
+            var yaw = new CustomerBodyYaw();
+            yaw.Step(0f, false, Dt, true);
+            for (var i = 0; i < 100; i++) yaw.Step(40f, false, Dt, false);
+            Assert.That(yaw.Step(40f, false, Dt, false), Is.EqualTo(0f).Within(0.001f));
+        }
+
+        [Test]
+        public void BodyYaw_StandingTurnPastDeadZone_FollowsToTheEdge()
+        {
+            var yaw = new CustomerBodyYaw();
+            yaw.Step(0f, false, Dt, true);
+            var body = 0f;
+            for (var i = 0; i < 200; i++) body = yaw.Step(120f, false, Dt, false);
+            Assert.That(body,
+                Is.EqualTo(120f - CustomerBodyYaw.StandingDeadZoneDegrees).Within(0.5f));
+        }
+
+        [Test]
+        public void BodyYaw_Walking_FacesTheHead()
+        {
+            var yaw = new CustomerBodyYaw();
+            yaw.Step(0f, true, Dt, true);
+            var body = 0f;
+            for (var i = 0; i < 200; i++) body = yaw.Step(40f, true, Dt, false);
+            Assert.That(body, Is.EqualTo(40f).Within(0.5f));
+        }
+
+        [Test]
+        public void BodyYaw_SnapAndWrap_SnapsInstantlyAndTurnsTheShortWay()
+        {
+            var yaw = new CustomerBodyYaw();
+            yaw.Step(350f, false, Dt, true);
+            Assert.That(yaw.Step(200f, false, Dt, true), Is.EqualTo(200f));
+            yaw.Step(350f, false, Dt, true);
+            // 110 deg the short way, past 50
+            for (var i = 0; i < 200; i++) yaw.Step(100f, false, Dt, false);
+            var body = yaw.Step(100f, false, Dt, false);
+            Assert.That(CustomerPoseSmoother.ShortestDeltaDegrees(body, 100f),
+                Is.EqualTo(CustomerBodyYaw.StandingDeadZoneDegrees).Within(0.5f));
+        }
+
+        [Test]
+        public void Jump_LiftsByRiseAboveGroundedHead_AndDropsOnLanding()
+        {
+            var jump = new CustomerJump();
+            jump.Step(1.6f, false);
+            Assert.That(jump.LiftMeters, Is.EqualTo(0f));
+            jump.Step(1.9f, true);
+            Assert.That(jump.LiftMeters, Is.EqualTo(0.3f).Within(1e-4f));
+            Assert.That(jump.Pose, Is.EqualTo(CustomerJump.TakeoffPose));
+            jump.Step(2.2f, true);
+            jump.Step(1.9f, true); // halfway down
+            var halfway = (CustomerJump.TakeoffPose + CustomerJump.LandingPose) / 2f;
+            Assert.That(jump.Pose, Is.EqualTo(halfway).Within(0.02f));
+            jump.Step(1.6f, false);
+            Assert.That(jump.LiftMeters, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void Jump_AirborneOnFirstSample_DoesNotLiftByTheWholeHeadHeight()
+        {
+            var jump = new CustomerJump();
+            jump.Step(3f, true);
+            Assert.That(jump.LiftMeters, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void Jump_HeadBelowGroundedWhileAirborne_NeverSinksTheAvatar()
+        {
+            var jump = new CustomerJump();
+            jump.Step(1.6f, false);
+            jump.Step(1.4f, true);
+            Assert.That(jump.LiftMeters, Is.EqualTo(0f));
         }
     }
 }

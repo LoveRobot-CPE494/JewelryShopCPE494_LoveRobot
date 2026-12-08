@@ -2,7 +2,8 @@ using System;
 
 namespace JewelryShop.Core
 {
-    /// <summary>What the Quest tells the Staff Console about the Customer, in world space.</summary>
+    /// <summary>What the Quest tells the Staff Console about the Customer, in world
+    /// space.</summary>
     public struct CustomerPose
     {
         /// <summary>Head position in meters.</summary>
@@ -13,10 +14,14 @@ namespace JewelryShop.Core
         public float HandX, HandY, HandZ;
         /// <summary>Right controller rotation as a unit quaternion.</summary>
         public float HandRotX, HandRotY, HandRotZ, HandRotW;
-        /// <summary>The Gem Model in the right hand, as <see cref="GemKeyCode"/>; None when empty.</summary>
+        /// <summary>The Gem Model in the right hand, as <see cref="GemKeyCode"/>; None when
+        /// empty.</summary>
         public byte GemCode;
         /// <summary>True while the Payment Card is out of the Card Pocket (ADR-0033).</summary>
         public bool IsCardOut;
+        /// <summary>Travels with the pose so the Staff Console can play Jumping0 and lift Alice
+        /// (#185).</summary>
+        public bool IsAirborne;
         /// <summary>Changes after an applied XRI teleport, even one shorter than a step.</summary>
         public ushort TeleportSequence;
         /// <summary>Payment Card position in meters; zero while it is in the Card Pocket.</summary>
@@ -25,7 +30,8 @@ namespace JewelryShop.Core
         /// Pocket.</summary>
         public float CardRotX, CardRotY, CardRotZ, CardRotW;
 
-        /// <summary>Position changes smaller than this (meters) are headset jitter, not sent.</summary>
+        /// <summary>Position changes smaller than this (meters) are headset jitter, not
+        /// sent.</summary>
         public const float PositionEpsilonMeters = 0.005f;
         /// <summary>Yaw changes smaller than this (degrees) are not sent.</summary>
         public const float YawEpsilonDegrees = 0.5f;
@@ -39,6 +45,7 @@ namespace JewelryShop.Core
             return TeleportSequence != other.TeleportSequence
                 || GemCode != other.GemCode
                 || IsCardOut != other.IsCardOut
+                || IsAirborne != other.IsAirborne
                 || Far(CardX, other.CardX, PositionEpsilonMeters)
                 || Far(CardY, other.CardY, PositionEpsilonMeters)
                 || Far(CardZ, other.CardZ, PositionEpsilonMeters)
@@ -49,8 +56,8 @@ namespace JewelryShop.Core
                 || Far(HeadX, other.HeadX, PositionEpsilonMeters)
                 || Far(HeadY, other.HeadY, PositionEpsilonMeters)
                 || Far(HeadZ, other.HeadZ, PositionEpsilonMeters)
-                || Math.Abs(CustomerPoseSmoother.ShortestDeltaDegrees(HeadYawDegrees, other.HeadYawDegrees))
-                    > YawEpsilonDegrees
+                || Math.Abs(CustomerPoseSmoother.ShortestDeltaDegrees(
+                    HeadYawDegrees, other.HeadYawDegrees)) > YawEpsilonDegrees
                 || Far(HandX, other.HandX, PositionEpsilonMeters)
                 || Far(HandY, other.HandY, PositionEpsilonMeters)
                 || Far(HandZ, other.HandZ, PositionEpsilonMeters)
@@ -73,7 +80,8 @@ namespace JewelryShop.Core
         /// <summary>True while a Customer is attached and has published a pose.</summary>
         public bool IsAvailable { get; private set; }
 
-        /// <summary>The last published pose; meaningful only while <see cref="IsAvailable"/>.</summary>
+        /// <summary>The last published pose; meaningful only while
+        /// <see cref="IsAvailable"/>.</summary>
         public CustomerPose Latest { get; private set; }
 
         /// <summary>Store a new pose and mark the mailbox available.</summary>
@@ -83,7 +91,8 @@ namespace JewelryShop.Core
             IsAvailable = true;
         }
 
-        /// <summary>Drop the pose (disconnect, or the source stopped); readers see unavailable.</summary>
+        /// <summary>Drop the pose (disconnect, or the source stopped); readers see
+        /// unavailable.</summary>
         public void Clear() => IsAvailable = false;
 
         /// <summary>
@@ -105,7 +114,8 @@ namespace JewelryShop.Core
         /// <summary>The wire code of a Gem.</summary>
         public static byte Encode(GemKey key) => (byte)((int)key.Cut * 8 + (int)key.Color);
 
-        /// <summary>The Gem for a wire code; false for <see cref="None"/> or an unknown code.</summary>
+        /// <summary>The Gem for a wire code; false for <see cref="None"/> or an unknown
+        /// code.</summary>
         public static bool TryDecode(byte code, out GemKey key)
         {
             var cut = code / 8;
@@ -134,7 +144,8 @@ namespace JewelryShop.Core
             public float X, Y, Z;
             /// <summary>Yaw in degrees.</summary>
             public float YawDegrees;
-            /// <summary>True when this step snapped (first sample or teleport) instead of gliding.</summary>
+            /// <summary>True when this step snapped (first sample or teleport) instead of
+            /// gliding.</summary>
             public bool IsSnap;
         }
 
@@ -150,7 +161,8 @@ namespace JewelryShop.Core
         public static float ShortestDeltaDegrees(float from, float to) =>
             ((to - from) % 360f + 540f) % 360f - 180f;
 
-        /// <summary>Move toward the target by one frame; snaps on the first sample or a teleport.</summary>
+        /// <summary>Move toward the target by one frame; snaps on the first sample or a
+        /// teleport.</summary>
         public Result Step(float x, float y, float z, float yawDegrees, float deltaSeconds,
             ushort teleportSequence = 0)
         {
@@ -162,7 +174,10 @@ namespace JewelryShop.Core
                 || dx * dx + dz * dz > TeleportSnapMeters * TeleportSnapMeters;
             _teleportSequence = teleportSequence;
             if (isSnap)
-                _current = new Result { X = x, Y = y, Z = z, YawDegrees = yawDegrees, IsSnap = true };
+                _current = new Result
+                {
+                    X = x, Y = y, Z = z, YawDegrees = yawDegrees, IsSnap = true
+                };
             else
             {
                 _current.IsSnap = false;
@@ -170,11 +185,94 @@ namespace JewelryShop.Core
                 _current.X += dx * t;
                 _current.Y += dy * t;
                 _current.Z += dz * t;
-                var yaw = _current.YawDegrees + ShortestDeltaDegrees(_current.YawDegrees, yawDegrees) * t;
+                var yaw = _current.YawDegrees
+                    + ShortestDeltaDegrees(_current.YawDegrees, yawDegrees) * t;
                 _current.YawDegrees = (yaw % 360f + 360f) % 360f;
             }
             _hasValue = true;
             return _current;
+        }
+    }
+
+    /// <summary>
+    /// Body yaw that lags the head: a glance does not spin the whole body. Holds inside a dead
+    /// zone (wide standing, narrow walking) and is dragged along past its edge. Snaps on a
+    /// teleport.
+    /// </summary>
+    public sealed class CustomerBodyYaw
+    {
+        /// <summary>Head may turn this far from the body before it follows, standing
+        /// (degrees).</summary>
+        public const float StandingDeadZoneDegrees = 50f;
+        /// <summary>No dead zone while walking: stick moves are head-relative, so the body
+        /// faces the camera.</summary>
+        public const float WalkingDeadZoneDegrees = 0f;
+        private const float StandingFollowRatePerSecond = 8f, WalkingFollowRatePerSecond = 15f;
+        private float _yaw;
+        private bool _hasValue;
+
+        /// <summary>Forget the body yaw; the next <see cref="Step"/> snaps to the head.</summary>
+        public void Reset() => _hasValue = false;
+
+        /// <summary>One frame: the body yaw in degrees (0 to 360) for this head yaw.</summary>
+        public float Step(float headYawDegrees, bool isWalking, float deltaSeconds, bool isSnap)
+        {
+            if (!_hasValue || isSnap)
+                _yaw = headYawDegrees;
+            else
+            {
+                var zone = isWalking ? WalkingDeadZoneDegrees : StandingDeadZoneDegrees;
+                var delta = CustomerPoseSmoother.ShortestDeltaDegrees(_yaw, headYawDegrees);
+                var excess = delta - Math.Max(-zone, Math.Min(zone, delta));
+                var rate = isWalking ? WalkingFollowRatePerSecond : StandingFollowRatePerSecond;
+                var t = 1f - (float)Math.Exp(-rate * Math.Max(0f, deltaSeconds));
+                _yaw += excess * t;
+            }
+            _yaw = (_yaw % 360f + 360f) % 360f;
+            _hasValue = true;
+            return _yaw;
+        }
+    }
+
+    /// <summary>
+    /// Turns the Customer's head height into a jump: how far to lift the avatar above the floor
+    /// (head rise above its last grounded height) and which frame of the jump clip to show.
+    /// </summary>
+    public sealed class CustomerJump
+    {
+        /// <summary>Jump clip time of the takeoff foot contact (same clip Cheryll uses).</summary>
+        public const float TakeoffPose = 0.36f;
+        /// <summary>Jump clip time of the landing foot contact.</summary>
+        public const float LandingPose = 0.75f;
+        private float _groundedHeadY, _peakLift;
+        private bool _hasGround;
+
+        /// <summary>Meters to lift the avatar; 0 on the ground.</summary>
+        public float LiftMeters { get; private set; }
+        /// <summary>Normalized jump clip time: takeoff pose on the way up, easing to landing on
+        /// the way down.</summary>
+        public float Pose { get; private set; }
+
+        /// <summary>Forget the grounded height (disconnect, teleport).</summary>
+        public void Reset() { _hasGround = false; LiftMeters = _peakLift = 0f; Pose = TakeoffPose; }
+
+        /// <summary>One frame: the smoothed head height and the Quest's in-the-air flag.</summary>
+        public void Step(float headY, bool isAirborne)
+        {
+            if (!isAirborne)
+            {
+                _groundedHeadY = headY;
+                _hasGround = true;
+                LiftMeters = _peakLift = 0f;
+                Pose = TakeoffPose;
+                return;
+            }
+            // Airborne from the first sample (late join): treat that height as the ground.
+            if (!_hasGround) { _groundedHeadY = headY; _hasGround = true; }
+            LiftMeters = Math.Max(0f, headY - _groundedHeadY);
+            _peakLift = Math.Max(_peakLift, LiftMeters);
+            Pose = _peakLift < 0.01f ? TakeoffPose
+                : TakeoffPose + (LandingPose - TakeoffPose) * (1f - LiftMeters / _peakLift);
         }
     }
 
@@ -186,10 +284,14 @@ namespace JewelryShop.Core
     {
         /// <summary>Smoothed speed above this starts walking.</summary>
         public const float StartSpeedMetersPerSecond = 0.20f;
-        /// <summary>Smoothed speed below this stops walking (lower than start: no flicker).</summary>
+        /// <summary>Smoothed speed below this stops walking (lower than start: no
+        /// flicker).</summary>
         public const float StopSpeedMetersPerSecond = 0.08f;
         /// <summary>Speed low-pass rate in 1/s (higher follows faster).</summary>
         private const float SmoothRatePerSecond = 8f;
+        /// <summary>Walk clip speed scale limits: slower looks like wading, faster like a
+        /// jog.</summary>
+        public const float MinPlaybackRate = 0.6f, MaxPlaybackRate = 1.8f;
         private readonly float _walkSpeedMetersPerSecond;
 
         /// <summary>The walk inputs for the Animator.</summary>
@@ -201,6 +303,9 @@ namespace JewelryShop.Core
             public float Forward;
             /// <summary>Walk blend to the body's right, -1 to 1.</summary>
             public float Right;
+            /// <summary>Walk clip speed scale so strides follow the real speed; 1 when
+            /// still.</summary>
+            public float PlaybackRate;
         }
 
         /// <param name="walkSpeedMetersPerSecond">Speed that maps to a full walk blend; pass the
@@ -211,7 +316,8 @@ namespace JewelryShop.Core
         private float _lastX, _lastZ, _velocityX, _velocityZ;
         private bool _hasValue, _isMoving;
 
-        /// <summary>Forget the last placement; the next <see cref="Step"/> reports no walk.</summary>
+        /// <summary>Forget the last placement; the next <see cref="Step"/> reports no
+        /// walk.</summary>
         public void Reset()
         {
             _hasValue = false;
@@ -233,21 +339,29 @@ namespace JewelryShop.Core
                 _velocityX += ((body.X - _lastX) / deltaSeconds - _velocityX) * t;
                 _velocityZ += ((body.Z - _lastZ) / deltaSeconds - _velocityZ) * t;
                 var speed = (float)Math.Sqrt(_velocityX * _velocityX + _velocityZ * _velocityZ);
-                _isMoving = speed > (_isMoving ? StopSpeedMetersPerSecond : StartSpeedMetersPerSecond);
+                var threshold = _isMoving ? StopSpeedMetersPerSecond : StartSpeedMetersPerSecond;
+                _isMoving = speed > threshold;
             }
             _lastX = body.X;
             _lastZ = body.Z;
             _hasValue = true;
-            if (!_isMoving) return default;
+            if (!_isMoving) return new Output { PlaybackRate = 1f };
 
             var yaw = body.YawDegrees * (float)Math.PI / 180f;
             var sin = (float)Math.Sin(yaw);
             var cos = (float)Math.Cos(yaw);
-            var forward = (_velocityX * sin + _velocityZ * cos) / _walkSpeedMetersPerSecond;
-            var right = (_velocityX * cos - _velocityZ * sin) / _walkSpeedMetersPerSecond;
+            var forward = _velocityX * sin + _velocityZ * cos;
+            var right = _velocityX * cos - _velocityZ * sin;
             var length = (float)Math.Sqrt(forward * forward + right * right);
-            if (length > 1f) { forward /= length; right /= length; }
-            return new Output { IsMoving = true, Forward = forward, Right = right };
+            // Unit direction lands on the F/B/L/R clips; speed goes into the playback rate
+            // instead.
+            if (length > 1e-4f) { forward /= length; right /= length; }
+            var rate = Math.Min(MaxPlaybackRate,
+                Math.Max(MinPlaybackRate, length / _walkSpeedMetersPerSecond));
+            return new Output
+            {
+                IsMoving = true, Forward = forward, Right = right, PlaybackRate = rate
+            };
         }
     }
 }
