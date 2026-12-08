@@ -12,7 +12,7 @@ namespace JewelryShop.Core
     public enum TeleopEndReason
     {
         None, Toggled, Stopped, TrackingLost, HeadsetOff, FocusLost, MenuOpened, LeftArMode,
-        Home, Interrupted,
+        Home, Interrupted, Recentered, BoundaryChanged, PoseJump,
     }
 
     /// <summary>One frame of input, as plain values the scene read from the right Controller,
@@ -25,6 +25,16 @@ namespace JewelryShop.Core
         /// <summary>The right Controller has a pose this frame; X/Y/Z are valid only then.
         /// </summary>
         public bool IsTracked;
+
+        /// <summary>The Controller is tracked but its tracking state lacks the Position or the
+        /// Rotation bit: the frame counts as untracked.</summary>
+        public bool IsPoseDegraded;
+
+        /// <summary>The tracking origin was updated (a recenter) since the last frame.</summary>
+        public bool IsRecentered;
+
+        /// <summary>The Guardian boundary changed since the last frame.</summary>
+        public bool IsBoundaryChanged;
 
         /// <summary>Right Controller position in headset tracking space (metres).</summary>
         public float X, Y, Z;
@@ -49,7 +59,9 @@ namespace JewelryShop.Core
     /// The Teleop session model (ADR-0026, #237), with no engine in it: input frames and menu
     /// events in; Teleop messages, haptic requests and the status state out. A toggles Engage, and
     /// Engage ends on its own when the Controller stays untracked past the grace, the headset
-    /// comes off, the app loses focus, B is pressed, a Hand Menu opens or AR Mode is left. Every
+    /// comes off, the app loses focus, the tracking space is recentered or its boundary changes,
+    /// the Controller jumps farther in one frame than a hand can, B is pressed, a Hand Menu opens
+    /// or AR Mode is left. Every
     /// end holds the pump first (pump off while still Engaged), so nothing ever blows on its own.
     /// The pump buttons act on presses and releases only while Engaged.
     /// </summary>
@@ -63,6 +75,8 @@ namespace JewelryShop.Core
         private const double ReleaseRepeatSeconds = 0.1;
 
         private TeleopFrame _last;
+        private float _lastTrackedX, _lastTrackedY, _lastTrackedZ;
+        private double _settleEndTime = double.NegativeInfinity;
         private int _untrackedFrames;
         private int _trackingGraceFrames = 2;
         private bool _isMenuOpen;
@@ -96,6 +110,19 @@ namespace JewelryShop.Core
             set => _trackingGraceFrames = Math.Max(0, Math.Min(MaxTrackingGraceFrames, value));
         }
 
+        /// <summary>
+        /// The farthest the Controller may move in one frame while Engaged (metres), measured from
+        /// the last tracked pose; farther ends Engage before that pose is sent. Tuned on the
+        /// headset (#326).
+        /// </summary>
+        public float MaxPoseJump { get; set; } = 0.05f;
+
+        /// <summary>
+        /// How long A is refused after a recenter or a boundary change (seconds); each new event
+        /// restarts it (#326).
+        /// </summary>
+        public double RecenterSettleSeconds { get; set; } = 0.5;
+
         /// <summary>The arm follows the right Controller.</summary>
         public bool IsEngaged { get; private set; }
 
@@ -117,6 +144,9 @@ namespace JewelryShop.Core
         public void Tick(TeleopFrame frame)
         {
             RepeatRelease(frame.Time);
+            if (frame.IsPoseDegraded) frame.IsTracked = false;
+            if (frame.IsRecentered || frame.IsBoundaryChanged)
+                _settleEndTime = frame.Time + RecenterSettleSeconds;
             _untrackedFrames = frame.IsTracked ? 0 : _untrackedFrames + 1;
             if (Pressed(frame.IsStopHeld, _last.IsStopHeld))
             {
@@ -124,7 +154,7 @@ namespace JewelryShop.Core
             }
             else
             {
-                EndOnLostConditions(frame);
+                var hasEndedNow = EndOnLostConditions(frame);
                 if (Pressed(frame.IsHomeHeld, _last.IsHomeHeld))
                 {
                     Home();   // ends Engage before a pump edge in this frame is followed
@@ -132,12 +162,18 @@ namespace JewelryShop.Core
                 else if (Pressed(frame.IsEngageHeld, _last.IsEngageHeld))
                 {
                     if (IsEngaged) End(TeleopEndReason.Toggled);
-                    else if (CanEngage(frame)) Start(frame);
+                    else if (!hasEndedNow && CanEngage(frame)) Start(frame);
                 }
                 else if (IsEngaged)
                 {
                     Follow(frame);
                 }
+            }
+            if (frame.IsTracked)
+            {
+                _lastTrackedX = frame.X;
+                _lastTrackedY = frame.Y;
+                _lastTrackedZ = frame.Z;
             }
             _last = frame;
         }
@@ -203,14 +239,32 @@ namespace JewelryShop.Core
         private static bool Pressed(bool isHeld, bool wasHeld) => isHeld && !wasHeld;
 
         private bool CanEngage(TeleopFrame frame) =>
-            !_isMenuOpen && frame.IsTracked && frame.IsUserPresent && frame.HasFocus;
+            !_isMenuOpen && frame.IsTracked && frame.IsUserPresent && frame.HasFocus
+            && frame.Time >= _settleEndTime;
 
-        private void EndOnLostConditions(TeleopFrame frame)
+        // True when it ended Engage: an A pressed in that frame neither toggles nor re-Engages.
+        private bool EndOnLostConditions(TeleopFrame frame)
         {
-            if (!IsEngaged) return;
+            if (!IsEngaged) return false;
             if (!frame.IsUserPresent) End(TeleopEndReason.HeadsetOff);
             else if (!frame.HasFocus) End(TeleopEndReason.FocusLost);
+            else if (frame.IsRecentered) End(TeleopEndReason.Recentered);
+            else if (frame.IsBoundaryChanged) End(TeleopEndReason.BoundaryChanged);
             else if (_untrackedFrames > TrackingGraceFrames) End(TeleopEndReason.TrackingLost);
+            else if (frame.IsTracked && IsJump(frame)) End(TeleopEndReason.PoseJump);
+            return !IsEngaged;
+        }
+
+        // The relative mapping would carry a tracking-space jump to the arm (ADR-0017). Measured
+        // from the last tracked pose, however many untracked frames came between; exactly the
+        // limit is allowed.
+        private bool IsJump(TeleopFrame frame)
+        {
+            double dx = frame.X - _lastTrackedX;
+            double dy = frame.Y - _lastTrackedY;
+            double dz = frame.Z - _lastTrackedZ;
+            double limit = MaxPoseJump;
+            return dx * dx + dy * dy + dz * dz > limit * limit;
         }
 
         private void Stop()
