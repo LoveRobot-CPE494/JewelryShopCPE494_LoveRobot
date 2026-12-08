@@ -56,6 +56,39 @@ namespace JewelryShop.Tests
         public void Storefront_HasRequiredObject(string path) =>
             Assert.That(Find(path), Is.Not.Null, $"missing required object: {path}");
 
+        // #116: a scene save must not drop the Front Door, the Street or its four boundary walls.
+        [Test]
+        public void FrontDoor_Exists_WithDoorBehaviour() =>
+            Assert.That(Find("Storefront/TaxiShop/Front Door")?.GetComponent<DoorBehaviour>(), Is.Not.Null);
+
+        [Test]
+        public void Street_Exists() => Assert.That(Find("Storefront/Street"), Is.Not.Null);
+
+        // Existence and a live collider only: the human tunes position and size.
+        [TestCase("Wall North")]
+        [TestCase("Wall South")]
+        [TestCase("Wall East")]
+        [TestCase("Wall West")]
+        public void StreetBounds_WallHasEnabledSolidBoxCollider(string wall)
+        {
+            var box = Find("Storefront/Street Bounds/" + wall)?.GetComponent<BoxCollider>();
+            Assert.That(box, Is.Not.Null, wall);
+            Assert.That(box.enabled && !box.isTrigger, Is.True, $"{wall}: enabled, not a trigger");
+        }
+
+        // Decor rule (007): only Gem Models, the Payment Card and pocket tools (the Loupe) are
+        // grabbable; shelf crystals are not.
+        [Test]
+        public void OnlyGemModelsPaymentCardAndPocketItems_AreGrabbable()
+        {
+            var card = Find("Storefront/Checkout/PaymentCard");
+            var strays = All<XRGrabInteractable>()
+                .Where(g => g.GetComponentInParent<GemModel>() == null && g.transform != card
+                    && g.GetComponent<PocketItem>() == null)
+                .Select(g => g.name);
+            Assert.That(strays, Is.Empty, "grabbable Decor");
+        }
+
         [Test]
         public void Storefront_HasXrOriginAndNoCameraOutsideIt()
         {

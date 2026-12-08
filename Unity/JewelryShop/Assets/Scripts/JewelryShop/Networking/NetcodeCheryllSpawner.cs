@@ -54,7 +54,7 @@ namespace JewelryShop.Networking
         public void WarpToRoom() => Warp(_source, _roomPoint);
 
         // A CharacterController overrides direct teleports, so switch it off for the jump.
-        private static void Warp(Transform who, Transform to)
+        internal static void Warp(Transform who, Transform to)
         {
             if (who == null || to == null) return;
             var controller = who.GetComponent<CharacterController>();
