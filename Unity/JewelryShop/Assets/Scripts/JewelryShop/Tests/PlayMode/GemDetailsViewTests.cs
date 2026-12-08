@@ -419,6 +419,79 @@ namespace JewelryShop.Tests
             Assert.That(fallback.text, Does.Contain("Color: F · Colorless"));
         }
 
+        // A companion panel (#503) reads the side, anchor and offset the panel is placed with.
+        [UnityTest]
+        public IEnumerator Shown_SideSwitchAndGemMove_ReportedSideFlipsAndAnchorFollowsGem()
+        {
+            Build();
+            // Neither the grab nor gravity moves the Gem, so the test sets where it is.
+            var grab = _gem.GetComponent<XRGrabInteractable>();
+            grab.trackPosition = false;
+            grab.trackRotation = false;
+            _gem.GetComponent<Rigidbody>().isKinematic = true;
+            yield return null;
+            Open();
+            MoveGem(new Vector3(1f, 2f, 3f));
+            yield return null;
+
+            Assert.That(_details.IsShown, Is.True);
+            Assert.That(_details.IsOnRight, Is.False);
+            Assert.That(_details.Anchor, Is.EqualTo(new Vector3(1f, 2f, 3f)));
+            Assert.That(_details.Right, Is.EqualTo(Vector3.right));
+            Assert.That(_details.SideOffsetM, Is.GreaterThan(0f));
+            Assert.That(_details.SideFadeAlpha, Is.EqualTo(1f));
+
+            Set(_details, "_isRequestedRight", true);
+            for (int i = 0; i < 120 && !_details.IsOnRight; i++) yield return null;
+            MoveGem(new Vector3(-1f, 2f, 0f));
+            yield return null;
+
+            Assert.That(_details.IsOnRight, Is.True);
+            Assert.That(_details.Anchor, Is.EqualTo(new Vector3(-1f, 2f, 0f)));
+        }
+
+        // Moves the body too, so physics does not put the Gem back where it was.
+        private void MoveGem(Vector3 position)
+        {
+            _gem.GetComponent<Rigidbody>().position = position;
+            _gem.transform.position = position;
+        }
+
+        [UnityTest]
+        public IEnumerator Closed_AfterShown_ExposedValuesAreCleared()
+        {
+            Build();
+            yield return null;
+            Open();
+            yield return null;
+            Close();
+            yield return null;
+
+            Assert.That(_details.IsShown, Is.False);
+            Assert.That(_details.IsOnRight, Is.False);
+            Assert.That(_details.Anchor, Is.EqualTo(Vector3.zero));
+            Assert.That(_details.Right, Is.EqualTo(Vector3.zero));
+            Assert.That(_details.SideOffsetM, Is.EqualTo(0f));
+            Assert.That(_details.SideFadeAlpha, Is.EqualTo(0f));
+        }
+
+        [UnityTest]
+        public IEnumerator Disabled_WhileShown_ExposedValuesAreCleared()
+        {
+            Build();
+            yield return null;
+            Open();
+            yield return null;
+            _details.enabled = false;
+
+            Assert.That(_details.IsShown, Is.False);
+            Assert.That(_details.IsOnRight, Is.False);
+            Assert.That(_details.Anchor, Is.EqualTo(Vector3.zero));
+            Assert.That(_details.Right, Is.EqualTo(Vector3.zero));
+            Assert.That(_details.SideOffsetM, Is.EqualTo(0f));
+            Assert.That(_details.SideFadeAlpha, Is.EqualTo(0f));
+        }
+
         private void Open()
         {
             _manager.SelectEnter((IXRSelectInteractor)_interactor,
