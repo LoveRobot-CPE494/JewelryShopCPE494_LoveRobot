@@ -1137,7 +1137,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: JewelryShop.Storefront::JewelryShop.Storefront.CustomerPoseSource
   _link: {fileID: 350033154}
   _head: {fileID: 1217203839}
-  _rightController: {fileID: 1614837440}
+  _rightController: {fileID: 162934686}
+  _teleportationProvider: {fileID: 791794707}
   _rightInteractor: {fileID: 1614837437}
   _paymentCard: {fileID: 1011284046}
 --- !u!114 &350033158
