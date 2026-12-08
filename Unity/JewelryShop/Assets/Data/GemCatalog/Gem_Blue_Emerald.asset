@@ -22,7 +22,6 @@ MonoBehaviour:
   _startingStockCount: 2
   _trayHoleIds:
   - 6
-  - 5
   _colorQuality: London blue
   _colorGrade: 
   _cutGrade: 

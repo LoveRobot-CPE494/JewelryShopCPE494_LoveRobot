@@ -192,7 +192,7 @@ namespace JewelryShop.Tests
                     "t:GemCatalogEntry", new[] { "Assets/Data/GemCatalog" })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<GemCatalogEntry>).ToArray();
-            Assert.That(entries.Length, Is.EqualTo(11));
+            Assert.That(entries.Length, Is.EqualTo(9));
             foreach (var entry in entries)
             {
                 var content = GemDetailsContent.Build(new GemDetails(

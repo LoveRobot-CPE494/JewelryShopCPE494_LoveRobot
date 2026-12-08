@@ -155,56 +155,5 @@ namespace JewelryShop.Tests
                 out var ids), Is.False);
             Assert.That(ids, Is.Null);
         }
-
-        private static readonly GemKey BlueEmerald = new GemKey(GemCut.Emerald, GemColor.Blue);
-
-        private static StockCounts WithHoleGems(params (int id, string name)[] gems)
-        {
-            var stockCounts = WithHoles((1, true), (2, true), (3, false), (4, true));
-            var map = new Dictionary<int, string>();
-            foreach (var (id, name) in gems) map[id] = name;
-            stockCounts.SetHoleGems(map);
-            return stockCounts;
-        }
-
-        [Test]
-        public void HolesOf_NoHoleGems_IsTheCatalogHoles()
-        {
-            var catalog = new[] { 1, 2 };
-            Assert.That(new StockCounts().HolesOf(RedRound, catalog), Is.SameAs(catalog));
-        }
-
-        [Test]
-        public void StockCount_HoleGemsPresent_CountsFullHolesNamedForTheGem()
-        {
-            // Catalog says holes 1,2; the Points File says 3,4 hold Round Red (3 empty).
-            var stockCounts = WithHoleGems((1, "Emerald Blue"), (2, "Emerald Blue"),
-                (3, "Round Red"), (4, "Round Red"));
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 1, 2 }, 9), Is.EqualTo(1));
-            Assert.That(stockCounts.StockCount(BlueEmerald, null, 9), Is.EqualTo(2));
-        }
-
-        [Test]
-        public void StockCount_UnparseableName_IsIgnored()
-        {
-            var stockCounts = WithHoleGems((1, "Round Red"), (2, "Round Ruby"), (4, "round red"));
-            Assert.That(stockCounts.StockCount(RedRound, null, 9), Is.EqualTo(1));
-        }
-
-        [Test]
-        public void StockCount_GemNamedByNoHole_IsZero()
-        {
-            var stockCounts = WithHoleGems((1, "Round Red"));
-            Assert.That(stockCounts.StockCount(BlueEmerald, new[] { 1, 2, 4 }, 9), Is.Zero);
-        }
-
-        [Test]
-        public void TryOrderHoles_HoleGemsPresent_TakesTheFirstFullNamedHole()
-        {
-            var stockCounts = WithHoleGems((3, "Round Red"), (4, "Round Red"), (2, "Round Red"));
-            Assert.That(stockCounts.TryOrderHoles(OrderOf(RedRound), _ => new[] { 1 }, out var ids),
-                Is.True);
-            Assert.That(ids, Is.EqualTo(new[] { 2 }));
-        }
     }
 }

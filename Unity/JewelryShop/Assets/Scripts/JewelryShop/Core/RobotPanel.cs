@@ -146,11 +146,9 @@ namespace JewelryShop.Core
             catch (ArgumentException) { return false; }
             if (!JsonLite.TryParse(text, out var root) || !(root is Dictionary<string, object> m))
                 return false;
-            if (!TryDecode(m, out var view) || !TryHoles(m, out var holes)
-                || !TryHoleGems(m, out var holeGems)) return false;
+            if (!TryDecode(m, out var view) || !TryHoles(m, out var holes)) return false;
             // No holes key: the stock counts are unchanged.
             if (holes != null) _stockCounts?.SetHoles(holes);
-            if (holeGems != null) _stockCounts?.SetHoleGems(holeGems); // absent (older Bridge): catalog ids
             OrderId = null;
             OrderState = null;
             if (m.TryGetValue("order", out var rawOrder)
@@ -259,24 +257,6 @@ namespace JewelryShop.Core
                 result[id] = isFull;
             }
             holes = result;
-            return true;
-        }
-
-        // hole_gems is optional: {"3": "Round Red"}. Null out when absent.
-        private static bool TryHoleGems(Dictionary<string, object> m,
-            out Dictionary<int, string> holeGems)
-        {
-            holeGems = null;
-            if (!m.TryGetValue("hole_gems", out var raw) || raw == null) return true;
-            if (!(raw is Dictionary<string, object> map)) return false;
-            var result = new Dictionary<int, string>();
-            foreach (var kv in map)
-            {
-                if (!int.TryParse(kv.Key, NumberStyles.None, CultureInfo.InvariantCulture,
-                        out var id) || !(kv.Value is string name)) return false;
-                result[id] = name;
-            }
-            holeGems = result;
             return true;
         }
 

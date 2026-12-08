@@ -1,6 +1,5 @@
 using JewelryShop.Core;
 using JewelryShop.HandMenus;
-using JewelryShop.Networking;
 using JewelryShop.ShortcutConfig;
 using TMPro;
 using UnityEngine;
@@ -25,9 +24,6 @@ namespace JewelryShop.Storefront
         [SerializeField] private GemDetailsView _view;
         [Tooltip("Fallback for panels without a tile view.")]
         [SerializeField] private TMP_Text _text;
-        [Tooltip("The scene's Stock Counts owner for the \"In stock\" line. Empty = the "
-            + "catalog's starting number, with a warning.")]
-        [SerializeField] private StockCountsBehaviour _stockCounts;
         [Tooltip("Customer head; empty = Camera.main.")]
         [SerializeField] private Transform _head;
         [Tooltip("Minimum offset from the centre of the held Gem, in metres.")]
@@ -96,9 +92,6 @@ namespace JewelryShop.Storefront
                     + "panel stays closed.", this);
                 return;
             }
-            if (_stockCounts == null)
-                Debug.LogWarning("GemDetailsBehaviour: Stock Counts not wired; In stock shows "
-                    + "the catalog's starting number.", this);
             if (_view == null && _text == null)
                 Debug.LogWarning("GemDetailsBehaviour: view and text are unwired; no text.", this);
             _interactor.selectEntered.AddListener(OnGrabbed);
@@ -150,12 +143,8 @@ namespace JewelryShop.Storefront
         private void ShowContent(GemDetailsContent content)
         {
             if (_view != null) _view.Show(content);
-            else if (_text != null)
-                _text.text = content.ToPlainText() + "\n" + OrderFeedback.InStockText(StockNow());
+            else if (_text != null) _text.text = content.ToPlainText();
         }
-
-        private int StockNow() => _gem.Entry.StockCountIn(
-            _stockCounts == null ? null : _stockCounts.StockCounts);
 
         private void LetGo()
         {
@@ -188,7 +177,6 @@ namespace JewelryShop.Storefront
             _isPanelShown = isOpen;
             if (!isOpen) return;
             UpdateSideFade();
-            if (_view != null) _view.ShowStock(StockNow()); // live, like the Sold out tag
 
             var anchor = _gem.transform.position;
             if (head != null)

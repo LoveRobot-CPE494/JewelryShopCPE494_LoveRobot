@@ -18,10 +18,6 @@ namespace JewelryShop.Core
             _ => null,
         };
 
-        /// <summary>The Gem Details Panel's stock line, e.g. "In stock: 2".</summary>
-        public static string InStockText(int stockCount) =>
-            "In stock: " + System.Math.Max(0, stockCount);
-
         /// <summary>True when a Gem with this Stock Count shows the Sold out tag.</summary>
         public static bool ShowsSoldOutTag(int stockCount) => stockCount <= 0;
     }
