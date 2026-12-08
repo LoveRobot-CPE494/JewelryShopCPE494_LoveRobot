@@ -77,14 +77,14 @@ namespace JewelryShop.Tests
         }
 
         // Decor rule (007): only Gem Models, the Payment Card and pocket tools (the Loupe) are
-        // grabbable; shelf crystals are not.
+        // grabbable, plus the paper Receipt pulled from the Card Terminal (#550); shelf crystals are not.
         [Test]
         public void OnlyGemModelsPaymentCardAndPocketItems_AreGrabbable()
         {
             var card = Find("Storefront/Checkout/PaymentCard");
             var strays = All<XRGrabInteractable>()
                 .Where(g => g.GetComponentInParent<GemModel>() == null && g.transform != card
-                    && g.GetComponent<PocketItem>() == null)
+                    && g.GetComponent<PocketItem>() == null && g.GetComponent<ReceiptSlip>() == null)
                 .Select(g => g.name);
             Assert.That(strays, Is.Empty, "grabbable Decor");
         }
