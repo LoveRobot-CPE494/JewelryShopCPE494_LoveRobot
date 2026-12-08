@@ -360,6 +360,7 @@ namespace JewelryShop.Tests
         {
             _loupeHand.transform.position = _loupeItem.transform.position =
                 new Vector3(0f, 0f, 0.5f - gap);
+            Physics.SyncTransforms(); // the held body starts from this pose
             _manager.SelectEnter((IXRSelectInteractor)_loupeHand,
                 (IXRSelectInteractable)_loupeItem.GetComponent<XRGrabInteractable>());
         }
