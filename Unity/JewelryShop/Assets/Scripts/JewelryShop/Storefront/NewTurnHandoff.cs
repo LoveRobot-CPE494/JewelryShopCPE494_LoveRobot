@@ -113,16 +113,16 @@ namespace JewelryShop.Storefront
             var camera = _origin.Camera.transform;
             while (true)
             {
-                var now = Time.unscaledTime;
+                var nowSeconds = Time.unscaledTime;
                 if (_isOriginChanged)
                 {
                     _isOriginChanged = false;
-                    measurement.Restart(now);
+                    measurement.Restart(nowSeconds);
                 }
-                var phase = measurement.Tick(now, camera.localPosition, camera.localRotation,
+                var phase = measurement.Tick(nowSeconds, camera.localPosition, camera.localRotation,
                     HeadTrackedCheck());
                 if (phase == HandoffMeasurement.Phase.Done) break;
-                ShowStatus(measurement, now, phase);
+                ShowStatus(measurement, nowSeconds, phase);
                 yield return null;
             }
 
@@ -140,7 +140,7 @@ namespace JewelryShop.Storefront
             _routine = null;
         }
 
-        private void ShowStatus(HandoffMeasurement measurement, float now,
+        private void ShowStatus(HandoffMeasurement measurement, float nowSeconds,
             HandoffMeasurement.Phase phase)
         {
             _prompt.text = measurement.CurrentHint switch
@@ -150,11 +150,13 @@ namespace JewelryShop.Storefront
                 _ => PromptText,
             };
             _countdown.text = phase == HandoffMeasurement.Phase.Countdown
-                ? Mathf.CeilToInt(measurement.CountdownRemainingSeconds(now)).ToString() : string.Empty;
+                ? Mathf.CeilToInt(measurement.CountdownRemainingSeconds(nowSeconds)).ToString()
+                : string.Empty;
         }
 
         /// <summary>Replaces (never adds to) the camera floor offset, so a second run in the same
-        /// pose gives the same eye height. Device mode: the camera's local Y is the head Y.</summary>
+        /// pose gives the same eye height. Device mode: the camera's local Y is the head
+        /// Y.</summary>
         public static void ApplyFloorOffset(XROrigin rig, float offsetYMeters)
         {
             rig.CameraYOffset = offsetYMeters;

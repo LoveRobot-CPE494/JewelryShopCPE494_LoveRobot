@@ -9,12 +9,19 @@ namespace JewelryShop.Storefront
     [Serializable]
     public sealed class HandoffSettings
     {
+        /// <summary>Length of the countdown before measuring starts.</summary>
         public float CountdownSeconds = 3f;
+        /// <summary>How long the head must stay still before the measurement applies.</summary>
         public float StillSeconds = 0.5f;
+        /// <summary>Largest head movement inside the still window.</summary>
         public float MaxMoveMeters = 0.02f;
+        /// <summary>Largest head rotation inside the still window.</summary>
         public float MaxTurnDegrees = 3f;
+        /// <summary>Wait for a still head before Hold still and a new countdown.</summary>
         public float TimeoutSeconds = 5f;
+        /// <summary>Largest head pitch, up or down, that still counts as looking ahead.</summary>
         public float MaxPitchDegrees = 60f;
+        /// <summary>The eye height the measured head is moved to.</summary>
         public float EyeHeightMeters = 1.6f;
     }
 
@@ -23,7 +30,8 @@ namespace JewelryShop.Storefront
     /// time so tests need no scene.</summary>
     public sealed class HandoffMeasurement
     {
-        /// <summary>Where the measurement is: counting down, waiting for a still head, or done.</summary>
+        /// <summary>Where the measurement is: counting down, waiting for a still head, or
+        /// done.</summary>
         public enum Phase { Countdown, Measuring, Done }
 
         /// <summary>Which text the Customer should see.</summary>
@@ -50,19 +58,22 @@ namespace JewelryShop.Storefront
         private float _lastSampleSeconds;
         private float _windowStartSeconds = -1f;
 
+        /// <summary>Creates a measurement that reads its tuning from the given settings.</summary>
         public HandoffMeasurement(HandoffSettings settings) => _settings = settings;
 
         /// <summary>The text to show now.</summary>
         public Hint CurrentHint { get; private set; }
 
-        /// <summary>The offset to store once <see cref="Phase.Done"/>: eye height minus head Y.</summary>
+        /// <summary>The offset to store once <see cref="Phase.Done"/>: eye height minus head
+        /// Y.</summary>
         public float FloorOffsetYMeters { get; private set; }
 
         /// <summary>Seconds left of the current countdown, never below 0.</summary>
         public float CountdownRemainingSeconds(float nowSeconds) =>
             Mathf.Max(0f, _startSeconds + _settings.CountdownSeconds - nowSeconds);
 
-        /// <summary>Starts or restarts the countdown (the first start, a tracking-origin change).</summary>
+        /// <summary>Starts or restarts the countdown (the first start, a tracking-origin
+        /// change).</summary>
         public void Restart(float nowSeconds)
         {
             _startSeconds = nowSeconds;

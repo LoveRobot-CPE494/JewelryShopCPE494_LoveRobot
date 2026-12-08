@@ -140,7 +140,8 @@ namespace JewelryShop.Tests
         {
             var measurement = Started();
 
-            var phase = Run(measurement, 0f, 4f, Vector3.up, Quaternion.Euler(pitchDegrees, 0f, 0f));
+            var phase = Run(measurement, 0f, 4f, Vector3.up,
+                Quaternion.Euler(pitchDegrees, 0f, 0f));
 
             Assert.That(phase, Is.Not.EqualTo(HandoffMeasurement.Phase.Done));
             Assert.That(measurement.CurrentHint, Is.EqualTo(HandoffMeasurement.Hint.LookAhead));
