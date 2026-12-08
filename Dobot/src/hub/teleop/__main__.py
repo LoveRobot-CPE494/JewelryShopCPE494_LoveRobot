@@ -37,6 +37,7 @@ from hub.teleop.core import (
     UDP_PORT,
     Z_MAX_MM,
     Z_MIN_MM,
+    Arm,
     Pose,
     RobotError,
     TeleopCore,
@@ -219,6 +220,29 @@ class DryRunArm:
     def check_reach(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> str | None:
         """Return None: a dry run has no solver to refuse a pose."""
         return None
+
+
+def shut_down(arm: Arm, conveyor_do: int, suck_do: int, blow_do: int) -> None:
+    """Leave the arm safe on exit: drag off, conveyor and pump off, then disable.
+
+    The MG400 refuses DisableRobot in drag mode, so drag stops first (teach and record-map can
+    quit with it on). Each step logs its failure and never skips the next.
+    """
+    try:
+        if arm.get_mode() == "drag":
+            arm.stop_drag()
+    except (OSError, RobotError) as error:
+        logger.warning("could not stop drag mode on exit: %s", error)
+    try:
+        arm.set_digital_output(conveyor_do, False)  # never left running
+    except (OSError, RobotError) as error:
+        logger.error("could not switch the conveyor off on exit: %s", error)
+    try:
+        arm.set_digital_output(blow_do, False)  # never left blowing
+        arm.set_digital_output(suck_do, False)
+        arm.disable()
+    except (OSError, RobotError) as error:  # DisableRobot answering -1 raises RobotError
+        logger.warning("could not switch the pump off and disable on exit: %s", error)
 
 
 def _receive_forever(sock: socket.socket, core: TeleopCore, last_sender: list[str]) -> None:
@@ -417,16 +441,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if stop_beacon:
             stop_beacon.set()
         if mg400:
-            try:
-                mg400.set_digital_output(args.conveyor_do, False)  # never left running
-            except (OSError, RobotError) as error:
-                logger.error("could not switch the conveyor off on exit: %s", error)
-            try:
-                mg400.set_digital_output(args.blow_do, False)  # never left blowing
-                mg400.set_digital_output(args.suck_do, False)
-                mg400.disable()
-            except OSError as error:
-                logger.warning("could not switch the pump off and disable on exit: %s", error)
+            shut_down(mg400, args.conveyor_do, args.suck_do, args.blow_do)
             mg400.close()
         # After the disable, so a stuck pose read cannot hold it up; Ctrl+C keeps the drag log.
         if recorder:

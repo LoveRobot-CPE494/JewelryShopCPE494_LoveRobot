@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from hub.teleop.__main__ import main
+from hub.teleop.__main__ import main, shut_down
+from hub.teleop.core import RobotError
 from hub.teleop.pack import Pose, load_points
 from hub.teleop.teach import POINT_NAMES, Teacher, handle_key
 from hub.teleop.workspace_map import REASON_BELOW_FLOOR, REASON_OUTSIDE_EDGE
@@ -211,3 +212,33 @@ def test_teaching_a_point_again_is_not_compared_with_its_own_old_row(tmp_path: P
     handle_key(t, " ")
     again = teacher(FakeArm(STEADY), tmp_path, only="gem1")
     assert "same place" not in handle_key(again, " ")
+
+
+class DragStuckArm(FakeArm):
+    def stop_drag(self) -> None:
+        self.calls.append(("stop_drag",))
+        raise RobotError("StopDrag refused")
+
+
+def test_shutting_down_in_drag_mode_stops_drag_before_the_disable() -> None:
+    arm = FakeArm(STEADY)
+    arm.mode = "drag"
+    shut_down(arm, conveyor_do=2, suck_do=9, blow_do=10)
+    names = [call[0] for call in arm.calls]
+    assert names.index("stop_drag") < names.index("disable")
+    assert ("set_digital_output", 2, False) in arm.calls
+
+
+def test_a_drag_stop_that_fails_still_disables(caplog: pytest.LogCaptureFixture) -> None:
+    arm = DragStuckArm(STEADY)
+    arm.mode = "drag"
+    with caplog.at_level(logging.WARNING, logger="hub.teleop"):
+        shut_down(arm, conveyor_do=2, suck_do=9, blow_do=10)
+    assert ("disable",) in arm.calls and ("set_digital_output", 9, False) in arm.calls
+    assert "StopDrag refused" in caplog.text
+
+
+def test_shutting_down_out_of_drag_mode_does_not_stop_drag() -> None:
+    arm = FakeArm(STEADY)
+    shut_down(arm, conveyor_do=2, suck_do=9, blow_do=10)
+    assert ("stop_drag",) not in arm.calls and ("disable",) in arm.calls
