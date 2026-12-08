@@ -70,6 +70,7 @@ class FakeArm:
         self.mode = "enabled"
         self.error_id = 0
         self.is_reach_checked = True  # the arm's own solver checks every move (ADR-0036)
+        self.is_dry_run = False  # True: the core plans from a fallback pose when none is read
         self.reach_refusal: str | None = None
         self.path_error: Exception | None = None
         self.during_path: Callable[[], None] | None = None
@@ -518,21 +519,23 @@ def test_jog_moves_one_axis_by_the_step_from_the_arm_pose(clock: Clock) -> None:
     send(core, type="jog", axis="z", step=1)
     core.tick()
 
-    assert arm.moves == [
+    assert arm.moves == []  # each jog is a short Planned Path, never a MovJ (ADR-0040)
+    assert arm.ends == [
         approx((310.0, 0.0, 50.0, 5.0)),
         approx((300.0, -50.0, 50.0, 5.0)),
         approx((300.0, 0.0, 51.0, 5.0)),
     ]
 
 
-def test_jog_without_an_arm_pose_builds_on_the_last_target(core: TeleopCore, arm: FakeArm) -> None:
+def test_a_dry_run_jog_builds_on_the_last_target(core: TeleopCore, arm: FakeArm) -> None:
     arm.pose = None
+    arm.is_dry_run = True  # only a dry run plans without a pose (the real arm refuses)
     send(core, type="jog", axis="x", step=10)
     send(core, type="jog", axis="x", step=10)
     core.tick()
 
     x0 = DEFAULT_ROBOT_POSE[0]
-    assert [move[0] for move in arm.moves] == [x0 + 10, x0 + 20]
+    assert [end[0] for end in arm.ends] == [x0 + 10, x0 + 20]
 
 
 def test_jog_ends_engage(core: TeleopCore, arm: FakeArm) -> None:
@@ -542,13 +545,13 @@ def test_jog_ends_engage(core: TeleopCore, arm: FakeArm) -> None:
     send(core, type="pose", frame="headset", x=0.0, y=1.2, z=0.3)
     core.tick()
 
-    assert len(arm.moves) == 1
+    assert len(arm.paths) == 1 and arm.moves == []
 
 
 @pytest.mark.parametrize(
     ("pose", "message", "expected"),
     [
-        ((415.0, 0.0, 50.0, 0.0), {"axis": "x", "step": 50}, (MAX_REACH_MM, 0.0, 50.0, 0.0)),
+        ((360.0, 0.0, 50.0, 0.0), {"axis": "x", "step": 50}, (MAX_REACH_MM, 0.0, 50.0, 0.0)),
         ((300.0, 0.0, Z_MIN_MM, 0.0), {"axis": "z", "step": -50}, (300.0, 0.0, Z_MIN_MM, 0.0)),
         ((300.0, 0.0, Z_MAX_MM, 0.0), {"axis": "z", "step": 10}, (300.0, 0.0, Z_MAX_MM, 0.0)),
     ],
@@ -561,7 +564,7 @@ def test_jog_is_clamped_to_the_safe_workspace(
     send(core, type="jog", **message)
     core.tick()
 
-    assert arm.moves == [approx(expected)]
+    assert arm.ends == [approx(expected)]
 
 
 def test_move_to_goes_to_the_pose_and_is_clamped(core: TeleopCore, arm: FakeArm) -> None:
@@ -1725,13 +1728,13 @@ def test_with_a_map_r_is_still_clamped(clock: Clock) -> None:
     assert arm.ends == [(300.0, 80.0, 0.0, R_MAX_DEG)]
 
 
-def test_with_a_map_a_refused_jog_is_not_sent(clock: Clock) -> None:
-    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))
+def test_with_a_map_a_jog_onto_a_block_too_tall_to_climb_is_not_sent(clock: Clock) -> None:
+    arm = FakeArm(pose=(300.0, 70.0, maps.TABLE_Z, 0.0))  # 60 mm under the box top, 50 mm away
     core = map_core(arm, clock)
     send(core, type="jog", axis="y", step=-50)
     core.tick()
-    assert arm.moves == []
-    assert result_of(core) == ("jog", "refused", REASON_BELOW_FLOOR)
+    assert arm.calls_without_outputs == []
+    assert_refused(core, "jog", REASON_BELOW_FLOOR)
 
 
 def engage_beside_the_box(clock: Clock) -> tuple[FakeArm, TeleopCore]:
@@ -1992,7 +1995,7 @@ def test_with_a_map_a_jog_and_an_engage_go_beyond_the_band(clock: Clock) -> None
     core = far_core(arm, clock)
     send(core, type="jog", axis="x", step=10)
     core.tick()
-    assert arm.moves == [(370.0, 0.0, 0.0, 0.0)]
+    assert arm.ends == [(370.0, 0.0, 0.0, 0.0)]
 
     send(core, type="engage", x=0.0, y=1.0, z=0.3)
     core.tick()
@@ -2190,7 +2193,8 @@ def test_move_path_sends_every_point_as_one_path_and_reports_done(
 def test_move_path_ends_engage_and_a_jog_builds_on_its_last_point(
     core: TeleopCore, arm: FakeArm
 ) -> None:
-    arm.pose = None  # a jog builds on the last point only when the pose is unknown
+    arm.pose = None  # a jog builds on the last point only when the pose is unknown: a dry run
+    arm.is_dry_run = True
     send(core, type="engage", x=0.0, y=1.0, z=0.3)
     send(core, type="pump", mode="suck")
     core.tick()
@@ -2199,7 +2203,7 @@ def test_move_path_ends_engage_and_a_jog_builds_on_its_last_point(
     core.tick()
 
     assert core.status()["pump"] == "off"
-    assert arm.moves == [approx((290.0, 0.0, 50.0, 0.0))]
+    assert arm.ends[-1] == approx((290.0, 0.0, 50.0, 0.0))
 
 
 @pytest.mark.parametrize("index", [0, 2, 4], ids=["first", "middle", "last"])
@@ -2687,6 +2691,78 @@ def test_a_lift_that_would_pass_the_ceiling_or_z_max_is_refused_and_says_where(
     core = TeleopCore(arm, clock, workspace_map=workspace_map)
     why = refused_move_to(arm, core, x=300, y=80, z=z_mm, r=0)
     assert why.startswith("point ") and why.endswith(reason)
+
+
+def jogged(arm: FakeArm, core: TeleopCore, axis: str, step: int) -> list[tuple[float, ...]]:
+    """Send a jog, expect one Planned Path and no MovJ (ADR-0040); return its points."""
+    send(core, type="jog", axis=axis, step=step)
+    core.tick()
+    assert len(arm.paths) == 1 and arm.moves == []
+    assert result_of(core) == ("jog", "done", "")
+    return list(arm.paths[0])
+
+
+def test_a_jog_down_past_the_floor_surface_stops_on_it(clock: Clock) -> None:
+    arm = FakeArm(pose=(300.0, 70.0, -10.0, 0.0))  # beside the box, 10 mm over the table
+    path = jogged(arm, TeleopCore(arm, clock, workspace_map=maps.box_map()), "z", -50)
+
+    assert path[-1] == approx((300.0, 70.0, maps.TABLE_Z, 0.0))  # not 60 mm down: raised
+    assert all(point[:2] == approx((300.0, 70.0)) for point in path)  # straight down
+
+
+def test_a_sideways_jog_on_the_table_onto_a_raised_block_ends_on_its_top(clock: Clock) -> None:
+    start = (300.0, 70.0, maps.TABLE_Z, 0.0)  # on the table, 50 mm beside a 10 mm block
+    arm = FakeArm(pose=start)
+    workspace_map = block_map(maps.TABLE_Z + 10.0)
+    path = jogged(arm, TeleopCore(arm, clock, workspace_map=workspace_map), "y", -50)
+
+    # Raised to the block's Floor Surface, after a hop over its edge on 45 deg ramps.
+    assert path[-1] == approx((300.0, 20.0, maps.TABLE_Z + 10.0, 0.0))
+    assert_over_the_floor(workspace_map, start, path)
+
+
+@pytest.mark.parametrize(
+    ("workspace_map", "start", "axis", "step", "reason"),
+    [
+        (CEILING_MAP, (300.0, 0.0, 30.0, 0.0), "z", 10, REASON_ABOVE_CEILING),
+        (maps.box_map(), (300.0, 80.0, Z_MAX_MM, 0.0), "z", 10, REASON_ABOVE_Z_MAX),
+        (  # 5 mm inside the Reach Edge at x = 390: within its 10 mm inset
+            maps.build(maps.table(), edge=EDGE_SHORT_OF_FAR),
+            (375.0, 0.0, 0.0, 0.0),
+            "x",
+            10,
+            REASON_OUTSIDE_EDGE,
+        ),
+    ],
+    ids=["ceiling", "z_max", "reach_edge_inset"],
+)
+def test_a_jog_the_map_refuses_is_refused_and_sends_nothing(
+    clock: Clock,
+    workspace_map: MeasuredWorkspaceMap,
+    start: tuple[float, ...],
+    axis: str,
+    step: int,
+    reason: str,
+) -> None:
+    arm = FakeArm(pose=start)
+    core = TeleopCore(arm, clock, workspace_map=workspace_map)
+    send(core, type="jog", axis=axis, step=step)
+    core.tick()
+
+    assert arm.calls_without_outputs == []
+    assert_refused(core, "jog", reason)
+
+
+@pytest.mark.parametrize("pose", [None, OSError("link down")])
+def test_a_jog_is_refused_when_the_arms_pose_cannot_be_read(clock: Clock, pose: object) -> None:
+    arm = FakeArm(pose=pose)  # type: ignore[arg-type]
+    core = TeleopCore(arm, clock)
+    send(core, type="jog", axis="x", step=10)
+    core.tick()
+
+    assert arm.calls_without_outputs == []
+    assert result_of(core)[:2] == ("jog", "refused")
+    assert "pose unreadable" in result_of(core)[2]
 
 
 class ToothedFloor(PlaceholderWorkspaceMap):
