@@ -816,6 +816,16 @@ namespace JewelryShop.ShortcutConfig
                     ""priority"": 0
                 },
                 {
+                    ""name"": ""NewTurn"",
+                    ""type"": ""Button"",
+                    ""id"": ""b4c7a1e2-5d38-4f6a-8c91-2e0d7f3a6b58"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
                     ""name"": ""DevReturnCard"",
                     ""type"": ""Button"",
                     ""id"": ""89d215f5-fe94-4f55-8916-fb64b907792a"",
@@ -977,6 +987,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""XR"",
                     ""action"": ""Warp"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""c8e2f5d3-7a14-4b9e-a6d0-91f3e5b2c7a4"",
+                    ""path"": ""<XRController>{LeftHand}/secondaryButton"",
+                    ""interactions"": ""Hold(duration=2)"",
+                    ""processors"": """",
+                    ""groups"": ""XR"",
+                    ""action"": ""NewTurn"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 },
@@ -6658,6 +6679,7 @@ namespace JewelryShop.ShortcutConfig
             m_Storefront_HandMenuToggle = m_Storefront.FindAction("HandMenuToggle", throwIfNotFound: true);
             m_Storefront_HandMenuStick = m_Storefront.FindAction("HandMenuStick", throwIfNotFound: true);
             m_Storefront_Warp = m_Storefront.FindAction("Warp", throwIfNotFound: true);
+            m_Storefront_NewTurn = m_Storefront.FindAction("NewTurn", throwIfNotFound: true);
             m_Storefront_DevReturnCard = m_Storefront.FindAction("DevReturnCard", throwIfNotFound: true);
             m_Storefront_DevCertificate = m_Storefront.FindAction("DevCertificate", throwIfNotFound: true);
             // Teleop
@@ -7348,6 +7370,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Storefront_HandMenuToggle;
         private readonly InputAction m_Storefront_HandMenuStick;
         private readonly InputAction m_Storefront_Warp;
+        private readonly InputAction m_Storefront_NewTurn;
         private readonly InputAction m_Storefront_DevReturnCard;
         private readonly InputAction m_Storefront_DevCertificate;
         /// <summary>
@@ -7389,6 +7412,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Storefront/Warp".
             /// </summary>
             public InputAction @Warp => m_Wrapper.m_Storefront_Warp;
+            /// <summary>
+            /// Provides access to the underlying input action "Storefront/NewTurn".
+            /// </summary>
+            public InputAction @NewTurn => m_Wrapper.m_Storefront_NewTurn;
             /// <summary>
             /// Provides access to the underlying input action "Storefront/DevReturnCard".
             /// </summary>
@@ -7444,6 +7471,9 @@ namespace JewelryShop.ShortcutConfig
                 @Warp.started += instance.OnWarp;
                 @Warp.performed += instance.OnWarp;
                 @Warp.canceled += instance.OnWarp;
+                @NewTurn.started += instance.OnNewTurn;
+                @NewTurn.performed += instance.OnNewTurn;
+                @NewTurn.canceled += instance.OnNewTurn;
                 @DevReturnCard.started += instance.OnDevReturnCard;
                 @DevReturnCard.performed += instance.OnDevReturnCard;
                 @DevReturnCard.canceled += instance.OnDevReturnCard;
@@ -7482,6 +7512,9 @@ namespace JewelryShop.ShortcutConfig
                 @Warp.started -= instance.OnWarp;
                 @Warp.performed -= instance.OnWarp;
                 @Warp.canceled -= instance.OnWarp;
+                @NewTurn.started -= instance.OnNewTurn;
+                @NewTurn.performed -= instance.OnNewTurn;
+                @NewTurn.canceled -= instance.OnNewTurn;
                 @DevReturnCard.started -= instance.OnDevReturnCard;
                 @DevReturnCard.performed -= instance.OnDevReturnCard;
                 @DevReturnCard.canceled -= instance.OnDevReturnCard;
@@ -10916,6 +10949,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnWarp(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "NewTurn" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnNewTurn(InputAction.CallbackContext context);
             /// <summary>
             /// Method invoked when associated input action "DevReturnCard" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
             /// </summary>

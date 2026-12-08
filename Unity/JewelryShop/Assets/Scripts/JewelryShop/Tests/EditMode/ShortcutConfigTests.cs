@@ -112,6 +112,7 @@ namespace JewelryShop.Tests
         [TestCase("Storefront", "Roll", "<Mouse>/delta|Keyboard&Mouse")]
         [TestCase("Storefront", "RollScroll", "<Mouse>/scroll|Keyboard&Mouse")]
         [TestCase("Storefront", "Warp", "<XRController>{LeftHand}/{Primary2DAxisClick}|XR")]
+        [TestCase("Storefront", "NewTurn", "<XRController>{LeftHand}/secondaryButton|XR")]
         [TestCase("Storefront", "DevReturnCard", "<Keyboard>/u|Keyboard&Mouse")]
         [TestCase("Storefront", "DevCertificate", "<Keyboard>/o|Keyboard&Mouse")]
         [TestCase("Teleop", "Grip",
@@ -152,7 +153,14 @@ namespace JewelryShop.Tests
             Assert.That(paths, Is.EquivalentTo(expected.Split(',')));
         }
 
-        [TestCase("Storefront", 9)]
+        [Test]
+        public void NewTurn_LeftY_NeedsATwoSecondHold()
+        {
+            var binding = _shortcuts.Storefront.NewTurn.bindings.Single();
+            Assert.That(binding.interactions, Is.EqualTo("Hold(duration=2)"));
+        }
+
+        [TestCase("Storefront", 10)]
         [TestCase("Teleop", 8)]
         [TestCase("Controller Model", 6)]
         public void SceneMap_HasNoOtherActions(string map, int count)
