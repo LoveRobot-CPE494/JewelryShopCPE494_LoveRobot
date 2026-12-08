@@ -14,6 +14,7 @@ import argparse
 import importlib.util
 import json
 import logging
+import math
 import socket
 import subprocess
 import sys
@@ -286,6 +287,20 @@ def _send_status_forever(core: TeleopCore, last_sender: list[str]) -> None:
                 logger.warning("[status] not sent to %s: %s", last_sender[0], error)
 
 
+def _fixed_yaw(value: str) -> float | None:
+    # --fixed-yaw takes degrees, or "point" for where the Controller points at engage; the
+    # last one given wins, so "point" undoes the default start-bridge.cmd passes.
+    if value.strip().lower() == "point":
+        return None
+    try:
+        yaw_deg = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not degrees or 'point': {value!r}") from None
+    if not math.isfinite(yaw_deg):
+        raise argparse.ArgumentTypeError(f"not a finite angle: {value!r}")
+    return yaw_deg
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Run the Teleop Bridge until Ctrl+C."""
     parser = argparse.ArgumentParser(
@@ -345,10 +360,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument(
         "--fixed-yaw",
-        type=float,
+        type=_fixed_yaw,
         metavar="DEG",
-        help="headset-space turn (deg, clockwise from above from +Z) that is the arm's front;"
-        " replaces where the Controller points at engage",
+        help="headset-space turn (deg, clockwise from above from +Z) that is the arm's front,"
+        " replacing where the Controller points at engage; 'point' uses the pointing again",
     )
     parser.add_argument("--beacon-ip", help="LAN address to announce (default: auto-picked)")
     parser.add_argument(

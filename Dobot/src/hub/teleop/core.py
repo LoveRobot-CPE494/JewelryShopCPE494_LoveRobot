@@ -121,7 +121,7 @@ JOINT_LIMITS_DEG = {
 }
 
 # Controller to arm mapping. Engage carries the scale; never above 1 (it magnifies tremor).
-MIN_SCALE, MAX_SCALE = 0.25, 1.0
+MIN_SCALE, MAX_SCALE = 0.1, 1.0
 # The pose the arm reaches at joint angles 0, 0, 0, 0, read from Robot Status on the real MG400
 # on 2026-12-08. Home is a Planned Path here, never a JointMovJ (ADR-0040). The map's Reach
 # Ceiling and Z_MAX_MM refuse it like any point, never clamped.
@@ -1277,7 +1277,12 @@ class TeleopCore:
             pose = self._current_robot_pose()
             self._start_following(event, pose[:3])
             self._origin_r_deg = pose[3]
-            logger.info("[engage] following the Controller from %s", self._robot_origin_mm)
+            logger.info(
+                "[engage] following the Controller from %s, yaw %.0f deg (%s)",
+                self._robot_origin_mm,
+                math.degrees(self._yaw_rad),
+                "fixed" if self._fixed_yaw_deg is not None else "pointed",
+            )
         elif kind == "release":
             if self._is_engaged:
                 logger.info("[release] stopped following")

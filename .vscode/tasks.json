@@ -57,6 +57,15 @@
       "problemMatcher": []
     },
     {
+      "label": "Robot: MovL (pick fixed yaw)",
+      "detail": "As Robot: MovL, but asks which headset direction is the arm's front (Dobot/README.md, Fixed yaw)",
+      "type": "process",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\Dobot\\scripts\\robot.ps1", "-Bridge", "-BridgeArgs", "--linear-follow --trace-follow --fixed-yaw ${input:fixedYaw}"],
+      "presentation": { "panel": "dedicated", "group": "robot", "reveal": "always", "focus": true },
+      "problemMatcher": []
+    },
+    {
       "label": "Robot: MovL Dry Run (remote)",
       "detail": "Start the MovL Bridge on the Robot PC in dry-run mode and log follow timing",
       "type": "process",
@@ -79,7 +88,7 @@
       "detail": "no arm: Teleop Bridge here logs each command; set the Robot Address to 127.0.0.1, Automatic off; Ctrl+C stops it",
       "type": "process",
       "command": "${workspaceFolder}\\Dobot\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "hub.teleop", "--dry-run"],
+      "args": ["-m", "hub.teleop", "--dry-run", "--fixed-yaw", "180"],
       "options": { "cwd": "${workspaceFolder}\\Dobot" },
       "presentation": { "panel": "dedicated", "reveal": "always", "focus": true },
       "problemMatcher": []
@@ -99,7 +108,7 @@
       "detail": "Run the MovL Bridge locally in dry-run mode; set the Robot Address to 127.0.0.1 and turn Automatic off",
       "type": "process",
       "command": "${workspaceFolder}\\Dobot\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "hub.teleop", "--dry-run", "--linear-follow", "--trace-follow"],
+      "args": ["-m", "hub.teleop", "--dry-run", "--linear-follow", "--trace-follow", "--fixed-yaw", "180"],
       "options": { "cwd": "${workspaceFolder}\\Dobot" },
       "presentation": { "panel": "dedicated", "reveal": "always", "focus": true },
       "problemMatcher": []
@@ -121,6 +130,15 @@
       "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\Dobot\\scripts\\robot.ps1"],
       "presentation": { "panel": "dedicated", "reveal": "always", "focus": true },
       "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "fixedYaw",
+      "type": "pickString",
+      "description": "Fixed yaw: the headset direction that is the arm's front (where you stand to play)",
+      "options": ["180", "0", "90", "270", "point"],
+      "default": "180"
     }
   ]
 }

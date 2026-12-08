@@ -12,7 +12,7 @@ namespace JewelryShop.Core
     {
         /// <summary>The Scales on offer. The Bridge never accepts more than 1x.</summary>
         public static IReadOnlyList<float> Scales { get; } =
-            Array.AsReadOnly(new[] { 0.25f, 0.5f, 1f });
+            Array.AsReadOnly(new[] { 0.1f, 0.25f, 0.5f, 1f });
 
         /// <summary>The Speeds on offer, percent (ADR-0026: no 100 %).</summary>
         public static IReadOnlyList<int> SpeedsPercent { get; } =
