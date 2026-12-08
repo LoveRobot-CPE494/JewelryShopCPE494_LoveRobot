@@ -25,7 +25,7 @@ namespace JewelryShop.StaffConsole
 
         private void Awake()
         {
-            _shortcuts = new Shortcuts();
+            _shortcuts = StaffShortcuts.Create();
             if (_call == null)
                 Debug.LogWarning("StaffCertificateHelp: Staff Call not wired; the Certificate "
                     + "key is available only for the offline preview.", this);

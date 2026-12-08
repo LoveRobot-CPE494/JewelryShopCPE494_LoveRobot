@@ -83,15 +83,13 @@ namespace JewelryShop.Networking
             _mute = new MicrophoneMute(_role == StaffCallRole.Staff);
             if (_role == StaffCallRole.Staff)
             {
-                _shortcuts = new Shortcuts();
+                _shortcuts = StaffShortcuts.Create();
                 _shortcuts.Staff.MicToggle.Enable();
                 if (_microphoneKeyText == null || _microphoneStatusText == null)
                     Debug.LogWarning("VoiceChatBehaviour: microphone key or status text not wired; "
                         + "the microphone shows only on the call status line.", this);
-                if (_microphoneKeyText != null)
-                    _microphoneKeyText.text =
-                        _shortcuts.Staff.MicToggle.EnglishKeyName();
-                ShowMicrophone();
+                StaffShortcuts.Changed += ShowMicrophoneKey;
+                ShowMicrophoneKey();
             }
             if (_role == StaffCallRole.Staff && _staffAvatar == null)
                 Debug.LogWarning("VoiceChatBehaviour: Staff avatar not wired; "
@@ -148,6 +146,7 @@ namespace JewelryShop.Networking
 
         private void OnDestroy()
         {
+            StaffShortcuts.Changed -= ShowMicrophoneKey;
             _shortcuts?.Dispose();
             if (_speakerClip == null) return;
             if (_speaker != null) _speaker.Stop(); // scene unload may have destroyed it
@@ -238,6 +237,14 @@ namespace JewelryShop.Networking
             ShowMicrophone();
             Debug.Log(_mute.IsMuted ? "Staff Call voice: microphone off"
                 : "Staff Call voice: microphone on", this);
+        }
+
+        // Also after a rebind in the Staff Console menu (spec 041).
+        private void ShowMicrophoneKey()
+        {
+            if (_microphoneKeyText != null)
+                _microphoneKeyText.text = _shortcuts.Staff.MicToggle.EnglishKeyName();
+            ShowMicrophone();
         }
 
         // Staff Console: the mic state shows in the panel and on the Serving status line.

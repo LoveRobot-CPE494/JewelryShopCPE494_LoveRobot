@@ -173,7 +173,7 @@ namespace JewelryShop.StaffConsole
 
         private void Awake()
         {
-            _shortcuts = new Shortcuts();
+            _shortcuts = StaffShortcuts.Create();
             if (_movementConfig == null)
                 Debug.LogWarning("No Movement Config assigned; using defaults.", this);
             _movement = _movementConfig != null ? _movementConfig.Settings :

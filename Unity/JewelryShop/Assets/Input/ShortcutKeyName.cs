@@ -23,8 +23,9 @@ namespace JewelryShop.ShortcutConfig
             return null;
         }
 
-        // The Quest face buttons are named by their printed letter, not by the XR usage.
-        private static string EnglishKeyName(string path) => path switch
+        /// <summary>The English key name of a control path, such as "W" for
+        /// "&lt;Keyboard&gt;/w"; the Quest face buttons read as their printed letter.</summary>
+        public static string EnglishKeyName(string path) => path switch
         {
             "<XRController>{RightHand}/primaryButton" => "A",
             "<XRController>{RightHand}/secondaryButton" => "B",

@@ -30,7 +30,7 @@ namespace JewelryShop.StaffConsole
 
         private void Awake()
         {
-            _shortcuts = new Shortcuts();
+            _shortcuts = StaffShortcuts.Create();
             if (_call == null)
                 Debug.LogWarning("StaffCardHelp: Staff Call not wired; no card marker and Return "
                     + "Card does nothing.", this);
@@ -71,6 +71,9 @@ namespace JewelryShop.StaffConsole
                 _marker.Show(position);
                 _view ??= StaffCardView.Create(_cardMaterial, StaffCardHint.Label(
                     _shortcuts.Staff.ReturnCard.GetBindingDisplayString()));
+                // Read each time: the Staff may rebind the key while the card lies there.
+                _view.Label.text = StaffCardHint.Label(
+                    _shortcuts.Staff.ReturnCard.GetBindingDisplayString());
                 _view.FacingCamera = _staffCamera;
                 _view.Show(position, new Quaternion(pose.CardRotX, pose.CardRotY, pose.CardRotZ,
                     pose.CardRotW));

@@ -40,7 +40,7 @@ namespace JewelryShop.StaffConsole
 
         private void Awake()
         {
-            _shortcuts = new Shortcuts();
+            _shortcuts = StaffShortcuts.Create();
             Warn(_header, "Header");
             Warn(_orderPanel, "Order Panel");
             Warn(_operatorPanel, "Operator Panel");
@@ -55,13 +55,17 @@ namespace JewelryShop.StaffConsole
             _isOperatorBlocking = Blocks(_operatorPanel);
             _isCallBlocking = Blocks(_callPanel);
             _isCaptionBlocking = Blocks(_previewCaption);
+            if (_tabHint != null) _tabHint.raycastTarget = false;
+            ShowKeys();
+        }
+
+        // Also after a rebind in the Staff Console menu (spec 041).
+        private void ShowKeys()
+        {
             var staff = _shortcuts.Staff;
             if (_tabHint != null)
-            {
-                _tabHint.raycastTarget = false;
                 _tabHint.text = ConsolePanelVisibility.TabHintText(
                     staff.ConsolePanelsToggle.EnglishKeyName());
-            }
             if (_operatorPanelKeyList != null)
                 _operatorPanelKeyList.text = ConsolePanelVisibility.KeyListText(
                     staff.OrderPanelToggle.EnglishKeyName(), staff.HeaderToggle.EnglishKeyName(),
@@ -76,11 +80,14 @@ namespace JewelryShop.StaffConsole
             staff.HeaderToggle.Enable();
             staff.OperatorPanelToggle.Enable();
             staff.ConsolePanelsToggle.Enable();
+            StaffShortcuts.Changed += ShowKeys;
+            ShowKeys();
             Apply();
         }
 
         private void OnDisable()
         {
+            StaffShortcuts.Changed -= ShowKeys;
             var staff = _shortcuts.Staff;
             staff.OrderPanelToggle.Disable();
             staff.HeaderToggle.Disable();

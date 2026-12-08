@@ -92,7 +92,7 @@ namespace JewelryShop.StaffConsole
 
         private void Awake()
         {
-            _shortcuts = new Shortcuts();
+            _shortcuts = StaffShortcuts.Create();
             if (_config == null)
                 Debug.LogWarning("No Look-At Config assigned; using defaults.", this);
             _settings = _config != null ? _config.Settings : LookAtSettings.Defaults;

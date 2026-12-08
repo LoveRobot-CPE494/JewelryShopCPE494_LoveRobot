@@ -35,6 +35,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | ReturnCard | G [Keyboard] | - |
 | Certificate | Y [Keyboard] | - |
 | FaceCustomer | 9 [Keyboard] | - |
+| Menu | Escape [Keyboard] | - |
 
 ## Storefront
 
