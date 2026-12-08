@@ -322,7 +322,7 @@ All of the real hardware: the MG400, conveyor, Gem Stock and Bag Closer
 _Avoid_: cell, robot station
 
 **Packing Sequence**:
-All the packing work for one Order on the Packing Station, from the Gift Bag arriving in front of the arm until it leaves at the end of the conveyor
+All the packing work for one Order on the Packing Station: one Pack of every Gem Piece of the Order and its Bow into the Gift Bag a person set under the Drop Point, then the conveyor for the Exit Time to close the bag and carry it to the end ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md))
 _Avoid_: packing flow, process
 
 **Gem Piece**:
@@ -399,7 +399,7 @@ One position in the Gem Stock for a single Cut + Color. It carries a label peopl
 _Avoid_: bin, cell, compartment
 
 **Stock Count**:
-The number of Gem Pieces of one Cut + Color that the Staff say are in its Stock Slot. It is entered by people, not measured
+The number of Gem Pieces of one Gem the Storefront may sell: how many of its Tray Holes Robot Status reports full, or 0 for a Gem with no Tray Hole. Before any Robot Status it is the catalog's stored number ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md))
 _Avoid_: quantity, stock level
 
 **Gift Bag**:
@@ -412,15 +412,19 @@ The suction head at the end of the MG400 arm, used to pick up Gem Pieces. Its pu
 _Avoid_: gripper
 
 **Bag Sensor**:
-The sensor on MG400 input DI2 that detects a Gift Bag in front of the arm, so the conveyor stops there ([ADR-0027](Docs/adr/0027-three-pcs-quest-staff-robot.md))
+The sensor on MG400 input DI2 once planned to detect a Gift Bag in front of the arm ([ADR-0027](Docs/adr/0027-three-pcs-quest-staff-robot.md)). **Not used** (grill 2026-12-09): the Packing Sequence trusts that a bag stands under the Drop Point ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md))
 _Avoid_: bag-stop switch, proximity sensor
+
+**Exit Time**:
+How long the conveyor runs after the Pack to carry the Gift Bag through the Bag Closer to the end of the conveyor. A setting on the Robot PC, measured on the real conveyor ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md))
+_Avoid_: conveyor time, run time
 
 **Bag Closer**:
 The mechanism that closes the mouth of the Gift Bag: a squeezer the conveyor carries the bag through, with no UNO ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md))
 _Avoid_: lid servo, gripper, lid-closing hand
 
 **Hub**:
-The intermediary on the Robot PC that receives Orders from the Quest, then commands the MG400. Teleop goes to the Teleop Bridge instead ([ADR-0027](Docs/adr/0027-three-pcs-quest-staff-robot.md))
+The role on the Robot PC that accepts or declines each Order from the Storefront and runs its Packing Sequence. The Teleop Bridge plays this role: there is no separate Hub program ([ADR-0045](Docs/adr/0045-teleop-bridge-is-the-hub-orders-by-tray-hole.md))
 _Avoid_: server, orchestrator, backend
 
 ### Remote maintenance
