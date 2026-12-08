@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace JewelryShop.Tests
 {
     /// <summary>
-    /// Teleop input v2 (ADR-0026, #237): A toggles Engage, the pump buttons, every automatic end,
+    /// Teleop input v2 (ADR-0026, #237): A holds Engage, the pump buttons, every automatic end,
     /// haptics and Home, through the session model's public interface.
     /// </summary>
     [TestFixture]
@@ -46,12 +46,12 @@ namespace JewelryShop.Tests
             };
         }
 
-        // ----- A toggles Engage -----
+        // ----- A holds Engage -----
 
         [Test]
         public void Tick_APressed_SendsEngageWithHandYawAndScaleThenPoses()
         {
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_session.IsEngaged, Is.True);
             Assert.That(_sent, Is.EqualTo(new[] { s_engage, s_pose }));
@@ -62,7 +62,7 @@ namespace JewelryShop.Tests
         public void Tick_ChosenScale_IsSentWithTheNextEngage()
         {
             _session.Scale = 0.25f;
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_sent[0],
                 Is.EqualTo(TeleopMessages.Engage(HandX, HandY, HandZ, 0f, 0.25f)));
@@ -92,16 +92,16 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void Tick_APressedAgain_SendsReleaseAndEnds()
+        public void Tick_AReleased_SendsReleaseAndEnds()
         {
-            Press(Button.Engage);
+            Hold(Button.Engage);
             _sent.Clear();
 
-            Press(Button.Engage);
+            Let(Button.Engage);
 
             Assert.That(_session.IsEngaged, Is.False);
             Assert.That(_sent, Is.EqualTo(new[] { TeleopMessages.Release }));
-            Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.Toggled));
+            Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.Released));
             Tick();
             Assert.That(_sent, Is.All.EqualTo(TeleopMessages.Release), "no pose after the end");
         }
@@ -109,10 +109,10 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_EngageStartAndEnd_EachAskForAShortPulse()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Assert.That(_haptics, Is.EqualTo(new[] { TeleopHaptic.EngageStart }));
 
-            Press(Button.Engage);
+            Let(Button.Engage);
             Assert.That(_haptics,
                 Is.EqualTo(new[] { TeleopHaptic.EngageStart, TeleopHaptic.EngageEnd }));
         }
@@ -128,7 +128,7 @@ namespace JewelryShop.Tests
             _frame.ForwardX = forwardX;
             _frame.ForwardZ = forwardZ;
 
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_sent[0], Is.EqualTo(
                 TeleopMessages.Engage(HandX, HandY, HandZ, expectedYawDeg, 1f)));
@@ -137,7 +137,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_ControllerTurnedWhileEngaged_KeepsTheYawTakenAtEngage()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _frame.ForwardX = 1f;
             _frame.ForwardZ = 0f;
             Tick();
@@ -148,8 +148,8 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_AfterAnEnd_RepeatsReleaseTwiceThenStaysQuiet()
         {
-            Press(Button.Engage);
-            Press(Button.Engage);
+            BeginEngage();
+            Let(Button.Engage);
             _sent.Clear();
 
             _frame.Time += 0.05;
@@ -166,11 +166,11 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_EngagedAgainBeforeTheRepeats_SendsNoLateRelease()
         {
-            Press(Button.Engage);
-            Press(Button.Engage);
+            BeginEngage();
+            Let(Button.Engage);
             _sent.Clear();
 
-            Press(Button.Engage);
+            BeginEngage();
             for (var i = 0; i < 10; i++) Tick();
 
             // At least one goes out before engage, so a lost end cannot leave the pump on.
@@ -183,8 +183,8 @@ namespace JewelryShop.Tests
         [Test]
         public void Interrupt_WithRepeatsOwed_SendsThemAtOnce()
         {
-            Press(Button.Engage);
-            Press(Button.Engage);
+            BeginEngage();
+            Let(Button.Engage);
             _sent.Clear();
 
             _session.Interrupt();
@@ -197,7 +197,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_BPressedWhileEngaged_RepeatsReleaseAfterTheStops()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Press(Button.Stop);
             _sent.Clear();
 
@@ -212,7 +212,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_StickUpWhileEngaged_RaisesThePose()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _frame.StickY = 1f;
             Tick();
 
@@ -223,15 +223,15 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_EngageAgain_ResetsTheNudgeToZero()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _frame.StickY = 1f;
             Tick();
             _frame.StickY = 0f;
-            Press(Button.Engage);
+            Let(Button.Engage);
             for (var i = 0; i < 10; i++) Tick();   // past the Release repeats
             _sent.Clear();
 
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_sent, Is.EqualTo(new[] { s_engage, s_pose }));
         }
@@ -239,7 +239,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_StickHeldWhileUntrackedWithinGrace_DoesNotNudge()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _frame.StickY = 1f;
             _frame.IsTracked = false;
             Tick();
@@ -268,7 +268,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_TriggerPressedAndReleasedWhileEngaged_SucksThenHolds()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
 
             Hold(Button.Trigger);
@@ -282,7 +282,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_GripPressedAndReleasedWhileEngaged_BlowsThenHolds()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
 
             Hold(Button.Grip);
@@ -304,7 +304,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_TriggerAndGripPressedInTheSameFrame_SucksNeverBlows()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
             _frame.IsTriggerHeld = true;
             _frame.IsGripHeld = true;
@@ -317,7 +317,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_PumpPressedWhileUntrackedInTheGrace_SendsNothingEvenOnceTracked()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
             _frame.IsTracked = false;
             _frame.IsGripHeld = true;
@@ -333,7 +333,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_TriggerReleasedWhileUntrackedInTheGrace_StillHolds()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
             _frame.IsTracked = false;
@@ -346,7 +346,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_GripReleasedAfterTriggerTookOver_KeepsSucking()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Grip);
             Hold(Button.Trigger);
             _sent.Clear();
@@ -360,7 +360,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_GripPressedWhileTriggerHeld_KeepsSucking()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
 
@@ -373,7 +373,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_TriggerReleasedWhileGripStillHeld_HoldsUntilFreshGripPress()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Grip);
             Hold(Button.Trigger);
             _sent.Clear();
@@ -389,7 +389,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_TriggerReleasedAndGripPressedInOneFrame_HoldsInsteadOfBlowing()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
 
@@ -403,7 +403,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_GripPressedDuringSuck_DoesNotBlowAfterTriggerRelease()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             Hold(Button.Grip);
             _sent.Clear();
@@ -417,11 +417,11 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_EndWhileTriggerHeld_HoldsThePumpBeforeReleasingNeverBlows()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
 
-            Press(Button.Engage);
+            Let(Button.Engage);
 
             Assert.That(_sent, Is.EqualTo(new[] { s_pumpOff, TeleopMessages.Release }));
             Assert.That(_session.Pump, Is.EqualTo(PumpMode.Off));
@@ -430,11 +430,11 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_EndWithThePumpAlreadyHolding_SendsOnlyRelease()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Press(Button.Trigger);
             _sent.Clear();
 
-            Press(Button.Engage);
+            Let(Button.Engage);
 
             Assert.That(_sent, Is.EqualTo(new[] { TeleopMessages.Release }));
         }
@@ -442,9 +442,9 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_TriggerStillHeldAfterTheEnd_SendsNoPumpEvenWhenReleased()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
-            Press(Button.Engage);
+            Let(Button.Engage);
             _sent.Clear();
 
             Tick();
@@ -457,7 +457,7 @@ namespace JewelryShop.Tests
         public void Tick_TriggerHeldAcrossEngageStart_SucksOnlyOnANewPress()
         {
             Hold(Button.Trigger);
-            Press(Button.Engage);
+            BeginEngage();
             Tick();
             Assert.That(Pumps(), Is.Empty);
 
@@ -473,7 +473,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_BPressedWhileEngagedAndSucking_HoldsThePumpThenStopsThreeTimes()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
             _haptics.Clear();
@@ -500,11 +500,12 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_APressedRightAfterB_EngagesNormally()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Press(Button.Stop);
             _sent.Clear();
 
-            Press(Button.Engage);
+            Let(Button.Engage);
+            BeginEngage();
 
             _sent.RemoveAll(m => m == TeleopMessages.Release);   // owed from B, before engage
             Assert.That(_sent, Is.EqualTo(new[] { s_engage, s_pose }));
@@ -521,12 +522,27 @@ namespace JewelryShop.Tests
             Assert.That(_sent, Has.None.StartsWith("{\"type\":\"engage\""));
         }
 
+        [Test]
+        public void Tick_APressedWhileBIsHeld_NeedsAFreshPressAfterBIsReleased()
+        {
+            Hold(Button.Stop);
+            Hold(Button.Engage);
+            Let(Button.Stop);
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_sent, Has.None.StartsWith("{\"type\":\"engage\""));
+
+            Let(Button.Engage);
+            BeginEngage();
+            Assert.That(_session.IsEngaged, Is.True);
+        }
+
         // ----- automatic ends -----
 
         [Test]
         public void Tick_UntrackedForTheGraceFrames_KeepsEngagedButSendsNoPose()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
             _frame.IsTracked = false;
 
@@ -540,7 +556,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_UntrackedOneFramePastTheDefaultGrace_EndsWithPumpHold()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
             _haptics.Clear();
@@ -560,7 +576,7 @@ namespace JewelryShop.Tests
         public void Tick_GraceZero_EndsOnTheFirstUntrackedFrame()
         {
             _session.TrackingGraceFrames = 0;
-            Press(Button.Engage);
+            BeginEngage();
             _frame.IsTracked = false;
 
             Tick();
@@ -572,7 +588,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_TrackingBackWithinGrace_KeepsEngagedAndResumesPoses()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _frame.IsTracked = false;
             Tick();
             Tick();
@@ -600,7 +616,7 @@ namespace JewelryShop.Tests
         public void Tick_APressedWhileUntracked_DoesNotEngage()
         {
             _frame.IsTracked = false;
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_session.IsEngaged, Is.False);
             Assert.That(_sent, Is.Empty);
@@ -609,7 +625,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_HeadsetTakenOff_EndsAndRefusesEngageUntilWornAgain()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Grip);
             _sent.Clear();
             _haptics.Clear();
@@ -619,29 +635,31 @@ namespace JewelryShop.Tests
             Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.HeadsetOff));
             Assert.That(_sent, Is.EqualTo(new[] { s_pumpOff, TeleopMessages.Release }));
             Assert.That(_haptics, Is.EqualTo(new[] { TeleopHaptic.EngageEnd }));
+            Let(Button.Engage);
             Press(Button.Engage);
             Assert.That(_session.IsEngaged, Is.False);
 
             _frame.IsUserPresent = true;
-            Press(Button.Engage);
+            BeginEngage();
             Assert.That(_session.IsEngaged, Is.True);
         }
 
         [Test]
         public void Tick_FocusLost_EndsAndRefusesEngageUntilFocusReturns()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
             _frame.HasFocus = false;
 
             Tick();
             Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.FocusLost));
             Assert.That(_sent, Is.EqualTo(new[] { TeleopMessages.Release }));
+            Let(Button.Engage);
             Press(Button.Engage);
             Assert.That(_session.IsEngaged, Is.False);
 
             _frame.HasFocus = true;
-            Press(Button.Engage);
+            BeginEngage();
             Assert.That(_session.IsEngaged, Is.True);
         }
 
@@ -650,7 +668,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_RecenteredWhileEngagedAndSucking_EndsWithPumpHoldAndAPulse()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
             _haptics.Clear();
@@ -667,7 +685,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_BoundaryChangedWhileEngaged_EndsWithRelease()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
             _frame.IsBoundaryChanged = true;
 
@@ -681,7 +699,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_RepeatedRecenterEvents_EndOnceAndNeverReEngage()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _haptics.Clear();
             _frame.IsRecentered = true;
 
@@ -703,7 +721,7 @@ namespace JewelryShop.Tests
             Tick();
             _frame.IsRecentered = false;
 
-            Press(Button.Engage);   // 0.1 and 0.2 s after: inside the 0.5 s settle
+            BeginEngage();   // 0.1 and 0.2 s after: inside the 0.5 s settle
 
             Assert.That(_session.IsEngaged, Is.False);
             Assert.That(_sent, Is.Empty);
@@ -718,7 +736,7 @@ namespace JewelryShop.Tests
             _frame.IsRecentered = false;
             for (var i = 0; i < 5; i++) Tick();   // 0.5 s
 
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_session.IsEngaged, Is.True);
         }
@@ -735,7 +753,7 @@ namespace JewelryShop.Tests
             Assert.That(_session.IsEngaged, Is.False);
 
             Let(Button.Engage);
-            Press(Button.Engage);
+            BeginEngage();
             Assert.That(_session.IsEngaged, Is.True);
         }
 
@@ -750,7 +768,7 @@ namespace JewelryShop.Tests
             Tick();   // a later event of the same recenter, 0.5 s after the first
             _frame.IsRecentered = false;
 
-            Press(Button.Engage);   // past the first settle, within the second
+            BeginEngage();   // past the first settle, within the second
 
             Assert.That(_session.IsEngaged, Is.False);
         }
@@ -762,7 +780,7 @@ namespace JewelryShop.Tests
             Tick();
             _frame.IsBoundaryChanged = false;
 
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_session.IsEngaged, Is.False);
             Assert.That(_sent, Is.Empty);
@@ -771,7 +789,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_PoseDegradedWhileEngaged_SendsNoPoseAndCountsTowardTheGrace()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
             _frame.IsPoseDegraded = true;
 
@@ -790,7 +808,7 @@ namespace JewelryShop.Tests
         {
             _frame.IsPoseDegraded = true;
 
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_session.IsEngaged, Is.False);
             Assert.That(_sent, Is.Empty);
@@ -800,7 +818,7 @@ namespace JewelryShop.Tests
         public void Tick_ControllerMovesExactlyTheLimitInOneFrame_KeepsFollowing()
         {
             _frame.X = 0f;   // from 0 the step is exactly the limit, with no rounding
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
 
             _frame.X = _session.MaxPoseJump;
@@ -815,7 +833,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_ControllerMovesPastTheLimitInOneFrame_EndsBeforeThePoseIsSent()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
             _haptics.Clear();
@@ -832,7 +850,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_JumpAfterUntrackedFrames_IsMeasuredFromTheLastTrackedPose()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _frame.IsTracked = false;
             Tick();
             Tick();
@@ -847,7 +865,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_SlowMoveOverManyFrames_KeepsFollowing()
         {
-            Press(Button.Engage);
+            BeginEngage();
 
             for (var i = 0; i < 10; i++)
             {
@@ -864,18 +882,19 @@ namespace JewelryShop.Tests
             Tick();
             _frame.X = HandX + 1f;
 
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_session.IsEngaged, Is.True);
         }
 
         [Test]
-        public void Tick_AToggledInTheFrameOfAJump_EndsAndDoesNotReEngage()
+        public void Tick_AHeldThroughAJump_EndsAndDoesNotReEngage()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _frame.X = HandX + 0.5f;
 
-            Press(Button.Engage);
+            Tick();
+            Tick();
 
             Assert.That(_session.IsEngaged, Is.False);
             Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.PoseJump));
@@ -885,7 +904,7 @@ namespace JewelryShop.Tests
         [Test]
         public void MenuOpened_WhileEngagedAndSucking_EndsWithPumpHoldAndAPulse()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
             _haptics.Clear();
@@ -901,7 +920,7 @@ namespace JewelryShop.Tests
         [Test]
         public void MenuClosed_AfterTheMenuEndedEngage_NeverReEngages()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _session.MenuOpened();
             _sent.Clear();
 
@@ -920,7 +939,7 @@ namespace JewelryShop.Tests
             Assert.That(_session.IsEngaged, Is.False);
 
             _session.MenuClosed();
-            Press(Button.Engage);
+            BeginEngage();
             Assert.That(_session.IsEngaged, Is.True);
         }
 
@@ -936,7 +955,7 @@ namespace JewelryShop.Tests
         [Test]
         public void LeaveArMode_WhileEngagedAndBlowing_EndsWithPumpHoldBeforeReturning()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Grip);
             _sent.Clear();
 
@@ -952,7 +971,7 @@ namespace JewelryShop.Tests
         {
             _session.LeaveArMode();
 
-            Press(Button.Engage);
+            BeginEngage();
 
             Assert.That(_session.IsEngaged, Is.True);
         }
@@ -960,7 +979,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Interrupt_WhileEngaged_EndsWithPumpHold()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
 
@@ -995,7 +1014,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Home_WhileEngagedAndSucking_EndsEngageFirst()
         {
-            Press(Button.Engage);
+            BeginEngage();
             Hold(Button.Trigger);
             _sent.Clear();
 
@@ -1009,7 +1028,7 @@ namespace JewelryShop.Tests
         [Test]
         public void Tick_HomeAndGripPressedInTheSameFrame_EndsBeforeAnyBlow()
         {
-            Press(Button.Engage);
+            BeginEngage();
             _sent.Clear();
             _frame.IsHomeHeld = true;
             _frame.IsGripHeld = true;
@@ -1042,6 +1061,12 @@ namespace JewelryShop.Tests
         {
             _frame.Time += FrameSeconds;
             _session.Tick(_frame);
+        }
+
+        private void BeginEngage()
+        {
+            Hold(Button.Engage);
+            Tick();
         }
 
         private void Press(Button button)

@@ -112,6 +112,7 @@ class MG400Arm:
         self._is_inverse_solution_confirmed = False  # by the probe in enable()
         self._is_sending_path = False  # move_path is queueing its MovL commands
         self._is_path_reset = False  # a reset landed while it was: send no more
+        self._is_streaming = False  # CP is set for streamed MovL moves
         dashboard.connect()
         motion.connect()
         logger.info("[OK] connected to the MG400")
@@ -171,6 +172,30 @@ class MG400Arm:
             self._wait_done(self._move_timeout_s + len(points) * PATH_S_PER_POINT)
         finally:
             self._is_sending_path = False
+            self._restore_no_blending()
+
+    def stream_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+        """Check the joints, queue one MovL blended by CP into the last, and return at once.
+
+        Raises:
+            ArmRefusedError: InverseSolution() refused the pose; nothing was sent.
+            RobotError: the arm refused the MovL; it was stopped and recovered.
+        """
+        self._check_inverse_solution(x_mm, y_mm, z_mm, r_deg)
+        if not self._is_streaming:
+            if self._robot_mode() in (_MODE_ERROR, _MODE_PAUSE, _MODE_DISABLED):
+                self._recover()
+            self._send_checked(f"CP({PATH_BLEND_PCT})")
+            self._is_path_reset = False
+            self._is_streaming = True
+        self._send_path_point(f"MovL({x_mm:.2f},{y_mm:.2f},{z_mm:.2f},{r_deg:.2f})")
+
+    def end_stream(self) -> None:
+        """Wait for the streamed MovL moves still queued, then blend as little as possible."""
+        self._is_streaming = False
+        try:
+            self._wait_done()
+        finally:
             self._restore_no_blending()
 
     def move_joints(
@@ -292,6 +317,7 @@ class MG400Arm:
             self._sleep(_ENABLE_SETTLE_S)
         with self._motion_lock:
             self._motion.connect()  # clears the motion port's queue and stuck state
+        self._is_streaming = False  # the next streamed move sets CP again
         logger.warning("  [recover] done, RobotMode = %s", MODE_NAMES.get(self._robot_mode(), "?"))
 
     def _wait_done(self, timeout_s: float | None = None) -> None:
@@ -356,6 +382,7 @@ class MG400Arm:
 
     def _restore_no_blending(self) -> None:
         # Every other move waits for the arm anyway, but blend as little as possible after a path.
+        self._is_streaming = False  # a later streamed move sets CP again
         command = f"CP({PATH_NO_BLEND_PCT})"
         try:
             reply = self._send_dashboard(command)

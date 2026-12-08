@@ -14,6 +14,52 @@ python -m hub.teleop --dry-run          # no arm: logs each command instead
 python -m hub.teleop --ip 192.168.1.6   # the real arm (--port 9000, --speed 30 by default)
 ```
 
+To compare headset follow modes, run these separately with the same input:
+
+```powershell
+python -m hub.teleop --dry-run --trace-follow
+python -m hub.teleop --dry-run --trace-follow --linear-follow
+```
+
+`--linear-follow` streams the Controller during Engage as blended MovL moves (`CP`), 25 times a
+second, without waiting for each to finish (mode B in
+[the command-mode note](../Docs/research/mg400-teleop-command-mode.md)). At most 2 targets are
+left ahead of the arm, so a lost stream coasts that far at most, and nothing is sent from a pose
+older than 0.2 s. A 1-euro filter on real time replaces the per-tick smoothing, with a 1 mm
+deadband. Every target and the straight line to it from the last one are checked against the
+Workspace Map, and targets under the floor are raised onto it. When Engage ends, the Bridge waits
+for the queued moves before anything else moves. Without the flag, follow is a blocking MovJ.
+
+### Fixed yaw
+
+`--fixed-yaw DEG` ignores where the Controller points at Engage: the arm's front (+X) is headset
++Z turned DEG clockwise, seen from above, so hand moves follow the headset's own axes wherever the
+Controller points. `scripts\start-bridge.cmd` passes `--fixed-yaw 180` (tested on the real arm,
+2026-12-09: the easiest to play), and so do the Robot tasks; `--fixed-yaw point` goes back to the
+Controller's pointing. Pick the value by where the player stands, with compass names as the lab
+uses them:
+
+| `--fixed-yaw` | Player's side |
+|---|---|
+| `180` (default) | North |
+| `0` | South |
+| `90` | East |
+| `270` | West |
+
+To change it:
+
+- **Run Task:** "Robot: MovL (pick fixed yaw)" asks for the value.
+- **Command line on the Robot PC:** `scripts\start-bridge.cmd --linear-follow --trace-follow --fixed-yaw 90`
+  (the last `--fixed-yaw` wins over the default).
+- **From this PC:** `powershell -ExecutionPolicy Bypass -File Dobot\scriptsobot.ps1 -Bridge -BridgeArgs '--linear-follow --trace-follow --fixed-yaw 90'`
+
+Check it: recenter while facing the table, Engage, and move the hand to your right; the tip must
+go to your right too. If it goes another way, try the next value. A recenter turns headset space,
+so check again after one. The `[engage]` log line shows the yaw in use and whether it was fixed.
+`--trace-follow` logs time from pose receipt to follow, preparation time, and time in the arm
+call. Dry-run logs measure Bridge work. Actual movement and stopping times require the real
+arm with the [remote-run safety rule](../Docs/lan/LAN_SETUP.md#1-remote-run-safety-rule-read-first).
+
 `--suck-do 9` and `--blow-do 10` (the defaults) name the pump's digital outputs; the Bridge refuses to start when they are equal.
 
 `--conveyor-do 2` (the default) names the conveyor's output and must differ from both pump outputs; `--conveyor-max-s 30` (the default, more than 0) is how long the conveyor runs after an On before the Bridge switches it off. `--exit-time-s 10` (the default) is how long an Order runs the conveyor after its pack; the Bridge refuses to start unless it is more than 0 and under `--conveyor-max-s`. `--pack-timeout-s 300` (the default, more than 0) is how long an Order's pack may run before the Bridge halts the arm and fails the Order.
@@ -26,7 +72,7 @@ It receives UDP on port 9000 and drives the MG400:
 Robot beacon (`beacon.py`, [ADR-0023](../Docs/adr/0023-lan-host-address-and-udp-discovery.md)): once a second, `--dry-run` included, the Bridge broadcasts an 11-byte beacon (role `robot`, magic `JSRB`) with its LAN IPv4 and the Teleop port to UDP **7778** (the discovery port), so the Quest fills in the Robot Address with Automatic IP in LAN on. With two network cards it announces the one the MG400 (`--ip`) is not on; override with `--beacon-ip`. Firewall: outbound UDP 7778 is allowed by default on Windows; if outbound is blocked, allow it. `setup-lan.ps1 -Role robot` adds no rule for it.
 
 Engage and the pump ([ADR-0026](../Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md)):
-- `engage` (x, y, z of the Controller, m) may carry `yaw` and `scale`. `yaw` is the Controller's forward direction flattened onto the floor, in degrees clockwise seen from above (Unity: `atan2(forward.x, forward.z)`); the Bridge takes it once and turns the floor-plane mapping by it until Engage ends, so a move the way the Controller pointed goes to the arm's front (+X). Up/down is never turned, and turning the Controller during Engage does nothing. Missing means 0. A yaw that is not a finite number is skipped as a bad message (Robot Status: result `refused`, reason `bad message: ...`); nothing moves and any current Engage ends. `scale` multiplies the move and is clamped to 0.25-1; missing or not a number means 1. It is never above 1×.
+- `engage` (x, y, z of the Controller, m) may carry `yaw` and `scale`. `yaw` is the Controller's forward direction flattened onto the floor, in degrees clockwise seen from above (Unity: `atan2(forward.x, forward.z)`); the Bridge takes it once and turns the floor-plane mapping by it until Engage ends, so a move the way the Controller pointed goes to the arm's front (+X). Up/down is never turned, and turning the Controller during Engage does nothing. Missing means 0. A yaw that is not a finite number is skipped as a bad message (Robot Status: result `refused`, reason `bad message: ...`); nothing moves and any current Engage ends. `scale` multiplies the move and is clamped to 0.1-1; missing or not a number means 1. It is never above 1×.
 - `pump` (`mode`: `suck`, `off` or `blow`) switches DO9 and DO10. Every switch turns the other output off first, so both are never on together. `off` is holding: the Gem Piece stays on by vacuum. The old `grip` (`value` 1 = suck, 0 = off) maps to it.
 - `pump` and `grip` work only while Engaged; otherwise they touch no output and are refused with reason `not engaged`. A `grip` field inside a `pose` message is dropped silently while not Engaged (no Robot Status report). Every end of Engage (`release`, `stop`, `disable`, `home`, `joint`, `jog`, `move_to`, `move_path`, a Preset starting) sets the pump off. Nothing ever blows on its own. `--dry-run` logs each pump change (`[pump] suck`) and its DO calls.
 - Robot Status carries `pump` (`suck`, `off` or `blow`; `off` before the first command) and still `suction` (true only while sucking) until the Unity side moves to `pump`.

@@ -499,6 +499,27 @@ def test_move_path_solves_every_point_then_sends_blended_movl_and_waits(
     ]
 
 
+def test_stream_sets_blending_once_queues_movl_without_waiting_then_ends(
+    arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
+) -> None:
+    arm.stream_to(300, 0, 50, 0)
+    arm.stream_to(300, 5, 50, 0)
+
+    assert fake_motion.received == ["MovL(300.00,0.00,50.00,0.00)", "MovL(300.00,5.00,50.00,0.00)"]
+    assert fake_mg400.received == [
+        "InverseSolution(300,0,50,0,0,0)",
+        "RobotMode()",  # pre-stream check
+        f"CP({PATH_BLEND_PCT})",
+        "InverseSolution(300,5,50,0,0,0)",  # no RobotMode() wait between the two
+    ]
+
+    fake_mg400.received.clear()
+    fake_mg400.script("RobotMode", RUNNING, IDLE)
+    arm.end_stream()
+
+    assert fake_mg400.received == ["RobotMode()", "RobotMode()", "CP(1)"]
+
+
 def test_a_first_point_already_under_the_arm_is_not_sent(
     arm: MG400Arm, fake_mg400: FakeMG400, fake_motion: FakeMG400
 ) -> None:

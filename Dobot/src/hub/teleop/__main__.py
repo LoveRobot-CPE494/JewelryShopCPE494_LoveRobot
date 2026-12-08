@@ -14,6 +14,7 @@ import argparse
 import importlib.util
 import json
 import logging
+import math
 import socket
 import subprocess
 import sys
@@ -208,6 +209,14 @@ class DryRunArm:
         for index, point in enumerate(points):
             _log_call(f"  point {index}", *point)
 
+    def stream_to(self, x_mm: float, y_mm: float, z_mm: float, r_deg: float) -> None:
+        """Log one streamed MovL; it is done at once."""
+        _log_call("stream_to", x_mm, y_mm, z_mm, r_deg)
+
+    def end_stream(self) -> None:
+        """Log the end of a stream."""
+        _log_call("end_stream")
+
     def move_joints(self, j1_deg: float, j2_deg: float, j3_deg: float, j4_deg: float) -> None:
         """Log JointMovJ."""
         _log_call("move_joints", j1_deg, j2_deg, j3_deg, j4_deg)
@@ -280,6 +289,20 @@ def _send_status_forever(core: TeleopCore, last_sender: list[str]) -> None:
                 logger.warning("[status] not sent to %s: %s", last_sender[0], error)
 
 
+def _fixed_yaw(value: str) -> float | None:
+    # --fixed-yaw takes degrees, or "point" for where the Controller points at engage; the
+    # last one given wins, so "point" undoes the default start-bridge.cmd passes.
+    if value.strip().lower() == "point":
+        return None
+    try:
+        yaw_deg = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not degrees or 'point': {value!r}") from None
+    if not math.isfinite(yaw_deg):
+        raise argparse.ArgumentTypeError(f"not a finite angle: {value!r}")
+    return yaw_deg
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Run the Teleop Bridge until Ctrl+C."""
     parser = argparse.ArgumentParser(
@@ -327,6 +350,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Workspace Map file (JSON); missing or bad: the estimated clamps",
     )
     parser.add_argument("--dry-run", action="store_true", help="no arm: log each command")
+    parser.add_argument(
+        "--linear-follow",
+        action="store_true",
+        help="stream headset poses as blended MovL moves, not waited for, during Engage",
+    )
+    parser.add_argument(
+        "--trace-follow",
+        action="store_true",
+        help="log pose age, preparation time and arm call time for each follow move",
+    )
+    parser.add_argument(
+        "--fixed-yaw",
+        type=_fixed_yaw,
+        metavar="DEG",
+        help="headset-space turn (deg, clockwise from above from +Z) that is the arm's front,"
+        " replacing where the Controller points at engage; 'point' uses the pointing again",
+    )
     parser.add_argument("--beacon-ip", help="LAN address to announce (default: auto-picked)")
     parser.add_argument(
         "--suck-do", type=int, default=PUMP_SUCK_DO, help="the pump's suck output (DO number)"
@@ -445,6 +485,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             args.bow_wait_ms,
         ),
         dry_run=args.dry_run,
+        linear_follow=args.linear_follow,
+        trace_follow=args.trace_follow,
+        fixed_yaw_deg=args.fixed_yaw,
         exit_time_s=args.exit_time_s,
         pack_timeout_s=args.pack_timeout_s,
     )
