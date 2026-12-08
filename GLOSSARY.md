@@ -399,6 +399,10 @@ _Avoid_: reach map, envelope, safe zone
 The lowest height the tip may go at each point on the table, joined from the touched points on the table and on top of each obstacle, with each obstacle widened sideways by a margin. Inside the Reach Edge, spots with no touched point near are filled from the points around them ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0039](Docs/adr/0039-fill-unmeasured-floor-from-neighbours.md))
 _Avoid_: heightmap, terrain, ground
 
+**Unmeasured Edge**:
+A jump in the Floor Surface between neighbouring touched points that differ in height by more than the sweep's hover, where an obstacle's real edge lies somewhere between them and the joined surface can sit below it. The grid sweep hovers above its highest point there ([ADR-0042](Docs/adr/0042-sweep-clears-unmeasured-edges-at-their-highest-corner.md))
+_Avoid_: cliff, step, steep triangle (that is how it is found, not what it is)
+
 **Reach Edge**:
 The closed loop traced with the tip around the outer edge of where the arm can go. With a Workspace Map it is the reach limit, kept 10 mm inside because it is traced at the arm's hard limit, and capped on each move by the arm's own solver ([ADR-0034](Docs/adr/0034-measured-workspace-map-replaces-estimated-clamps.md), [ADR-0036](Docs/adr/0036-reach-edge-replaces-the-estimated-reach-band.md), [ADR-0037](Docs/adr/0037-margins-inside-the-reach-edge-and-reach-ceiling.md))
 _Avoid_: boundary, reach band (that is the estimated 225–365 mm fallback), fence
