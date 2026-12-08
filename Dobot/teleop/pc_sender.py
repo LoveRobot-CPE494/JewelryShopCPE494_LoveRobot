@@ -34,6 +34,8 @@ Robot Panel:
   enable / disable / clear / resume
   jog x|y|z step     ขยับทีละ step mm (+/-1, 10, 50)
   mv x y z r         ไปพิกัดแขน (mm) แบบครั้งเดียว
+  conveyor on|off    เปิด/ปิดสายพาน (Bridge ตัดเองหลัง --conveyor-max-s)
+  refill             ทำเครื่องหมายทุก Tray Hole และ Bow Spot ว่าเต็ม
   status             พิมพ์ Robot Status ล่าสุด
   help / q
 """
@@ -55,6 +57,12 @@ def format_status(s):
     last = f"{s.get('last_command') or '-'} -> {s.get('result') or '-'}"
     if s.get("reason"):
         last += f"  ({s['reason']})"
+    order = s.get("order")
+    if isinstance(order, dict):                    # {"id": "A1", "state": "packing", "reason": ""}
+        reason = f"  ({order['reason']})" if order.get("reason") else ""
+        order = f"{order.get('id')} {order.get('state')}{reason}"
+    left = s.get("conveyor_s_left") or 0
+    conveyor = f"ON ({left:.0f} s ก่อนตัด)" if s.get("conveyor_on") else "off"
     run = s.get("running_preset")
     if isinstance(run, dict):                      # {"id": 1, "step": 2, "of": 5}
         run = f"#{run.get('id')} step {run.get('step')}/{run.get('of')}"
@@ -66,6 +74,8 @@ def format_status(s):
         f"     stop     : {'LATCHED (resume เพื่อปลด)' if s.get('stop_latched') else 'no'}",
         f"     last     : {last}",
         f"     preset   : {run or '-'}  |  มี: {presets}",
+        f"     conveyor : {conveyor}",
+        f"     order    : {order or '-'}",
     ])
 
 
@@ -150,7 +160,8 @@ def main():
             continue
         cmd, *args = line.split()
         try:
-            v = [float(x) for x in args] if cmd not in ("jog", "pump") else []   # มีคำ (x|y|z, suck|off|blow)
+            words = ("jog", "pump", "conveyor")      # มีคำ (x|y|z, suck|off|blow, on|off)
+            v = [float(x) for x in args] if cmd not in words else []
             yaw = v[1] if len(v) > 1 else None
             scale = v[2] if len(v) > 2 else None
             if cmd == "ctrl":
@@ -199,6 +210,12 @@ def main():
                 send({"type": "jog", "axis": args[0], "step": int(args[1])})
             elif cmd == "mv":
                 send({"type": "move_to", "x": v[0], "y": v[1], "z": v[2], "r": v[3]})
+            elif cmd == "conveyor":
+                if args[0] not in ("on", "off"):
+                    raise ValueError(args[0])
+                send({"type": "conveyor", "on": args[0] == "on"})
+            elif cmd == "refill":
+                send({"type": "refill"})
             elif cmd == "status":
                 print(latest.get("text", "  <- ยังไม่ได้รับ Robot Status"))
             elif cmd == "help":

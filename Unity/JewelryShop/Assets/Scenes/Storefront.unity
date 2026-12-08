@@ -1082,7 +1082,8 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   _cheryllPrefab: {fileID: 3699839479061563210, guid: 3a55b98318341394e9716f6826627703, type: 3}
-  _cheryllSpawnPoint: {fileID: 0}
+  _servingSpot: {fileID: 0}
+  _storefrontZone: {fileID: 0}
   _cheryllRoomPoint: {fileID: 0}
   _cheryllSource: {fileID: 0}
   _customerPosePrefab: {fileID: 3406297040503169419, guid: 93e5db6825194d74480a3a026615466e, type: 3}
@@ -1139,6 +1140,8 @@ MonoBehaviour:
   _head: {fileID: 1217203839}
   _rightController: {fileID: 162934686}
   _teleportationProvider: {fileID: 791794707}
+  _jumpProvider: {fileID: 0}
+  _gravityProvider: {fileID: 0}
   _rightInteractor: {fileID: 1614837437}
   _paymentCard: {fileID: 1011284046}
 --- !u!114 &350033158
@@ -1638,6 +1641,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: JewelryShop.HandMenu::JewelryShop.HandMenus.HandMenuView
   _menu: {fileID: 757946954}
+  _source: {fileID: 0}
   _anchor: {fileID: 1614837440}
   _offset: {x: 0, y: 0.12, z: 0}
   _head: {fileID: 1217203839}
@@ -2764,6 +2768,23 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.72, y: 0.26, z: 0.06}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &1587808596 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2860204539988019003, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+  m_PrefabInstance: {fileID: 1423653717077487380}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1587808599
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1587808596}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e55b890c3721a748a27d0c34e2c5d4e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Networking::JewelryShop.Networking.StockCountsBehaviour
 --- !u!1 &1596969671
 GameObject:
   m_ObjectHideFlags: 0
@@ -4506,6 +4527,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 247583070962748468, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
+    - target: {fileID: 247583070962748468, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _hostAddressConfig
+      value: 
+      objectReference: {fileID: 11400000, guid: e4d2522bea4243a4eb826c49398ff19a, type: 2}
+    - target: {fileID: 605016174300654605, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
     - target: {fileID: 677935698148473813, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
       value: 
@@ -4518,6 +4551,14 @@ PrefabInstance:
       propertyPath: _staffLink
       value: 
       objectReference: {fileID: 350033154}
+    - target: {fileID: 1217355322951816026, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
+    - target: {fileID: 2105395470480120900, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
     - target: {fileID: 2395994773173992753, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       propertyPath: _tracked.Array.size
       value: 1
@@ -4542,6 +4583,10 @@ PrefabInstance:
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
       value: 
       objectReference: {fileID: 350033156}
+    - target: {fileID: 3600442207537291728, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
     - target: {fileID: 4079799649192016836, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       propertyPath: _haptics
       value: 
@@ -4566,6 +4611,14 @@ PrefabInstance:
       propertyPath: '_cutCallouts.Array.data[1]'
       value: 
       objectReference: {fileID: 11400000, guid: 096331bf79bd4d719769a45f05fcffa5, type: 2}
+    - target: {fileID: 4591548733721237926, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
+    - target: {fileID: 5309898681348343548, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
     - target: {fileID: 5445075281242249810, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       propertyPath: _head
       value: 
@@ -4574,10 +4627,26 @@ PrefabInstance:
       propertyPath: _staffLink
       value: 
       objectReference: {fileID: 350033154}
+    - target: {fileID: 6170390988186555142, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
+    - target: {fileID: 6332139453225432774, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
+    - target: {fileID: 6385161070160593359, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
     - target: {fileID: 6638275292491693879, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
       value: 
       objectReference: {fileID: 350033156}
+    - target: {fileID: 6742961115258105000, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1587808599}
     - target: {fileID: 7289248189353772710, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       propertyPath: _call
       value: 
@@ -4738,6 +4807,9 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1302719331}
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2860204539988019003, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1587808599}
     - targetCorrespondingSourceObject: {fileID: 1593099836764633911, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 0}
