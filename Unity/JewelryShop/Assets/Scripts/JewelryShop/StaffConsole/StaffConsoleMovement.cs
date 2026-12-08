@@ -67,7 +67,11 @@ namespace JewelryShop.StaffConsole
         // 16 is far more than a camera ray crosses; on overflow Unity keeps an arbitrary subset,
         // so the nearest wall could be missed for that frame.
         private static readonly RaycastHit[] s_cameraHits = new RaycastHit[16];
-        private Vector3 _initialCameraOffsetMeters;
+        private Vector3 _initialCameraDirection; // unit, from the eye pivot; zero if on it
+        // The wheel's requested distances: kept apart from the collision-eased one below, and
+        // kept through V and respawn. Both shoulders share one.
+        private float _thirdPersonMeters;
+        private float _shoulderBackMeters;
         private float _cameraDistanceMeters;
         private Quaternion _initialCameraRotation;
         private float _initialCameraYawDegrees;
@@ -163,11 +167,11 @@ namespace JewelryShop.StaffConsole
         private Vector3 ShoulderRestOffset => new Vector3(
             _view == CameraView.LeftShoulder ? -_camera.ShoulderSideMeters :
                 _camera.ShoulderSideMeters,
-            _camera.ShoulderHeightMeters, -_camera.ShoulderBackMeters);
+            _camera.ShoulderHeightMeters, -_shoulderBackMeters);
 
         // Start distance of the eased camera in the current view: no state leaks between views.
         private float RestMeters => IsShoulderView ? ShoulderRestOffset.magnitude :
-            _initialCameraOffsetMeters.magnitude;
+            _initialCameraDirection.magnitude * _thirdPersonMeters;
 
         private Vector3 CameraPivot => transform.position + Vector3.up * _camera.EyeHeightMeters;
 
@@ -253,8 +257,10 @@ namespace JewelryShop.StaffConsole
             _controller.slopeLimit = _movement.SlopeLimitDegrees;
             _startPositionMeters = transform.position;
             _startRotation = transform.rotation;
-            _initialCameraOffsetMeters = _staffCamera.position - CameraPivot;
-            _cameraDistanceMeters = _initialCameraOffsetMeters.magnitude;
+            _initialCameraDirection = (_staffCamera.position - CameraPivot).normalized;
+            _thirdPersonMeters = _camera.ThirdPersonStartMeters;
+            _shoulderBackMeters = _camera.ShoulderBackMaxMeters;
+            _cameraDistanceMeters = RestMeters;
             _initialCameraRotation = _staffCamera.rotation;
             _initialCameraYawDegrees = _initialCameraRotation.eulerAngles.y;
         }
@@ -311,6 +317,8 @@ namespace JewelryShop.StaffConsole
                 _pitchDegrees = Mathf.Clamp(_pitchDegrees - lookDegrees.y,
                     _camera.MinPitchDegrees, _camera.MaxPitchDegrees);
             }
+
+            ApplyZoom(staff.CameraZoom.ReadValue<Vector2>().y);
 
             var onGround = CanUseGroundKeys;
             if (onGround && staff.IdleLock.WasPressedThisFrame())
@@ -369,6 +377,21 @@ namespace JewelryShop.StaffConsole
             Move(movement, Time.deltaTime, isRunRequested);
             if (_isRunningToSeat && !_clickWalk.IsWalking)
                 SitDown();
+        }
+
+        // Wheel up is closer. First Person has no distance; scrolling over UI is the UI's.
+        private void ApplyZoom(float scrollY)
+        {
+            var notches = CameraZoom.Notches(scrollY);
+            if (notches == 0 || IsFirstPerson || IsPointerOverUi()) return;
+            if (IsShoulderView)
+                _shoulderBackMeters = CameraZoom.Apply(_shoulderBackMeters, notches,
+                    _camera.ZoomStepMeters, _camera.ShoulderBackMinMeters,
+                    _camera.ShoulderBackMaxMeters);
+            else
+                _thirdPersonMeters = CameraZoom.Apply(_thirdPersonMeters, notches,
+                    _camera.ZoomStepMeters, _camera.ThirdPersonMinMeters,
+                    _camera.ThirdPersonMaxMeters);
         }
 
         /// <summary>
@@ -816,7 +839,7 @@ namespace JewelryShop.StaffConsole
 
             var orbit = yaw * Quaternion.AngleAxis(_pitchDegrees, cameraRight);
             var rotation = orbit * _initialCameraRotation;
-            var offset = orbit * _initialCameraOffsetMeters;
+            var offset = orbit * (_initialCameraDirection * _thirdPersonMeters);
             var restMeters = offset.magnitude;
             if (restMeters < Mathf.Epsilon)
             {

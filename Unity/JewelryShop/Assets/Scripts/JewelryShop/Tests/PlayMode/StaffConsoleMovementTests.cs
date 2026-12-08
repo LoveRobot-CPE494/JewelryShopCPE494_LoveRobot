@@ -21,6 +21,7 @@ namespace JewelryShop.Tests
 
         private GameObject _root;
         private Keyboard _keyboard;
+        private Mouse _mouse;
         private InputSettings.BackgroundBehavior _originalBackgroundBehavior;
         private InputSettings.EditorInputBehaviorInPlayMode _originalEditorInputBehavior;
         private float _originalCaptureDeltaSeconds;
@@ -45,6 +46,7 @@ namespace JewelryShop.Tests
             _keyboard = InputSystem.AddDevice<Keyboard>();
             // Host keyboard input may arrive while the Editor runs the tests.
             InputSystem.onAfterUpdate += _keyboard.MakeCurrent;
+            _mouse = InputSystem.AddDevice<Mouse>();
         }
 
         [TearDown]
@@ -54,6 +56,7 @@ namespace JewelryShop.Tests
             if (_navMesh.valid) NavMesh.RemoveNavMeshData(_navMesh);
             InputSystem.onAfterUpdate -= _keyboard.MakeCurrent;
             InputSystem.RemoveDevice(_keyboard);
+            InputSystem.RemoveDevice(_mouse);
             InputSystem.settings.backgroundBehavior = _originalBackgroundBehavior;
             InputSystem.settings.editorInputBehaviorInPlayMode = _originalEditorInputBehavior;
             Time.captureDeltaTime = _originalCaptureDeltaSeconds;
@@ -771,6 +774,9 @@ namespace JewelryShop.Tests
 
         // The camera starts at CameraStart, behind Cheryll toward -z. Wall faces: z = -2 and -2.5.
         private static readonly Vector3 CameraStart = new Vector3(0f, 2f, -3f);
+        // A fresh scene zooms to the Third-Person start radius along that same direction.
+        private static Vector3 ThirdPersonStart => StartPivot +
+            (CameraStart - StartPivot).normalized * CameraSettings.Defaults.ThirdPersonStartMeters;
         private const float CameraSpawnHeightMeters = 0.05f;
         private const float WallNearFaceZMeters = -2f;
 
@@ -832,7 +838,7 @@ namespace JewelryShop.Tests
             yield return null; // Destroy takes effect at the end of the frame
             yield return Wait(2f);
 
-            var restMeters = Vector3.Distance(CameraStart, StartPivot);
+            var restMeters = Vector3.Distance(ThirdPersonStart, StartPivot);
             var pivot = CurrentPivot;
             Assert.That(Vector3.Distance(camera.position, pivot),
                 Is.EqualTo(restMeters).Within(0.05f));
@@ -850,7 +856,7 @@ namespace JewelryShop.Tests
             var pivot = CurrentPivot; // the pivot LateUpdate will use before the test resumes
             yield return null;
 
-            var restOffset = CameraStart - StartPivot;
+            var restOffset = ThirdPersonStart - StartPivot;
             var orbit = Quaternion.AngleAxis(40f, Vector3.up) *
                 Quaternion.AngleAxis(10f, Vector3.right); // start camera faces +z, so right is +x
             Assert.That(Vector3.Distance(CameraOf().position, pivot + orbit * restOffset),
@@ -868,7 +874,7 @@ namespace JewelryShop.Tests
 
             yield return Wait(0.3f);
 
-            Assert.That(CameraOf().position.z, Is.EqualTo(CameraStart.z).Within(0.01f));
+            Assert.That(CameraOf().position.z, Is.EqualTo(ThirdPersonStart.z).Within(0.01f));
         }
 
         [UnityTest]
@@ -906,7 +912,7 @@ namespace JewelryShop.Tests
 
             yield return Wait(0.3f);
 
-            Assert.That(CameraOf().position.z, Is.EqualTo(CameraStart.z).Within(0.01f));
+            Assert.That(CameraOf().position.z, Is.EqualTo(ThirdPersonStart.z).Within(0.01f));
             Assert.That(_movement.IsFirstPerson, Is.False);
         }
 
@@ -940,7 +946,7 @@ namespace JewelryShop.Tests
 
             Assert.That(_movement.IsFirstPerson, Is.False);
             Assert.That(CameraOf().position.y - CurrentPivot.y,
-                Is.EqualTo(CameraStart.y - StartPivot.y).Within(0.05f));
+                Is.EqualTo(ThirdPersonStart.y - StartPivot.y).Within(0.05f));
         }
 
         [UnityTest]
@@ -1032,7 +1038,7 @@ namespace JewelryShop.Tests
             }
 
             Assert.That(worstStepMeters, Is.LessThan(0.5f), "largest one-frame jump, m");
-            Assert.That(Vector3.Distance(camera.position, CameraStart), Is.LessThan(0.05f));
+            Assert.That(Vector3.Distance(camera.position, ThirdPersonStart), Is.LessThan(0.05f));
         }
 
         [UnityTest]
@@ -1180,7 +1186,7 @@ namespace JewelryShop.Tests
             yield return Wait(BlendWaitSeconds);
 
             Assert.That(CameraFov(), Is.EqualTo(baseFov).Within(0.001f));
-            Assert.That(Vector3.Distance(CameraOf().position, CameraStart), Is.LessThan(0.05f));
+            Assert.That(Vector3.Distance(CameraOf().position, ThirdPersonStart), Is.LessThan(0.05f));
             Assert.That(_movement.IsFirstPerson, Is.False);
         }
 
@@ -1277,7 +1283,7 @@ namespace JewelryShop.Tests
         // Where a Shoulder View sits at zero yaw and pitch: side is -1 for left, +1 for right.
         private static Vector3 ShoulderPosition(float side) => StartPivot +
             new Vector3(side * Cam.ShoulderSideMeters, Cam.ShoulderHeightMeters,
-                -Cam.ShoulderBackMeters);
+                -Cam.ShoulderBackMaxMeters);
 
         // Height is looser: her CharacterController still settles a few cm after the spawn.
         private void AssertCameraAt(Vector3 expected, string message = "")
@@ -1294,7 +1300,7 @@ namespace JewelryShop.Tests
             AddFloor();
             AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
             yield return Wait(0.1f);
-            Assert.That(Vector3.Distance(CameraOf().position, CameraStart), Is.LessThan(0.05f));
+            Assert.That(Vector3.Distance(CameraOf().position, ThirdPersonStart), Is.LessThan(0.05f));
 
             yield return CutViews(1);
             Assert.That(_movement.IsFirstPerson, Is.True);
@@ -1309,7 +1315,7 @@ namespace JewelryShop.Tests
             AssertCameraAt(ShoulderPosition(1f), "right shoulder");
 
             yield return CutViews(1);
-            Assert.That(Vector3.Distance(CameraOf().position, CameraStart), Is.LessThan(0.05f));
+            Assert.That(Vector3.Distance(CameraOf().position, ThirdPersonStart), Is.LessThan(0.05f));
         }
 
         [UnityTest]
@@ -1356,7 +1362,7 @@ namespace JewelryShop.Tests
 
             var camera = CameraOf();
             var fromPivot = camera.position - CurrentPivot;
-            var restMeters = new Vector2(Cam.ShoulderSideMeters, Cam.ShoulderBackMeters).magnitude;
+            var restMeters = new Vector2(Cam.ShoulderSideMeters, Cam.ShoulderBackMaxMeters).magnitude;
             Assert.That(fromPivot.magnitude, Is.EqualTo(restMeters).Within(0.1f));
             Assert.That(camera.eulerAngles.x, Is.EqualTo(20f).Within(0.5f));
             Assert.That(Vector3.Dot(fromPivot, camera.right), Is.LessThan(-0.3f),
@@ -1403,7 +1409,7 @@ namespace JewelryShop.Tests
             yield return CutViews(2); // Left Shoulder, face z=-0.7
             yield return null;
             var pulledMeters = (CameraOf().position - CurrentPivot).magnitude;
-            var restMeters = new Vector2(Cam.ShoulderSideMeters, Cam.ShoulderBackMeters).magnitude;
+            var restMeters = new Vector2(Cam.ShoulderSideMeters, Cam.ShoulderBackMaxMeters).magnitude;
             Assert.That(pulledMeters, Is.LessThan(restMeters - 0.3f));
             Assert.That(_movement.IsFirstPerson, Is.False);
             Object.Destroy(wall);
@@ -1484,6 +1490,218 @@ namespace JewelryShop.Tests
             yield return Wait(0.1f);
 
             AssertCameraAt(ShoulderPosition(-1f));
+        }
+
+        // Wheel zoom (#529). Zooming out eases at the relax speed, so each check waits it out.
+        private float CameraMeters() => (CameraOf().position - CurrentPivot).magnitude;
+
+        private void AssertCameraMeters(float expected, string message = "") =>
+            Assert.That(CameraMeters(), Is.EqualTo(expected).Within(0.02f), message);
+
+        private static Vector3 ShoulderPositionAt(float side, float backMeters) => StartPivot +
+            new Vector3(side * Cam.ShoulderSideMeters, Cam.ShoulderHeightMeters, -backMeters);
+
+        [UnityTest]
+        public IEnumerator Zoom_ThirdPerson_StartsWideWheelUpCloserDownFartherClampedAtBothEnds()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return Wait(0.2f);
+            AssertCameraMeters(Cam.ThirdPersonStartMeters, "a fresh scene starts at the start distance");
+
+            yield return Scroll(1f);
+            yield return Wait(0.3f);
+            AssertCameraMeters(Cam.ThirdPersonMaxMeters - Cam.ZoomStepMeters, "wheel up");
+
+            yield return Scroll(-1f, 3);
+            yield return Wait(0.3f);
+            AssertCameraMeters(Cam.ThirdPersonMaxMeters, "wheel down, clamped at the wide end");
+
+            yield return Scroll(1f, 40);
+            yield return Wait(0.3f);
+            AssertCameraMeters(Cam.ThirdPersonMinMeters, "clamped at the closest");
+
+            yield return Scroll(-1f, 40);
+            yield return Wait(0.5f);
+            AssertCameraMeters(Cam.ThirdPersonMaxMeters, "clamped at the widest");
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_RawWindowsNotch_IsOneStepLikeAUnitNotch()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return Scroll(120f);
+            yield return Wait(0.3f);
+            AssertCameraMeters(Cam.ThirdPersonMaxMeters - Cam.ZoomStepMeters);
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_OpenSpace_MovesPositionOnTheOrbitAndKeepsTheLens()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            var baseFov = CameraFov();
+            yield return Wait(0.2f);
+            var rotation = CameraOf().rotation;
+            var from = CameraOf().position;
+
+            yield return Scroll(1f, 5);
+            yield return Wait(0.3f);
+
+            var moved = CameraOf().position - from;
+            Assert.That(moved.magnitude, Is.EqualTo(5 * Cam.ZoomStepMeters).Within(0.02f));
+            Assert.That(Vector3.Dot(moved.normalized, (CurrentPivot - from).normalized),
+                Is.GreaterThan(0.999f), "toward the pivot, on the same orbit ray");
+            Assert.That(CameraFov(), Is.EqualTo(baseFov).Within(0.001f));
+            Assert.That(Quaternion.Angle(CameraOf().rotation, rotation), Is.LessThan(0.1f));
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_Shoulders_ShareOneBackOffsetWithTheirOwnSide()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(2); // Left Shoulder
+            yield return Wait(0.2f);
+            AssertCameraAt(ShoulderPositionAt(-1f, Cam.ShoulderBackMaxMeters), "starts wide");
+
+            yield return Scroll(1f, 3);
+            yield return Wait(0.3f);
+            AssertCameraAt(ShoulderPositionAt(-1f, Cam.ShoulderBackMaxMeters - 3 * Cam.ZoomStepMeters),
+                "wheel up");
+
+            yield return CutViews(1); // Right Shoulder
+            AssertCameraAt(ShoulderPositionAt(1f, Cam.ShoulderBackMaxMeters - 3 * Cam.ZoomStepMeters),
+                "the same distance on the other side");
+
+            yield return Scroll(1f, 40);
+            yield return Wait(0.3f);
+            AssertCameraAt(ShoulderPositionAt(1f, Cam.ShoulderBackMinMeters), "closest");
+
+            yield return Scroll(-1f, 40);
+            yield return Wait(0.5f);
+            AssertCameraAt(ShoulderPositionAt(1f, Cam.ShoulderBackMaxMeters), "widest");
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_ThirdPersonAndShoulder_KeepSeparateDistancesThroughV()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return Scroll(1f, 5); // Third Person 2.0
+            yield return CutViews(2); // First, then Left Shoulder
+            yield return Scroll(1f, 4); // shoulder 1.1
+            yield return Wait(0.3f);
+            AssertCameraAt(ShoulderPositionAt(-1f, Cam.ShoulderBackMaxMeters - 4 * Cam.ZoomStepMeters));
+
+            yield return CutViews(2); // Right Shoulder, then Third Person
+            yield return Wait(0.3f);
+            AssertCameraMeters(Cam.ThirdPersonMaxMeters - 5 * Cam.ZoomStepMeters,
+                "Third Person kept its own distance");
+
+            yield return CutViews(2); // First, then Left Shoulder
+            yield return Wait(0.3f);
+            AssertCameraAt(ShoulderPositionAt(-1f, Cam.ShoulderBackMaxMeters - 4 * Cam.ZoomStepMeters),
+                "the shoulders kept theirs");
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_Respawn_KeepsBothDistances()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return Scroll(1f, 5);
+            yield return CutViews(2); // Left Shoulder
+            yield return Scroll(1f, 4);
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(
+                "fell below the kill plane"));
+            typeof(StaffConsoleMovement).GetMethod("Respawn",
+                BindingFlags.NonPublic | BindingFlags.Instance).Invoke(_movement, null);
+            yield return Wait(0.3f);
+            AssertCameraAt(ShoulderPositionAt(-1f, Cam.ShoulderBackMaxMeters - 4 * Cam.ZoomStepMeters));
+
+            yield return CutViews(2); // Right Shoulder, then Third Person
+            yield return Wait(0.3f);
+            AssertCameraMeters(Cam.ThirdPersonMaxMeters - 5 * Cam.ZoomStepMeters);
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_ManualFirstPerson_IsIgnoredAndLeavesTheSavedDistances()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(1); // First Person
+            var position = CameraOf().position;
+
+            yield return Scroll(1f, 8);
+            yield return Scroll(-1f, 8);
+
+            Assert.That(Vector3.Distance(CameraOf().position, position), Is.LessThan(0.001f));
+            yield return CutViews(3); // Left, Right, Third Person
+            yield return Wait(0.3f);
+            AssertCameraMeters(Cam.ThirdPersonMaxMeters, "Third Person untouched");
+            yield return CutViews(2); // First, Left Shoulder
+            yield return Wait(0.3f);
+            AssertCameraAt(ShoulderPositionAt(-1f, Cam.ShoulderBackMaxMeters), "shoulder untouched");
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_AutomaticFirstPerson_IsIgnored()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return CutViews(2); // Left Shoulder
+            var wall = AddBlockingBox(new Vector3(0f, 1.5f, -0.65f), new Vector3(10f, 3f, 0.5f));
+            yield return Wait(0.2f);
+            Assert.That(_movement.IsFirstPerson, Is.True, "precondition: forced first person");
+
+            yield return Scroll(1f, 8);
+            Object.Destroy(wall);
+            yield return Wait(1f);
+
+            Assert.That(_movement.IsFirstPerson, Is.False);
+            AssertCameraAt(ShoulderPositionAt(-1f, Cam.ShoulderBackMaxMeters));
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_WallPullsIn_ThenRequestedDistanceReturnsWhenClear()
+        {
+            AddFloor();
+            var wall = AddCameraWall(); // face z = -2
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters);
+            yield return Scroll(1f, 5); // requested 2.0, but the wall allows less
+            yield return Wait(0.3f);
+            var pulled = CameraMeters();
+            Assert.That(pulled, Is.LessThan(Cam.ThirdPersonMaxMeters - 5 * Cam.ZoomStepMeters - 0.1f));
+            Assert.That(CameraOf().position.z, Is.LessThan(WallNearFaceZMeters + Cam.CollisionRadiusMeters + 0.05f));
+
+            Object.Destroy(wall.gameObject);
+            yield return null;
+            yield return Wait(2f);
+
+            AssertCameraMeters(Cam.ThirdPersonMaxMeters - 5 * Cam.ZoomStepMeters,
+                "back to the requested, not the widest");
+        }
+
+        [UnityTest]
+        public IEnumerator Zoom_ClosestThirdPerson_SqueezeStillGoesFirstPersonAndRecovers()
+        {
+            AddFloor();
+            AddCheryll(Vector3.up * CameraSpawnHeightMeters, hasCamera: true);
+            yield return Scroll(1f, 40);
+            var wall = AddSqueezingWall();
+            var ceiling = AddLowCeiling();
+            yield return Wait(BlendWaitSeconds);
+            Assert.That(_movement.IsFirstPerson, Is.True);
+
+            Object.Destroy(wall);
+            Object.Destroy(ceiling);
+            yield return null;
+            yield return Wait(1.5f);
+
+            Assert.That(_movement.IsFirstPerson, Is.False);
+            AssertCameraMeters(Cam.ThirdPersonMinMeters, "recovers to the requested closest");
         }
 
         private Transform AddVrmCheryll()
@@ -1649,6 +1867,17 @@ namespace JewelryShop.Tests
         }
 
         // Queued without InputSystem.Update so the next frame's own update sees a fresh press.
+        // One wheel event; the scroll delta clears itself on the next input update.
+        private IEnumerator Scroll(float y, int times = 1)
+        {
+            for (var i = 0; i < times; i++)
+            {
+                InputSystem.QueueDeltaStateEvent(_mouse.scroll, new Vector2(0f, y));
+                yield return null;
+            }
+            yield return null;
+        }
+
         private IEnumerator Tap(params Key[] keys)
         {
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(keys));

@@ -89,6 +89,7 @@ namespace JewelryShop.Tests
         [TestCase("ResetLook", "<Keyboard>/r")]
         [TestCase("ClickWalkToggle", "<Keyboard>/m")]
         [TestCase("CameraCut", "<Keyboard>/v")]
+        [TestCase("CameraZoom", "<Mouse>/scroll")]
         [TestCase("MicToggle", "<Keyboard>/t")]
         [TestCase("LookHold", "<Mouse>/rightButton")]
         [TestCase("Look", "<Mouse>/delta")]

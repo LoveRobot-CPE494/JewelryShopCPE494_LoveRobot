@@ -265,6 +265,16 @@ namespace JewelryShop.ShortcutConfig
                     ""priority"": 0
                 },
                 {
+                    ""name"": ""CameraZoom"",
+                    ""type"": ""Value"",
+                    ""id"": ""4115230c-3ffa-4a1f-83a7-820b7cb3950b"",
+                    ""expectedControlType"": ""Vector2"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true,
+                    ""priority"": 0
+                },
+                {
                     ""name"": ""MicToggle"",
                     ""type"": ""Button"",
                     ""id"": ""d8304318-86d5-45d5-b523-48e12ba95c27"",
@@ -625,6 +635,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""CameraCut"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""3b1e8152-9de5-43b7-b981-139e5e1bc791"",
+                    ""path"": ""<Mouse>/scroll"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""CameraZoom"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 },
@@ -6885,6 +6906,7 @@ namespace JewelryShop.ShortcutConfig
             m_Staff_ResetLook = m_Staff.FindAction("ResetLook", throwIfNotFound: true);
             m_Staff_ClickWalkToggle = m_Staff.FindAction("ClickWalkToggle", throwIfNotFound: true);
             m_Staff_CameraCut = m_Staff.FindAction("CameraCut", throwIfNotFound: true);
+            m_Staff_CameraZoom = m_Staff.FindAction("CameraZoom", throwIfNotFound: true);
             m_Staff_MicToggle = m_Staff.FindAction("MicToggle", throwIfNotFound: true);
             m_Staff_LookHold = m_Staff.FindAction("LookHold", throwIfNotFound: true);
             m_Staff_Look = m_Staff.FindAction("Look", throwIfNotFound: true);
@@ -7218,6 +7240,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Staff_ResetLook;
         private readonly InputAction m_Staff_ClickWalkToggle;
         private readonly InputAction m_Staff_CameraCut;
+        private readonly InputAction m_Staff_CameraZoom;
         private readonly InputAction m_Staff_MicToggle;
         private readonly InputAction m_Staff_LookHold;
         private readonly InputAction m_Staff_Look;
@@ -7309,6 +7332,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Staff/CameraCut".
             /// </summary>
             public InputAction @CameraCut => m_Wrapper.m_Staff_CameraCut;
+            /// <summary>
+            /// Provides access to the underlying input action "Staff/CameraZoom".
+            /// </summary>
+            public InputAction @CameraZoom => m_Wrapper.m_Staff_CameraZoom;
             /// <summary>
             /// Provides access to the underlying input action "Staff/MicToggle".
             /// </summary>
@@ -7434,6 +7461,9 @@ namespace JewelryShop.ShortcutConfig
                 @CameraCut.started += instance.OnCameraCut;
                 @CameraCut.performed += instance.OnCameraCut;
                 @CameraCut.canceled += instance.OnCameraCut;
+                @CameraZoom.started += instance.OnCameraZoom;
+                @CameraZoom.performed += instance.OnCameraZoom;
+                @CameraZoom.canceled += instance.OnCameraZoom;
                 @MicToggle.started += instance.OnMicToggle;
                 @MicToggle.performed += instance.OnMicToggle;
                 @MicToggle.canceled += instance.OnMicToggle;
@@ -7532,6 +7562,9 @@ namespace JewelryShop.ShortcutConfig
                 @CameraCut.started -= instance.OnCameraCut;
                 @CameraCut.performed -= instance.OnCameraCut;
                 @CameraCut.canceled -= instance.OnCameraCut;
+                @CameraZoom.started -= instance.OnCameraZoom;
+                @CameraZoom.performed -= instance.OnCameraZoom;
+                @CameraZoom.canceled -= instance.OnCameraZoom;
                 @MicToggle.started -= instance.OnMicToggle;
                 @MicToggle.performed -= instance.OnMicToggle;
                 @MicToggle.canceled -= instance.OnMicToggle;
@@ -11101,6 +11134,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnCameraCut(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "CameraZoom" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnCameraZoom(InputAction.CallbackContext context);
             /// <summary>
             /// Method invoked when associated input action "MicToggle" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
             /// </summary>

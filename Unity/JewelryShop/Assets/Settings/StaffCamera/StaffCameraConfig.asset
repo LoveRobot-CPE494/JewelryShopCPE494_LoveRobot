@@ -31,3 +31,11 @@ MonoBehaviour:
     FovBoostDegrees: 15
     MinHeadroomMeters: 0.3
     HeadClearMeters: 0.45
+    ShoulderSideMeters: 0.45
+    ThirdPersonMinMeters: 0.8
+    ThirdPersonMaxMeters: 4.5
+    ThirdPersonStartMeters: 1.5
+    ShoulderBackMinMeters: 0.9
+    ShoulderBackMaxMeters: 1.5
+    ZoomStepMeters: 0.1
+    ShoulderHeightMeters: 0
