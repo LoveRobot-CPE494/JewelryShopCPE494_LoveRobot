@@ -412,6 +412,19 @@ class MeasuredWorkspaceMap:
         return spans[0], spans[1]
 
 
+# One triangle of the Floor Surface: three (x, y, z) corners, mm.
+Triangle = tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]
+
+
+def floor_triangles(content: MapFile) -> list[Triangle]:
+    """Return the triangles the Floor Surface is built from, as three (x, y, z) corners each."""
+    floor = _highest_per_xy(content.floor)
+    return [
+        tuple((float(x), float(y), float(z)) for x, y, z in floor[list(corners)])  # type: ignore[misc]
+        for corners in _delaunay(floor[:, :2])
+    ]
+
+
 def _highest_per_xy(floor: tuple[tuple[float, float, float], ...]) -> np.ndarray:
     # A spot touched twice keeps its higher reading; the triangulation needs distinct x, y.
     highest: dict[tuple[float, float], float] = {}

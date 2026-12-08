@@ -692,6 +692,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "NewTurn",
+                    "type": "Button",
+                    "id": "b4c7a1e2-5d38-4f6a-8c91-2e0d7f3a6b58",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "DevReturnCard",
                     "type": "Button",
                     "id": "89d215f5-fe94-4f55-8916-fb64b907792a",
@@ -851,6 +860,17 @@
                     "processors": "",
                     "groups": "XR",
                     "action": "Warp",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "c8e2f5d3-7a14-4b9e-a6d0-91f3e5b2c7a4",
+                    "path": "<XRController>{LeftHand}/secondaryButton",
+                    "interactions": "Hold(duration=2)",
+                    "processors": "",
+                    "groups": "XR",
+                    "action": "NewTurn",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

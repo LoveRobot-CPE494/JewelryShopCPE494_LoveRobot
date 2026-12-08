@@ -9,27 +9,36 @@ everywhere in the map (it reaches less far up than near the table). It must lie 
 Floor Surface in the map plus the hover height up to Z_MAX, or the sweep sends nothing.
 
 Run the Bridge first, at a low speed (`python -m hub.teleop --speed 10`). The sweep sends the
-same `move_to` messages the Quest does (UDP 9000) and waits on Robot Status (UDP 9001) for each
-result before the next, so every point passes the Bridge's own checks (Reach Edge, unmeasured
-floor, Floor Surface, Z_MAX, the arm's InverseSolution()). Its only rule of its own is the
-`--transit-z` bound; it never talks to the MG400. The Bridge sends Robot Status to whoever sent
-last: keep the Quest (and any other sender) off the Bridge during a sweep.
+same `move_to` and `move_path` messages the Bridge takes from the Quest or a script (UDP 9000) and
+waits on Robot Status (UDP 9001) for each result before the next, so every point passes the
+Bridge's own checks (Reach Edge, Reach Ceiling, Floor Surface, Z_MAX, the arm's InverseSolution()).
+Its only rule of its own is the `--transit-z` bound; it never talks to the MG400. The Bridge sends
+Robot Status to whoever sent last: keep the Quest (and any other sender) off the Bridge during a
+sweep.
 
 Rows are arcs at a constant distance from the base, at most 50 mm apart, from the nearest to the
 farthest the Reach Edge reaches, swept back and forth. Points lie about 20 mm apart along a row,
-25 mm above the Floor Surface. Points outside the Reach Edge or on unmeasured floor are not sent;
-the Bridge's refusals of a point are logged and the sweep goes on. A refused transit move ends the
-sweep: the arm's solver may refuse a transit height it cannot reach, and only a measured
-`--transit-z` avoids that.
+10 mm above the Floor Surface. Floor the map filled from its neighbours (ADR-0039) is surveyed like
+measured floor. Points outside the Reach Edge or above the Reach Ceiling are not sent. Near an
+Unmeasured Edge (a map triangle whose corners differ by more than the hover, ADR-0042) a point,
+and its neighbour when the line between them crosses one, hovers 10 mm above that triangle's
+highest corner instead, so the sweep never runs under an obstacle edge the map never touched.
 
-Low moves run only between neighbouring points of one row. Everything else (the first move, a
-new row, after a skipped or refused point) goes straight up or down to the transit height where
-the arm reports it is, across at that height, then down.
+Each row runs as continuous stretches (`move_path`, ADR-0038, at most 100 points; a longer row is
+several stretches). The Bridge refuses a whole path and names only its first failure, so a refused
+`point i` is logged with its reason and left out, and the points either side are asked again as
+stretches of their own. A refused `segment i` (the line from point i to i+1) splits there without
+dropping a point: both points may be fine, only the line between them is not. A stretch is never
+joined to another by a low move: the first move, each new stretch and each new row go up to the
+transit height where the arm reports it is, across at that height, then down. A refused transit
+move ends the sweep: the arm's solver may refuse a transit height it cannot reach, and only a
+measured `--transit-z` avoids that.
 
 No Robot Status within FIRST_STATUS_TIMEOUT_S of the first command means the Bridge is not
 running. Ctrl+C or Esc, an alarm, a latched stop, a move with no answer or any error sends
 `stop`, then `disable`, and ends the sweep. The sweep never enables the arm. The MG400's
-E-stop stays the hard stop. The CSV has one line per point or transit move.
+E-stop stays the hard stop. The CSV has one line per point (done, refused with its reason, or
+skipped) and one per transit move.
 """
 
 import argparse
@@ -37,21 +46,24 @@ import csv
 import json
 import logging
 import math
+import re
 import socket
 import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from hub.teleop.core import STATUS_PORT, UDP_PORT, Z_MAX_MM
+from hub.teleop.core import MOVE_PATH_MAX_POINTS, STATUS_PORT, UDP_PORT, Z_MAX_MM
 from hub.teleop.workspace_map import (
     MapFile,
     MeasuredWorkspaceMap,
+    Triangle,
     WorkspaceMapError,
+    floor_triangles,
     load_map_file,
 )
 
@@ -62,13 +74,16 @@ ROW_GAP_MM = 50.0  # rows are at most this far apart
 # so an arm reported just short of a target is still inside the Edge.
 ROW_INSET_MM = 5.0
 STEP_MM = 20.0  # points along a row are at most this far apart
-HOVER_MM = 25.0  # above the Floor Surface
+HOVER_MM = 10.0  # above the Floor Surface
 ARRIVE_MM = 2.0  # the reported pose is this close to the target when a move has finished
 DEFAULT_LIMIT = 20
 DEFAULT_MOVE_TIMEOUT_S = 30.0
 # The answer to the opening `release`; later waits use the move timeout.
 FIRST_STATUS_TIMEOUT_S = 3.0
 NO_BRIDGE_MESSAGE = "no Robot Status from the Bridge — is it running?"
+PATH_TIMEOUT_MM = 100.0  # a move_path waits the move timeout for each this much path length
+# The Bridge names the first failure of a refused path: "point 3: ..." or "segment 3: ...".
+_PATH_REFUSAL = re.compile(r"(?P<what>point|segment) (?P<index>\d+): (?P<why>.*)", re.DOTALL)
 _POLL_S = 0.05
 _ESC = "\x1b"
 
@@ -92,13 +107,12 @@ class Step:
     z_mm: float
     reach_mm: float  # distance from the base
     reason: str = ""  # why a skipped point was left out
-    is_via_transit: bool = False  # from the transit height: first, new row, after a skip
 
 
 def highest_floor_mm(content: MapFile) -> float:
-    """Return the highest Floor Surface height the map knows (measured cells, margin included).
+    """Return the highest Floor Surface height the map knows (measured or filled, margin included).
 
-    Falls back to the highest raw floor point when no grid cell is measured inside the Reach Edge.
+    Falls back to the highest raw floor point when no grid cell is known inside the Reach Edge.
 
     Raises:
         WorkspaceMapError: the map has no floor points (`load_map_file` accepts an empty floor).
@@ -108,9 +122,11 @@ def highest_floor_mm(content: MapFile) -> float:
     coverage = MeasuredWorkspaceMap(content, z_max_mm=Z_MAX_MM).coverage()
     heights = [
         height
-        for heights_row, measured_row in zip(coverage.heights, coverage.measured, strict=True)
-        for height, is_measured in zip(heights_row, measured_row, strict=True)
-        if is_measured
+        for heights_row, known_row, filled_row in zip(
+            coverage.heights, coverage.measured, coverage.filled, strict=True
+        )
+        for height, is_measured, is_filled in zip(heights_row, known_row, filled_row, strict=True)
+        if is_measured or is_filled
     ]
     return max(heights or [z_mm for _, _, z_mm in content.floor])
 
@@ -127,12 +143,12 @@ def transit_z_problem(content: MapFile, transit_z_mm: float) -> str | None:
 
 
 def plan_sweep(content: MapFile, transit_z_mm: float) -> list[Step]:
-    """Return the points in order, skipped ones included, each marked low-move or via transit.
+    """Return the points in order, skipped ones included.
 
     Z comes from the map's own Floor Surface; the Reach Edge and unmeasured floor come from its
-    own `check`. That check does not depend on the height within the accepted `--transit-z`
-    bounds, so the arm's own solver can still refuse a transit move, which ends the sweep: the
-    measured `--transit-z` is what avoids that.
+    own `check` (it fills unmeasured floor, ADR-0039). That check does not depend on the height
+    within the accepted `--transit-z` bounds, so the arm's own solver can still refuse a transit
+    move, which ends the sweep: the measured `--transit-z` is what avoids that.
     """
     if len(content.edge) < 3:
         return []
@@ -145,8 +161,6 @@ def plan_sweep(content: MapFile, transit_z_mm: float) -> list[Step]:
     angles_rad = [math.atan2(y_mm, x_mm) for x_mm, y_mm in edge]
     first_rad, span_rad = min(angles_rad), max(angles_rad) - min(angles_rad)
     steps: list[Step] = []
-    last_row = -1  # the row of the last point that will be sent
-    is_unbroken = False  # no skipped point since the last one that will be sent
     for row, reach_mm in enumerate(_row_reaches(nearest_mm, farthest_mm)):
         count = max(1, math.ceil(reach_mm * span_rad / STEP_MM))
         row_rad = [first_rad + span_rad * index / count for index in range(count + 1)]
@@ -155,14 +169,100 @@ def plan_sweep(content: MapFile, transit_z_mm: float) -> list[Step]:
             reason = workspace_map.check(x_mm, y_mm, transit_z_mm, content.r_deg)
             if reason:
                 steps.append(Step(KIND_SKIPPED, row, x_mm, y_mm, 0.0, reach_mm, reason))
-                is_unbroken = False
                 continue
             z_mm = (workspace_map.floor_height(x_mm, y_mm) or 0.0) + HOVER_MM
-            is_via_transit = row != last_row or not is_unbroken
-            point = Step(KIND_POINT, row, x_mm, y_mm, z_mm, reach_mm, is_via_transit=is_via_transit)
-            steps.append(point)
-            last_row, is_unbroken = row, True
-    return steps
+            steps.append(Step(KIND_POINT, row, x_mm, y_mm, z_mm, reach_mm))
+    return lift_over_unmeasured_edges(steps, floor_triangles(content))
+
+
+def lift_over_unmeasured_edges(steps: list[Step], triangles: Sequence[Triangle]) -> list[Step]:
+    """Lift points near an Unmeasured Edge to HOVER_MM above its highest corner (ADR-0042).
+
+    A triangle whose corners differ by more than HOVER_MM is steep: an object's edge lies
+    somewhere inside it, and its sloped surface can sit more than the hover below that edge. A
+    point inside a steep triangle, or joined to its neighbour in the row by a line that crosses
+    one, hovers above the highest corner of every such triangle. Both ends of such a line are
+    lifted, so the whole line clears the triangle. Points are only ever raised, never dropped.
+    """
+    steep = [corners for corners in triangles if _rise_mm(corners) > HOVER_MM]
+    lifted = list(steps)
+    for index, step in enumerate(steps):
+        if step.kind != KIND_POINT:
+            continue
+        here = (step.x_mm, step.y_mm)
+        lines = [
+            (here, (other.x_mm, other.y_mm))
+            for other in (
+                steps[index - 1] if index else None,
+                steps[index + 1] if index + 1 < len(steps) else None,
+            )
+            if other and other.kind == KIND_POINT and other.row == step.row
+        ]
+        tops = [
+            max(z_mm for _, _, z_mm in corners)
+            for corners in steep
+            if _in_triangle(here, corners)
+            or any(_line_crosses_triangle(start, end, corners) for start, end in lines)
+        ]
+        if tops and max(tops) + HOVER_MM > step.z_mm:
+            lifted[index] = replace(step, z_mm=max(tops) + HOVER_MM)
+    return lifted
+
+
+def _rise_mm(corners: Triangle) -> float:
+    heights = [z_mm for _, _, z_mm in corners]
+    return max(heights) - min(heights)
+
+
+def _cross(o: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+
+def _in_triangle(point: tuple[float, float], corners: Triangle) -> bool:
+    a, b, c = ((x_mm, y_mm) for x_mm, y_mm, _ in corners)
+    sides = (_cross(a, b, point), _cross(b, c, point), _cross(c, a, point))
+    return all(side >= 0 for side in sides) or all(side <= 0 for side in sides)
+
+
+def _lines_cross(
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    q1: tuple[float, float],
+    q2: tuple[float, float],
+) -> bool:
+    # Touching counts as crossing: the safe side.
+    d1, d2 = _cross(q1, q2, p1), _cross(q1, q2, p2)
+    d3, d4 = _cross(p1, p2, q1), _cross(p1, p2, q2)
+    return d1 * d2 <= 0 and d3 * d4 <= 0
+
+
+def _line_crosses_triangle(
+    start: tuple[float, float], end: tuple[float, float], corners: Triangle
+) -> bool:
+    a, b, c = ((x_mm, y_mm) for x_mm, y_mm, _ in corners)
+    return (
+        _in_triangle(start, corners)
+        or _in_triangle(end, corners)
+        or any(_lines_cross(start, end, p, q) for p, q in ((a, b), (b, c), (c, a)))
+    )
+
+
+def stretches(steps: Sequence[Step]) -> list[list[Step]]:
+    """Group the points to send into stretches: neighbours of one row with nothing skipped between.
+
+    A stretch has at most MOVE_PATH_MAX_POINTS points; a longer one is cut (a transit joins them).
+    """
+    groups: list[list[Step]] = []
+    open_row: int | None = None  # the row of the last group, while no skipped point ended it
+    for step in steps:
+        if step.kind != KIND_POINT:
+            open_row = None
+        elif open_row == step.row and len(groups[-1]) < MOVE_PATH_MAX_POINTS:
+            groups[-1].append(step)
+        else:
+            groups.append([step])
+            open_row = step.row
+    return groups
 
 
 def _row_reaches(nearest_mm: float, farthest_mm: float) -> list[float]:
@@ -288,6 +388,17 @@ def _is_number(value: object) -> bool:
     return type(value) in (int, float) and math.isfinite(value)  # type: ignore[arg-type]
 
 
+def _is_finished(status: dict[str, Any], command: str, target: tuple[float, float, float]) -> bool:
+    if status.get("last_command") != command:
+        return False
+    if status.get("result") == RESULT_REFUSED:
+        return True  # `_clear_refusal` keeps an old refusal from being taken for this
+    pose = (status.get("x"), status.get("y"), status.get("z"))
+    if status.get("result") != RESULT_DONE or not all(map(_is_number, pose)):
+        return False
+    return math.dist(pose, target) <= ARRIVE_MM  # type: ignore[arg-type]
+
+
 class _Sweeper:
     """Sends the moves one at a time and keeps what it needs to end safely."""
 
@@ -304,7 +415,6 @@ class _Sweeper:
         self._transit_z_mm = transit_z_mm
         self._clock, self._is_esc = clock, is_esc
         self.records: list[Record] = []
-        self._is_low_ok = False  # the arm is where the last done point left it
 
     def run(self, steps: Sequence[Step]) -> None:
         # An earlier session may have left a refusal in Robot Status: overwrite it first. The
@@ -313,14 +423,30 @@ class _Sweeper:
         for step in steps:
             if step.kind == KIND_SKIPPED:
                 self.records.append(Record(step, RESULT_SKIPPED, step.reason))
-                continue
-            if step.is_via_transit or not self._is_low_ok:
-                self._transit(step)
-            result, reason = self._move(step.x_mm, step.y_mm, step.z_mm)
-            self.records.append(Record(step, result, reason))
-            self._is_low_ok = result == RESULT_DONE
-            if not self._is_low_ok:
-                self._clear_refusal()
+        work = stretches(steps)
+        while work:
+            work[:0] = self._stretch(work.pop(0))
+
+    def _stretch(self, points: list[Step]) -> list[list[Step]]:
+        # Run one stretch via a transit; return what is left to run when the Bridge refused it.
+        self._transit(points[0])
+        status = self._move_path(points)
+        if status.get("result") == RESULT_DONE:
+            self.records.extend(Record(point, RESULT_DONE) for point in points)
+            return []
+        reason = str(status.get("reason", ""))
+        self._clear_refusal()
+        named = _PATH_REFUSAL.match(reason)
+        index = int(named["index"]) if named else len(points)
+        if not named or index >= len(points):  # no usable index: every point is refused
+            self.records.extend(Record(point, RESULT_REFUSED, reason) for point in points)
+            return []
+        if named["what"] == "segment":
+            # Segment i joins points i and i+1, each maybe fine on its own: split there, drop none.
+            logger.warning("[sweep] %s; the stretch is split there", reason)
+            return [part for part in (points[: index + 1], points[index + 1 :]) if part]
+        self.records.append(Record(points[index], RESULT_REFUSED, named["why"]))
+        return [part for part in (points[:index], points[index + 1 :]) if part]
 
     def _transit(self, step: Step) -> None:
         # Up or down at the reported pose (never at a point the arm may not have reached),
@@ -342,21 +468,36 @@ class _Sweeper:
         status = self._wait(has_pose, "a Robot Status with a pose")
         return float(status["x"]), float(status["y"])
 
+    def _move_path(self, points: list[Step]) -> dict[str, Any]:
+        # Returns the Robot Status that ends it: done at the last point, or refused. The wait
+        # grows with the path: the move timeout covers each PATH_TIMEOUT_MM of it.
+        self._link.drain()
+        self._link.send(
+            {
+                "type": "move_path",
+                "points": [
+                    {"x": p.x_mm, "y": p.y_mm, "z": p.z_mm, "r": self._r_deg} for p in points
+                ],
+            }
+        )
+        last = (points[-1].x_mm, points[-1].y_mm, points[-1].z_mm)
+        length_mm = sum(
+            math.dist((a.x_mm, a.y_mm, a.z_mm), (b.x_mm, b.y_mm, b.z_mm))
+            for a, b in zip(points, points[1:], strict=False)
+        )
+        return self._wait(
+            lambda status: _is_finished(status, "move_path", last),
+            "a move_path",
+            self._timeout_s * max(1, math.ceil(length_mm / PATH_TIMEOUT_MM)),
+        )
+
     def _move(self, x_mm: float, y_mm: float, z_mm: float) -> tuple[str, str]:
         self._link.drain()
         self._link.send({"type": "move_to", "x": x_mm, "y": y_mm, "z": z_mm, "r": self._r_deg})
 
-        def finished(status: dict[str, Any]) -> bool:
-            if status.get("last_command") != "move_to":
-                return False
-            if status.get("result") == RESULT_REFUSED:
-                return True  # `_clear_refusal` keeps an old refusal from being taken for this
-            pose = (status.get("x"), status.get("y"), status.get("z"))
-            if status.get("result") != RESULT_DONE or not all(map(_is_number, pose)):
-                return False
-            return math.dist(pose, (x_mm, y_mm, z_mm)) <= ARRIVE_MM  # type: ignore[arg-type]
-
-        status = self._wait(finished, "a move_to")
+        status = self._wait(
+            lambda status: _is_finished(status, "move_to", (x_mm, y_mm, z_mm)), "a move_to"
+        )
         return str(status["result"]), str(status.get("reason", ""))
 
     def _clear_refusal(
@@ -406,7 +547,7 @@ def run_sweep(
     clock: Callable[[], float] = time.monotonic,
     is_esc: Callable[[], bool] = _no_key,
 ) -> tuple[list[Record], str]:
-    """Send each point's move_to and wait for its result; return the records and why it ended.
+    """Send each stretch as a move_path and wait for its result; return the records and end reason.
 
     The end reason is "" when the whole plan ran. On Ctrl+C, Esc, an alarm, a latched stop, a
     move with no answer, no Robot Status at all from the Bridge, a refused transit move or any
@@ -514,11 +655,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     steps = limit_plan(plan_sweep(content, args.transit_z), args.limit)
     if args.dry_plan:
         for step in steps:
-            note = "via transit" if step.is_via_transit and step.kind == KIND_POINT else step.reason
             print(  # noqa: T201 - the console is the interface
                 f"{step.kind:8} row {step.row} x {step.x_mm:7.1f} y {step.y_mm:7.1f} "
-                f"z {step.z_mm:6.1f} reach {step.reach_mm:5.1f} {note}".rstrip()
+                f"z {step.z_mm:6.1f} reach {step.reach_mm:5.1f} {step.reason}".rstrip()
             )
+        groups = stretches(steps)
+        print(f"{len(groups)} stretches, each reached via a transit")  # noqa: T201
         points = sum(step.kind == KIND_POINT for step in steps)
         print(f"{points} points to survey, nothing sent")  # noqa: T201
         return 0
