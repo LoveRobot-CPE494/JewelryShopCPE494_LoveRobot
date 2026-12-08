@@ -107,6 +107,27 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void Answer_DuringRunBackAfterHangUp_SendsCheryllToServingSpotAgain()
+        {
+            var customer = Customer();
+            var staff = Staff();
+            int c = 0, s = 0;
+            customer.Session.Call();
+            Flush(customer, staff, ref c);
+            staff.Session.Answer();
+            staff.Session.HangUp();
+            Flush(staff, customer, ref s); // she starts running back to the Staff Rest Area
+            Assert.That(staff.Spawner.ToRestArea, Is.EqualTo(1));
+
+            customer.Session.Call();
+            Flush(customer, staff, ref c);
+            staff.Session.Answer();
+
+            Assert.That(staff.Spawner.ToServingSpot, Is.EqualTo(2));
+            Assert.That(staff.Session.State, Is.EqualTo(StaffCallState.Serving));
+        }
+
+        [Test]
         public void Reconnect_AfterCustomerSessionIsRecreated_ResumesCallWithoutWarpingCheryll()
         {
             var customer = Customer();
