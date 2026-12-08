@@ -505,6 +505,10 @@ _Avoid_: lost gem, fallen item
 The state in which the arm follows the Maintenance Operator's right Controller in AR Mode ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
 _Avoid_: Deadman (the retired press-and-hold), enable (that is the MG400's Enable), control mode
 
+**Engage Arrow**:
+The arrow in the Teleop scene that shows the arm's front as the Teleop Bridge takes it: fixed where the right Controller was at Engage, pointing along the Engage yaw, until Engage ends ([#586](https://github.com/LoveRobot-CPE494/JewelryShopCPE494_LoveRobot/issues/586), [ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md))
+_Avoid_: compass, direction indicator
+
 **Hand Menu**:
 A radial menu at one Controller. The right one switches between AR Mode and Game Mode; the left one is the Robot Panel in AR Mode and the Belongings Menu in Game Mode ([ADR-0026](Docs/adr/0026-teleop-controls-engage-toggle-pump-hand-menus.md), [ADR-0044](Docs/adr/0044-customers-belongings-receipt-pocket-belongings-menu.md))
 _Avoid_: action menu, pie menu, wheel, wrist panel
