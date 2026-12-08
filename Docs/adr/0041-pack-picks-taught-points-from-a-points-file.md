@@ -17,6 +17,19 @@ Amended (grill, 2026-12-08, [#518](https://github.com/LoveRobot-CPE494/JewelrySh
 
 The bullets below that mention Transit Z, the hover over the Drop Point and "every drop is vertical" are replaced by this amendment.
 
+Amended (grill for [#456](https://github.com/LoveRobot-CPE494/JewelryShopCPE494_LoveRobot/issues/456), 2026-12-08, after a real-arm bow test on the new bow display): **the bow is carried like a gem.**
+
+- **Suction:** the arm sucks for the **bow suck wait** (a Bridge setting, default 1000 ms; gems keep their 750 ms), then turns the pump off and the vacuum holds the Bow Rod, as it holds a gem. It blows at the Rod Bin. Suction does not stay on from the pick to the Rod Bin.
+- **Rod Bin:** the arm blows at the taught Rod Bin point itself, like the Drop Point, not from a hover above it. Teach the point high enough for the rod to fall in.
+- **Bow wait:** the 500 ms wait at the Bow Point stays, as a Bridge setting.
+- **Clearance:** the Planned Paths to Bow Standby and to the Rod Bin keep 50 mm over the Floor Surface. The straight lines Bow Standby ⇄ Bow Point get no extra clearance, like a gem's descent into its hole: they end at the magnet on the Gift Bag, whose stand the map holds about 36 mm under the Bow Point, so 50 mm could never hold there. They are still checked against the map, Reach Edge, Reach Ceiling, Z_MAX and the solver.
+- **Unflown hovers:** like the Drop Point, the Rod Bin, Bow Standby and Bow Point rows get no 50 mm hover check, because the arm never flies those hovers. Each point, and every leg actually flown, is still checked.
+- **Rod sideways reach:** there is no separate check of the ~55 mm rod's sideways reach. The 50 mm carrying clearance covers it, and the real-arm runs of 2026-12-08 met nothing. If the bow display gains tall posts, record them into the map.
+- **Bow Spots:** the new display has 3; `pack` takes the lowest-numbered full one and assumes no count. The `bow` field may also name one Bow Spot, by id or name, the way gems are named: `pack` then takes exactly that spot, and refuses the run if it is empty or unknown.
+- **Pick height:** driving to the exact height taught by hand put the arm into an error state (it pressed into the bow), so the bow rows in the Points File are taught z + 1.5 mm. This is data, not a `pack` offset.
+
+The suction bullet below ("Suction stays on from picking up the Bow Rod until the Rod Bin") and the Rod Bin hover are replaced by this amendment.
+
 Amends [ADR-0016](0016-mg400-io-runs-conveyor-uno-only-bag-closer.md) (no UNO) and [ADR-0005](0005-paper-gift-bag.md) (the arm adds a Bow; the ribbon stays a hand step), answering [Q-01 #15](https://github.com/LoveRobot-CPE494/JewelryShopCPE494_LoveRobot/issues/15) again.
 
 The real Gem Stock (2026-12-06) is a **Gem Tray** with 12 **Tray Holes**, one Gem Piece in each. Four **Bow Spots** each hold a **Bow Rod**: a rod with a rabbit bow held on it by a magnet. A magnet on the Gift Bag pulls the Bow off the rod, and the empty rod goes into the **Rod Bin**. The arm must lift each piece straight up 5 cm before moving sideways, and drop it at the same point every time.

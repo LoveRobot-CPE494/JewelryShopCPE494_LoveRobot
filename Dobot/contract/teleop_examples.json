@@ -27,6 +27,7 @@
     {"name": "move_path", "message": {"type": "move_path", "points": [{"x": 300.0, "y": 0.0, "z": 50.0, "r": 0.0}, {"x": 300.0, "y": 20.0, "z": 50.0, "r": 0.0}]}},
     {"name": "preset_1", "message": {"type": "preset", "id": 1}},
     {"name": "pack", "message": {"type": "pack", "gems": [3, "Ruby Round"], "bow": false}},
+    {"name": "pack_bow_2", "message": {"type": "pack", "gems": [3], "bow": 2}},
     {"name": "conveyor_on", "message": {"type": "conveyor", "on": true}},
     {"name": "conveyor_off", "message": {"type": "conveyor", "on": false}},
     {"name": "refill", "message": {"type": "refill"}}
@@ -150,6 +151,32 @@
         "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
         "running_preset": null,
         "pack": {"phase": "gem", "n": 2, "of": 3}
+      }
+    },
+    {
+      "name": "pack_bow_running",
+      "message": {
+        "type": "status", "mode": "enabled", "error_id": 0,
+        "x": 315.4, "y": -45.7, "z": 73.9, "r": 61.9,
+        "suction": false, "pump": "off", "stop_latched": false,
+        "conveyor_on": false, "conveyor_s_left": 0.0,
+        "last_command": "pack", "result": "done", "reason": "",
+        "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
+        "running_preset": null,
+        "pack": {"phase": "bow"}
+      }
+    },
+    {
+      "name": "pack_rod_running",
+      "message": {
+        "type": "status", "mode": "enabled", "error_id": 0,
+        "x": 302.8, "y": -246.2, "z": 62.4, "r": -14.3,
+        "suction": false, "pump": "off", "stop_latched": false,
+        "conveyor_on": false, "conveyor_s_left": 0.0,
+        "last_command": "pack", "result": "done", "reason": "",
+        "presets": [{"id": 1, "name": "Square", "valid": true, "reason": ""}],
+        "running_preset": null,
+        "pack": {"phase": "rod"}
       }
     },
     {
