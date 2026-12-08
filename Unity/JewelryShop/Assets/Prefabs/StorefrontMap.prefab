@@ -405,6 +405,7 @@ MonoBehaviour:
   _tokenSpacingM: 0.04
   _tokensPerRow: 10
   _message: {fileID: 1375827396460766780}
+  _stockCounts: {fileID: 1446344630918487105}
   _messageSeconds: 3
 --- !u!114 &2607706576633569879
 MonoBehaviour:
@@ -7187,6 +7188,50 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &5252295213503612562
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8850164988708586144}
+  - component: {fileID: 1446344630918487105}
+  m_Layer: 0
+  m_Name: StockCounts
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8850164988708586144
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5252295213503612562}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8242398283885562118}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1446344630918487105
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5252295213503612562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e55b890c3721a748a27d0c34e2c5d4e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: JewelryShop.Networking::JewelryShop.Networking.StockCountsBehaviour
 --- !u!1 &5351092473667464988
 GameObject:
   m_ObjectHideFlags: 0
@@ -10666,13 +10711,16 @@ MonoBehaviour:
     NearFraction: 1.5
     FarFraction: 0.9
     RingGapM: 0.01
+    CloseBehindM: 0.1
+    MiddleBehindM: 0.2
+    HysteresisM: 0.01
+    MaxLabels: 3
   _overlayMaterial: {fileID: 2100000, guid: 3d0c743c165e3f444a70a89f597d59d6, type: 2}
   _inclusionContrast: 0.7
   _inclusionMaterial: {fileID: 2100000, guid: 9993fb99631af08478ea6c080f303002, type: 2}
   _legend: {fileID: 3691170006872785643}
   _head: {fileID: 0}
   _cutCallouts: []
-  _maxCallouts: 6
   _calloutLabelSize: 0.2
 --- !u!1 &7714665153721117653
 GameObject:
@@ -11676,6 +11724,7 @@ Transform:
   - {fileID: 876540527619267116}
   - {fileID: 1031257504934331910}
   - {fileID: 8699891522696575866}
+  - {fileID: 8850164988708586144}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8352680915229438421
@@ -13599,6 +13648,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 6035488963998082111}
     m_Modifications:
+    - target: {fileID: 3527073074180348487, guid: 1f16579d47e18c547b6acf01d21881aa, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     - target: {fileID: 5092874004823406781, guid: 1f16579d47e18c547b6acf01d21881aa, type: 3}
       propertyPath: m_Name
       value: GemModel
@@ -13705,6 +13758,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: GemModel
       objectReference: {fileID: 0}
+    - target: {fileID: 4728160513865947348, guid: b727b1ac09ad49e4a869eda76ccdebee, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -13767,6 +13824,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: GemModel
       objectReference: {fileID: 0}
+    - target: {fileID: 6335438770321905564, guid: 9d0c24914c779034a86a6cca55a5ab07, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -14182,6 +14243,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 9118713279436833864, guid: f5c241723e6fc1f46828e0eb58757d01, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -14244,6 +14309,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 8302908786341735927, guid: 4627798373ecfa147b91340ecfb2373b, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -15223,6 +15292,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 7850570783223269833}
     m_Modifications:
+    - target: {fileID: 3169369930504384883, guid: a7d428f978d22b947a8bdc505abe639d, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     - target: {fileID: 6747789181550334857, guid: a7d428f978d22b947a8bdc505abe639d, type: 3}
       propertyPath: m_Name
       value: GemModel
@@ -15428,6 +15501,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 8102921787696467674, guid: cbbc6d8d1b7ca3248b4b5866919d46ef, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -15886,6 +15963,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7460264781954434127, guid: 30cf66a61bafd6f46b81f95af951f91b, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -15974,6 +16055,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4599888697391083131}
     m_Modifications:
+    - target: {fileID: 2995445403688586003, guid: 6baddfd459c2d0a49a5d8b70818da753, type: 3}
+      propertyPath: _stockCounts
+      value: 
+      objectReference: {fileID: 1446344630918487105}
     - target: {fileID: 6903699455663663593, guid: 6baddfd459c2d0a49a5d8b70818da753, type: 3}
       propertyPath: m_Name
       value: GemModel

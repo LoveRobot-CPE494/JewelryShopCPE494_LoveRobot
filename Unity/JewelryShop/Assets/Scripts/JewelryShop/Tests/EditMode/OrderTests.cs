@@ -216,5 +216,29 @@ namespace JewelryShop.Tests
             order.Add(BlueEmerald, 1, 0); // Sold out
             Assert.That(raised, Is.EqualTo(1));
         }
+
+        [Test]
+        public void Clear_OrderWithLines_EmptiesItAndRaisesChangedOnce()
+        {
+            var order = new Order();
+            order.Add(RedRound, 10, 5);
+            order.Add(BlueEmerald, 20, 5);
+            int raised = 0;
+            order.Changed += () => raised++;
+            order.Clear();
+            Assert.That(order.Lines.Count, Is.EqualTo(0));
+            Assert.That(order.TotalBaht, Is.EqualTo(0));
+            Assert.That(raised, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Clear_EmptyOrder_RaisesNothing()
+        {
+            var order = new Order();
+            int raised = 0;
+            order.Changed += () => raised++;
+            order.Clear();
+            Assert.That(raised, Is.EqualTo(0));
+        }
     }
 }
