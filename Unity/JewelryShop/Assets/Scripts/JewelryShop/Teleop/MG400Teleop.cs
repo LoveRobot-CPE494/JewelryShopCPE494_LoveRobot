@@ -86,6 +86,10 @@ public class MG400Teleop : MonoBehaviour
         + "an invisible boot; a warning says so.")]
     [SerializeField] private TeleopHudPanel _hud;
 
+    [Tooltip("The Engage Arrow (#587), drawn from the same HUD state. Optional: without it no "
+        + "arrow shows.")]
+    [SerializeField] private EngageArrowView _engageArrowView;
+
     [Tooltip("Boot chime and HUD Notice sounds. Optional: without it the HUD is silent.")]
     [SerializeField] private HudAudio _hudAudio;
 
@@ -219,14 +223,15 @@ public class MG400Teleop : MonoBehaviour
     // The HUD only renders: this builds its state from the session and the Robot Panel.
     private void UpdateHud()
     {
-        if (_hud == null) return;
+        if (_hud == null && _engageArrowView == null) return;
         var now = Time.unscaledTimeAsDouble;
         var robot = _leftHandMenu != null && _leftHandMenu.Menu != null
             ? _leftHandMenu.Status : new RobotPanelView();   // no panel = link never alive
         var mode = _rightHandMenu != null ? _rightHandMenu.Mode : AppMode.Ar;
         var state = _session.HudState(robot, mode, now);
         if (!state.IsBooting) _notices.Observe(state, now);   // no Notices under the boot
-        _hud.Render(state, _notices.Active);
+        if (_engageArrowView != null) _engageArrowView.Render(state);
+        if (_hud != null) _hud.Render(state, _notices.Active);
     }
 
     private void WireLeftHandMenu()
@@ -500,6 +505,7 @@ public class MG400Teleop : MonoBehaviour
         UnsubscribeTrackingSpace();
         _isRecentered = _isBoundaryChanged = false;   // no stale settle on re-enable
         _session.Interrupt();   // an A still held on re-enable must be pressed again
+        if (_engageArrowView != null) _engageArrowView.Hide();   // no UpdateHud runs while off
     }
 
     void OnDestroy()
