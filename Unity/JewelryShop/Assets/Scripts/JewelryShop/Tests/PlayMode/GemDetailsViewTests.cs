@@ -175,6 +175,32 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
+        public IEnumerator Open_RowsTallerThanPanel_PanelGrowsDownwardAndTopStays()
+        {
+            Build();
+            var rect = new GameObject("rect", typeof(RectTransform))
+                .GetComponent<RectTransform>();
+            rect.SetParent(_root.transform, false);
+            Set(_view, "_panelRect", rect);
+            var price = new GameObject("price box", typeof(Image)).GetComponent<Image>();
+            price.rectTransform.SetParent(rect, false);
+            price.rectTransform.sizeDelta = new Vector2(144f, 26f);
+            price.rectTransform.anchoredPosition = new Vector2(0f, 8f);
+            Set(_view, "_priceBorder", price);
+            Set(_view, "_bodyTextMm", 20f); // big text: the rows run past 280 mm
+            yield return null;
+            Open();
+            yield return null;
+
+            float rowsBottom = -Row(3).anchoredPosition.y + Row(3).sizeDelta.y;
+            Assert.That(rect.sizeDelta.y, Is.GreaterThan(280f));
+            Assert.That(rect.sizeDelta.y,
+                Is.GreaterThanOrEqualTo(-_rows.anchoredPosition.y + rowsBottom + 4f + 34f - 0.01f));
+            Assert.That((1f - rect.pivot.y) * rect.sizeDelta.y, Is.EqualTo(140f).Within(1e-3f),
+                "top stays 140 mm above the pivot");
+        }
+
+        [UnityTest]
         public IEnumerator Open_LongGemName_HeadlineWrapsAndPushesInfoAndRowsDown()
         {
             Build();

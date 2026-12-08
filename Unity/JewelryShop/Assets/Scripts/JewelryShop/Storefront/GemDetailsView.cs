@@ -102,7 +102,23 @@ namespace JewelryShop.Storefront
             Set(_price, content.Price, "price");
             ApplyPalette();
             StackHeader();
-            ShowRows(new[] { content.Cut, content.Color, content.Clarity, content.Carat });
+            var rows = new[] { content.Cut, content.Color, content.Clarity, content.Carat };
+            FitHeight(ShowRows(rows));
+        }
+
+        // The panel grows downward so the last row stays above the Price box: its top stays
+        // where it was, and it never gets shorter than the configured height.
+        private void FitHeight(float rowsHeightMm)
+        {
+            if (_panelRect == null || _rows == null || _priceBorder == null) return;
+            float unit = Unit;
+            float baseHeight = _panelSizeM.y * 1000f * unit;
+            var price = _priceBorder.rectTransform; // bottom-anchored
+            float priceTop = price.anchoredPosition.y + price.sizeDelta.y;
+            float needed = -_rows.anchoredPosition.y + (rowsHeightMm + RowGapMm) * unit + priceTop;
+            float height = Mathf.Max(baseHeight, needed);
+            _panelRect.sizeDelta = new Vector2(_panelRect.sizeDelta.x, height);
+            _panelRect.pivot = new Vector2(_panelRect.pivot.x, 1f - baseHeight * 0.5f / height);
         }
 
         private void Set(TMP_Text text, string value, string name)
@@ -193,9 +209,10 @@ namespace JewelryShop.Storefront
             return top + height;
         }
 
-        private void ShowRows(GemRow[] rows)
+        // Returns the rows' total height in millimetres.
+        private float ShowRows(GemRow[] rows)
         {
-            if (_rows == null) { Warn("rows container"); return; }
+            if (_rows == null) { Warn("rows container"); return 0f; }
             float unit = Unit;
             float widthMm = _panelSizeM.x * 1000f - 2f * PanelPadMm;
             var template = _info != null ? _info : (_headline != null ? _headline : _price);
@@ -207,6 +224,7 @@ namespace JewelryShop.Storefront
                 top += _rowViews[i].Show(rows[i], top, widthMm, _bodyTextMm, unit) + RowGapMm;
             }
             for (int i = rows.Length; i < _rowViews.Count; i++) _rowViews[i].Hide();
+            return Mathf.Max(0f, top - RowGapMm);
         }
 
         private static Image NewChild(string name, RectTransform parent, Sprite sprite)
