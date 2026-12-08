@@ -86,10 +86,10 @@ namespace JewelryShop.Tests
             var copy = _loupe.Copy;
             Assert.That(copy, Is.Not.Null);
             yield return Settle(() => Mathf.Abs(_lensCenter.position.z - 0.4628f) < 0.0005f);
-            yield return null;
+            yield return SettleLoupe();
             var nearScale = copy.localScale.x;
             _loupeHand.transform.position = new Vector3(0.06f, 0f, 0.28f);
-            yield return Settle(() => _loupe.Copy == null || copy.localScale.x < nearScale * 0.8f);
+            yield return SettleLoupe();
 
             Assert.That(_loupe.Copy, Is.SameAs(copy));
             Assert.That(copy.localScale.x, Is.LessThan(nearScale * 0.8f));
@@ -253,7 +253,7 @@ namespace JewelryShop.Tests
             Hold();
             yield return null;
             yield return HoldLoupeUntilCopy();
-            yield return null;
+            yield return SettleLoupe();
 
             var labels = _loupe.Copy.GetComponentsInChildren<TextMeshPro>();
             // Five named Cut parts plus Silk. The entry with no description is skipped.
@@ -353,6 +353,23 @@ namespace JewelryShop.Tests
         private static IEnumerator Settle(System.Func<bool> done)
         {
             for (var i = 0; i < 30 && !done(); i++) yield return null;
+        }
+
+        // The held Loupe glides into the hand on physics steps, and frames can pass with no step,
+        // so wait until the lens holds still across physics steps, then one frame so the copy
+        // and its Callouts follow the final lens pose.
+        private IEnumerator SettleLoupe()
+        {
+            var fixedStep = new WaitForFixedUpdate();
+            var last = _lensCenter.position;
+            for (int i = 0, still = 0; i < 250 && still < 5; i++)
+            {
+                yield return fixedStep;
+                var now = _lensCenter.position;
+                still = (now - last).sqrMagnitude < 1e-12f ? still + 1 : 0;
+                last = now;
+            }
+            yield return null;
         }
 
         // The Gem Model sits at z 0.5; move the lens to its front.
