@@ -7,11 +7,11 @@ namespace JewelryShop.Networking
         menuName = "JewelryShop/Networking/Host Address Config")]
     public sealed class HostAddressConfig : ScriptableObject
     {
-        [Tooltip("Used until the Customer types one. A placeholder: "
-            + "set the Staff Console PC's LAN IP.")]
-        [SerializeField] private string _defaultHostAddress = "192.168.1.10";
-        [Tooltip("Robot PC (Teleop and Robot Panel). A placeholder: set the Robot PC's LAN IP.")]
-        [SerializeField] private string _defaultRobotAddress = "192.168.1.11";
+        [Tooltip("Used until the Customer types one (and by Reset to Default IP). "
+            + "127.0.0.1 is this device itself.")]
+        [SerializeField] private string _defaultHostAddress = "127.0.0.1";
+        [Tooltip("Robot PC (Teleop and Robot Panel); also what Reset to Default IP sets.")]
+        [SerializeField] private string _defaultRobotAddress = "127.0.0.1";
         [SerializeField] private ushort _teleopPort = 9000;
         [SerializeField] private ushort _robotStatusPort = 9001;
         // shortcut: Staff Link port unread, StaffLinkBehaviour._port drives it; upgrade by

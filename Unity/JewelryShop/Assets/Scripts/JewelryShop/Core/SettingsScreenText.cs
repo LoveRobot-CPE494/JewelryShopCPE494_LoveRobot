@@ -32,6 +32,13 @@ namespace JewelryShop.Core
                 + $"and {discoveryPort} (discovery).";
         }
 
+        /// <summary>This headset's own IP line; a fallback when there is no LAN address.</summary>
+        public static string OwnAddressLine(string address) =>
+            "This headset: " + (string.IsNullOrEmpty(address) ? "no LAN address" : address);
+
+        /// <summary>The message after Reset to Default IP.</summary>
+        public const string ResetMessage = "Both addresses reset to default";
+
         /// <summary>The message after the Customer commits a typed address.</summary>
         public static string EntryMessage(AddressField field, bool saved) =>
             saved ? field + " Address saved" : "Not a valid IPv4 address (like 192.168.1.10)";

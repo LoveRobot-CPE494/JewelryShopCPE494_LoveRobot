@@ -4,6 +4,8 @@ status: accepted
 
 # The Quest finds the Staff Console's PC by one Host Address: typed in the headset or found by UDP Host Discovery
 
+Amended (2026-12-08, spec #538): the Host Address and the Robot Address default to `127.0.0.1`. A **Reset to Default IP** button on the Settings screen sets both typed addresses back to those defaults (Automatic IP in LAN is left as it is). Automatic IP in LAN is off when nothing is saved; a saved choice still wins. The headset Settings screen shows its own IP ("This headset: x.x.x.x"), and the Staff Console is to show this PC's IP and the headset's (#540).
+
 Amended (2026-11-25, [ADR-0027](0027-three-pcs-quest-staff-robot.md)): three PCs. The Host Address is the **Staff PC**'s, the Robot Address the **Robot PC**'s; the Storefront runs on the **Quest PC**.
 
 Amended by [ADR-0024](0024-robot-panel-presets-and-robot-status.md) (2026-11-25): the MG400 is on its own Robot PC. Teleop reads a separate **Robot Address**, not the Host Address; Settings gains a Robot Address field and a Robot line showing whether Robot Status arrived (the Teleop Bridge now replies, which the option "Hub replies to Teleop" below left out); the Robot PC broadcasts its own beacon (role `robot`) and its firewall allows UDP 9000 in, 9001 out and the discovery port out. Where the text below says Teleop reads the Host Address, read Robot Address.
