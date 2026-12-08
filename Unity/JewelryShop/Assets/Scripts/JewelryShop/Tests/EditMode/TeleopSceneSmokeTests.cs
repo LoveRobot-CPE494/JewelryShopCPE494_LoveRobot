@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using JewelryShop.Storefront;
+using JewelryShop.Teleop;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -35,6 +36,21 @@ namespace JewelryShop.Tests
 
         T[] All<T>() where T : Component => _scene.GetRootGameObjects()
             .SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
+
+        // The scene wires both Grip Models into PassthroughController so AR Mode hides them (#358).
+        [Test]
+        public void PassthroughController_InScene_WiresBothGripModels()
+        {
+            var passthrough = All<PassthroughController>().Single();
+            var wired = new SerializedObject(passthrough).FindProperty("_controllerModels");
+            Assert.That(wired, Is.Not.Null, "_controllerModels field (#358)");
+            var models = Enumerable.Range(0, wired.arraySize)
+                .Select(i => wired.GetArrayElementAtIndex(i).objectReferenceValue as GameObject)
+                .ToArray();
+            var expected = All<ControllerGripModel>().Select(m => m.gameObject).ToArray();
+            Assert.That(expected, Has.Length.EqualTo(2), "Left and Right Grip Model in the scene");
+            Assert.That(models, Is.EquivalentTo(expected), "exactly the two Grip Models (#358)");
+        }
 
         // AR Mode shows the Touch Plus model at the grip pose, as in the Storefront (#358).
         [TestCase("Left", true)]

@@ -13,7 +13,7 @@ controller sets it to solid colour alpha 0 and turns `ARCameraManager` on, then 
 `Start Timeout Seconds` (3 s) for the camera subsystem to run. If the camera or manager is unwired,
 no XR loader runs, the session says Unsupported, or the subsystem does not run in time, it puts the
 plain background back and a warning names the reason (`[Passthrough] plain background: ...`).
-Once passthrough is confirmed it hides the `Virtual Floor`; the plain fallback keeps it.
+Once passthrough is confirmed it hides the `Virtual Floor` and both Controller Grip Models (#358); the plain fallback keeps them.
 
 ## Packages
 
@@ -26,7 +26,7 @@ define in `JewelryShop.Teleop.asmdef` turns the AR code on only when AR Foundati
 1. Open the project; confirm Package Manager resolved `Unity OpenXR: Meta` and AR Foundation, and the Console has no compile errors.
 2. Project Settings > XR Plug-in Management > OpenXR, on the **Windows, Mac, Linux** tab (Link) and the **Android** tab (standalone Quest build): enable the Meta Quest feature group with only **Meta Quest: Session**, **Meta Quest: Camera (Passthrough)** and Composition Layers on (passthrough is a composition layer); keep the Oculus Touch Controller profile; XR Simulation off for Link runs.
 3. Teleop scene, XR camera: leave its normal background (skybox or an opaque colour); do **not** set alpha 0 yourself, the controller does that only when passthrough runs. Tracked Pose Driver includes `centerEyePosition [XR HMD]`.
-4. Teleop scene: add `ARCameraManager` to that camera and leave it **disabled**; add an empty object with `PassthroughController`; wire `Xr Camera`, `Camera Manager` and `Virtual Floor` (the Floor's Mesh Renderer). Add an `ARSession` only if you want one (it does not gate passthrough on OpenXR).
+4. Teleop scene: add `ARCameraManager` to that camera and leave it **disabled**; add an empty object with `PassthroughController`; wire `Xr Camera`, `Camera Manager`, `Virtual Floor` (the Floor's Mesh Renderer) and `Controller Models` (the `Grip Model` under each Controller Visual). Add an `ARSession` only if you want one (it does not gate passthrough on OpenXR).
 5. Teleop scene, XR camera: HDR off (done in the scene). The URP asset's 32-bit HDR buffer has no alpha, so it can show black. Keep post-processing off. `Teleop Status Label` is a child of this camera (1 m ahead, 0.2 m below, scale 0.5) so it stays in view.
 6. Do not add any of these to Storefront. Save scenes.
 

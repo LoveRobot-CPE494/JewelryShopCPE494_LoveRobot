@@ -30,6 +30,11 @@ namespace JewelryShop.Teleop
             + "plain fallback. Unwired: it stays visible and a warning says so.")]
         [SerializeField] private Renderer _virtualFloor;
 
+        [Tooltip("The two Grip Models (Left and Right): hidden while passthrough shows the real "
+            + "Controllers, kept in the plain fallback so the operator can see the Controllers. "
+            + "Unwired or empty: they stay visible and a warning says so.")]
+        [SerializeField] private GameObject[] _controllerModels;
+
         [Tooltip("Seconds to wait for the camera subsystem to run before falling back.")]
         [SerializeField] private float _startTimeoutSeconds = 3f;
 
@@ -71,8 +76,7 @@ namespace JewelryShop.Teleop
                 _xrCamera.clearFlags = plainFlags;
                 _xrCamera.backgroundColor = plainColor;
             }
-            else if (_virtualFloor != null) _virtualFloor.enabled = false;
-            else Debug.LogWarning("[Passthrough] virtual floor not wired; it stays visible.", this);
+            else ApplyVisibility(decision, _virtualFloor, _controllerModels, this);
 #endif
             Log(decision);
         }
@@ -84,6 +88,24 @@ namespace JewelryShop.Teleop
         private static bool IsSessionUnsupported() =>
             ARSession.state == ARSessionState.Unsupported;
 #endif
+
+        /// <summary>With passthrough on, hide the virtual floor and the Controller models (#358).</summary>
+        public static void ApplyVisibility(
+            PassthroughDecision decision, Renderer floor, GameObject[] controllerModels, Object context)
+        {
+            if (!decision.IsPassthrough) return;
+
+            if (floor != null) floor.enabled = false;
+            else Debug.LogWarning("[Passthrough] virtual floor not wired; it stays visible.", context);
+
+            if (controllerModels == null || controllerModels.Length == 0)
+            {
+                Debug.LogWarning("[Passthrough] controller models not wired; they stay visible.", context);
+                return;
+            }
+            foreach (var model in controllerModels)
+                if (model != null) model.SetActive(false);
+        }
 
         private static void Log(PassthroughDecision decision)
         {
