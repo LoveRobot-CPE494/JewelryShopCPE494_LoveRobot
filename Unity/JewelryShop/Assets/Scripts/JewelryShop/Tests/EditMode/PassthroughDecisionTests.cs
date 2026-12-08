@@ -56,9 +56,9 @@ namespace JewelryShop.Tests
             Assert.That(d.Reason, Does.Contain("unsupported"));
         }
 
-        // Controller models in AR Mode (#358): hidden only while passthrough is confirmed.
+        // Touch Plus models in AR Mode (#358, #385): hidden only while passthrough is confirmed.
         private static GameObject[] MakeModels() =>
-            new[] { new GameObject("Left Grip"), new GameObject("Right Grip") };
+            new[] { new GameObject("TouchPlus_Left"), new GameObject("TouchPlus_Right") };
 
         private static void DestroyAll(GameObject[] models)
         {
@@ -98,6 +98,22 @@ namespace JewelryShop.Tests
             LogAssert.Expect(LogType.Warning, new Regex("virtual floor not wired"));
             LogAssert.Expect(LogType.Warning, new Regex("controller models not wired"));
             Assert.DoesNotThrow(() => PassthroughController.ApplyVisibility(on, null, null, null));
+        }
+
+        [Test]
+        public void ApplyVisibility_OneModelUnwired_HidesTheOtherAndWarns()
+        {
+            var model = new GameObject("TouchPlus_Left");
+            var on = PassthroughDecision.Confirm(
+                isSubsystemRunning: true, isSessionUnsupported: false);
+            try
+            {
+                LogAssert.Expect(LogType.Warning, new Regex("virtual floor not wired"));
+                LogAssert.Expect(LogType.Warning, new Regex("controller model not wired"));
+                PassthroughController.ApplyVisibility(on, null, new[] { model, null }, null);
+                Assert.That(model.activeSelf, Is.False);
+            }
+            finally { Object.DestroyImmediate(model); }
         }
     }
 }

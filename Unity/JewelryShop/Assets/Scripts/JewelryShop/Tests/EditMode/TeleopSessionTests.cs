@@ -59,6 +59,27 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void Tick_ChosenScale_IsSentWithTheNextEngage()
+        {
+            _session.Scale = 0.25f;
+            Press(Button.Engage);
+
+            Assert.That(_sent[0],
+                Is.EqualTo(TeleopMessages.Engage(HandX, HandY, HandZ, 0f, 0.25f)));
+        }
+
+        [TestCase(1.5f)]
+        [TestCase(0f)]
+        [TestCase(0.3f)]
+        public void Scale_NotOnOffer_IsIgnored(float scale)
+        {
+            _session.Scale = 0.5f;
+            _session.Scale = scale;
+
+            Assert.That(_session.Scale, Is.EqualTo(0.5f));
+        }
+
+        [Test]
         public void Tick_AHeldOverManyFrames_EngagesOnce()
         {
             _frame.IsEngageHeld = true;
@@ -622,6 +643,243 @@ namespace JewelryShop.Tests
             _frame.HasFocus = true;
             Press(Button.Engage);
             Assert.That(_session.IsEngaged, Is.True);
+        }
+
+        // ----- tracking-space jumps (#326) -----
+
+        [Test]
+        public void Tick_RecenteredWhileEngagedAndSucking_EndsWithPumpHoldAndAPulse()
+        {
+            Press(Button.Engage);
+            Hold(Button.Trigger);
+            _sent.Clear();
+            _haptics.Clear();
+            _frame.IsRecentered = true;
+
+            Tick();
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.Recentered));
+            Assert.That(_sent, Is.EqualTo(new[] { s_pumpOff, TeleopMessages.Release }));
+            Assert.That(_haptics, Is.EqualTo(new[] { TeleopHaptic.EngageEnd }));
+        }
+
+        [Test]
+        public void Tick_BoundaryChangedWhileEngaged_EndsWithRelease()
+        {
+            Press(Button.Engage);
+            _sent.Clear();
+            _frame.IsBoundaryChanged = true;
+
+            Tick();
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.BoundaryChanged));
+            Assert.That(_sent, Is.EqualTo(new[] { TeleopMessages.Release }));
+        }
+
+        [Test]
+        public void Tick_RepeatedRecenterEvents_EndOnceAndNeverReEngage()
+        {
+            Press(Button.Engage);
+            _haptics.Clear();
+            _frame.IsRecentered = true;
+
+            Tick();
+            Tick();
+            Tick();
+            _frame.IsRecentered = false;
+            for (var i = 0; i < 10; i++) Tick();
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_haptics, Is.EqualTo(new[] { TeleopHaptic.EngageEnd }));
+            Assert.That(_sent, Has.Exactly(1).StartsWith("{\"type\":\"engage\""));
+        }
+
+        [Test]
+        public void Tick_APressedWithinTheSettleAfterARecenter_IsIgnoredSilently()
+        {
+            _frame.IsRecentered = true;
+            Tick();
+            _frame.IsRecentered = false;
+
+            Press(Button.Engage);   // 0.1 and 0.2 s after: inside the 0.5 s settle
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_sent, Is.Empty);
+            Assert.That(_haptics, Is.Empty);
+        }
+
+        [Test]
+        public void Tick_APressedAfterTheSettle_Engages()
+        {
+            _frame.IsRecentered = true;
+            Tick();
+            _frame.IsRecentered = false;
+            for (var i = 0; i < 5; i++) Tick();   // 0.5 s
+
+            Press(Button.Engage);
+
+            Assert.That(_session.IsEngaged, Is.True);
+        }
+
+        [Test]
+        public void Tick_AHeldThroughTheSettle_IsNotRememberedAndNeedsAFreshPress()
+        {
+            _frame.IsRecentered = true;
+            Tick();
+            _frame.IsRecentered = false;
+
+            Hold(Button.Engage);
+            for (var i = 0; i < 10; i++) Tick();
+            Assert.That(_session.IsEngaged, Is.False);
+
+            Let(Button.Engage);
+            Press(Button.Engage);
+            Assert.That(_session.IsEngaged, Is.True);
+        }
+
+        [Test]
+        public void Tick_EachRecenterEvent_RestartsTheSettle()
+        {
+            _frame.IsRecentered = true;
+            Tick();
+            _frame.IsRecentered = false;
+            for (var i = 0; i < 4; i++) Tick();
+            _frame.IsRecentered = true;
+            Tick();   // a later event of the same recenter, 0.5 s after the first
+            _frame.IsRecentered = false;
+
+            Press(Button.Engage);   // past the first settle, within the second
+
+            Assert.That(_session.IsEngaged, Is.False);
+        }
+
+        [Test]
+        public void Tick_BoundaryChangedWhileNotEngaged_StartsTheSettle()
+        {
+            _frame.IsBoundaryChanged = true;
+            Tick();
+            _frame.IsBoundaryChanged = false;
+
+            Press(Button.Engage);
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public void Tick_PoseDegradedWhileEngaged_SendsNoPoseAndCountsTowardTheGrace()
+        {
+            Press(Button.Engage);
+            _sent.Clear();
+            _frame.IsPoseDegraded = true;
+
+            Tick();
+            Tick();
+            Assert.That(_session.IsEngaged, Is.True, "within the grace");
+            Assert.That(_sent, Is.Empty, "a degraded pose is never sent");
+
+            Tick();
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.TrackingLost));
+        }
+
+        [Test]
+        public void Tick_APressedWhilePoseDegraded_DoesNotEngage()
+        {
+            _frame.IsPoseDegraded = true;
+
+            Press(Button.Engage);
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public void Tick_ControllerMovesExactlyTheLimitInOneFrame_KeepsFollowing()
+        {
+            _frame.X = 0f;   // from 0 the step is exactly the limit, with no rounding
+            Press(Button.Engage);
+            _sent.Clear();
+
+            _frame.X = _session.MaxPoseJump;
+            Tick();
+
+            Assert.That(_session.MaxPoseJump, Is.EqualTo(0.05f), "default 5 cm");
+            Assert.That(_session.IsEngaged, Is.True);
+            Assert.That(_sent, Is.EqualTo(new[] {
+                TeleopMessages.Pose(_session.MaxPoseJump, HandY, HandZ) }));
+        }
+
+        [Test]
+        public void Tick_ControllerMovesPastTheLimitInOneFrame_EndsBeforeThePoseIsSent()
+        {
+            Press(Button.Engage);
+            Hold(Button.Trigger);
+            _sent.Clear();
+            _haptics.Clear();
+
+            _frame.X = HandX + 0.06f;
+            Tick();
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.PoseJump));
+            Assert.That(_sent, Is.EqualTo(new[] { s_pumpOff, TeleopMessages.Release }));
+            Assert.That(_haptics, Is.EqualTo(new[] { TeleopHaptic.EngageEnd }));
+        }
+
+        [Test]
+        public void Tick_JumpAfterUntrackedFrames_IsMeasuredFromTheLastTrackedPose()
+        {
+            Press(Button.Engage);
+            _frame.IsTracked = false;
+            Tick();
+            Tick();
+            _frame.IsTracked = true;
+            _frame.Z = HandZ + 0.06f;   // no allowance for the frames in between
+
+            Tick();
+
+            Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.PoseJump));
+        }
+
+        [Test]
+        public void Tick_SlowMoveOverManyFrames_KeepsFollowing()
+        {
+            Press(Button.Engage);
+
+            for (var i = 0; i < 10; i++)
+            {
+                _frame.Y += 0.04f;
+                Tick();
+            }
+
+            Assert.That(_session.IsEngaged, Is.True);
+        }
+
+        [Test]
+        public void Tick_PoseFarFromBeforeEngage_TheOriginIsNotChecked()
+        {
+            Tick();
+            _frame.X = HandX + 1f;
+
+            Press(Button.Engage);
+
+            Assert.That(_session.IsEngaged, Is.True);
+        }
+
+        [Test]
+        public void Tick_AToggledInTheFrameOfAJump_EndsAndDoesNotReEngage()
+        {
+            Press(Button.Engage);
+            _frame.X = HandX + 0.5f;
+
+            Press(Button.Engage);
+
+            Assert.That(_session.IsEngaged, Is.False);
+            Assert.That(_session.LastEnd, Is.EqualTo(TeleopEndReason.PoseJump));
+            Assert.That(_sent, Has.Exactly(1).StartsWith("{\"type\":\"engage\""));
         }
 
         [Test]

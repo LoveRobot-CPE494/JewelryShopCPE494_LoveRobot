@@ -283,5 +283,76 @@ namespace JewelryShop.Tests
             Assert.That(slot.Reason, Is.EqualTo("later"));
             Assert.That(slot.Submenu, Is.Null);
         }
+
+        // ---- Refresh: slots changed under the open menu (live Robot Status) ----
+
+        private (HandMenu menu, List<HandMenuSlot> slots) LiveMenu()
+        {
+            var slots = new List<HandMenuSlot>
+            {
+                new HandMenuSlot("Left", () => _leftPicks++),
+                new HandMenuSlot("Top", () => _topPicks++),
+                new HandMenuSlot("Right", () => _rightPicks++),
+            };
+            var menu = new HandMenu(slots, HandMenuTuning.Default);
+            menu.Open();
+            return (menu, slots);
+        }
+
+        [Test]
+        public void Refresh_SlotUnderTheStickUnchanged_KeepsTheHighlight()
+        {
+            var (menu, slots) = LiveMenu();
+            menu.Tick(0f, 1f, Dwell);
+            menu.Tick(0f, 1f, 0.01f);
+            slots[0] = new HandMenuSlot("Left (step 2 of 3)", () => { });
+            var version = menu.LevelVersion;
+
+            menu.Refresh();
+            menu.Tick(0f, 0f, 0.016f);
+
+            Assert.That(menu.LevelVersion, Is.Not.EqualTo(version));
+            Assert.That(_topPicks, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Refresh_SlotUnderTheStickChanged_ClearsTheHighlight()
+        {
+            var (menu, slots) = LiveMenu();
+            menu.Tick(0f, 1f, Dwell);
+            menu.Tick(0f, 1f, 0.01f);
+            slots[1] = new HandMenuSlot("Other", () => _rightPicks++);
+
+            menu.Refresh();
+            menu.Tick(0f, 0f, 0.016f);
+
+            Assert.That(menu.Highlighted, Is.EqualTo(-1));
+            Assert.That(_topPicks + _rightPicks, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Refresh_SlotCountChanged_ClearsTheHighlight()
+        {
+            var (menu, slots) = LiveMenu();
+            menu.Tick(0f, 1f, Dwell);
+            menu.Tick(0f, 1f, 0.01f);
+            slots.Add(new HandMenuSlot("Extra", () => { }));
+
+            menu.Refresh();
+
+            Assert.That(menu.Highlighted, Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void Refresh_MidDwell_KeepsTheDwellRunning()
+        {
+            var (menu, _) = LiveMenu();
+            menu.Tick(0f, 1f, Dwell - 0.05f);
+
+            menu.Refresh();
+            menu.Tick(0f, 1f, 0.06f);
+
+            Assert.That(menu.Highlighted, Is.EqualTo(2));
+        }
     }
 }

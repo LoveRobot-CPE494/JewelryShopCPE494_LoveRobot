@@ -32,7 +32,7 @@ namespace JewelryShop.HandMenus
     // Before MG400Teleop (default 0): a stick click in the same frame as Grip opens the menu,
     // and so ends Engage, before Teleop follows the pump; a blow never goes out on an end.
     [DefaultExecutionOrder(-10)]
-    public sealed class RightHandMenuBehaviour : MonoBehaviour, IModeSwitchHost
+    public sealed class RightHandMenuBehaviour : MonoBehaviour, IModeSwitchHost, IHandMenuSource
     {
         [Tooltip("The mode this scene is: Game in the Storefront, Ar in the Teleop scene.")]
         [SerializeField] private AppMode _mode = AppMode.Game;

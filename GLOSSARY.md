@@ -214,6 +214,18 @@ _Avoid_: keymap, hotkeys file, key bindings
 The staff area outside the shop, behind the Staff Door, where the Staff Avatar starts and waits while no Staff Call is being served. Marked in the Staff Console scene by the `Cheryll Room Point` object. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
 _Avoid_: Staff Room, back office, backstage
 
+**Rest Seat**:
+The wooden bench under the pergola in the Staff Rest Area, where the Staff Avatar sits to rest
+_Avoid_: chair, bench (alone), spawn seat
+
+**Seated**:
+The state in which the Staff Avatar sits, on the Rest Seat or on the floor (Floor Sit). Any movement, a jump, a Bow or Answer makes her stand up first; a ringing Staff Call alone does not
+_Avoid_: sitting mode, rest mode
+
+**Floor Sit**:
+The Staff Avatar sitting on the floor where she stands, chosen when she is not near the Rest Seat
+_Avoid_: ground sit, sit anywhere
+
 **Staff Door**:
 The real door at the back of the shop, between the Storefront and the Staff Rest Area. It opens by itself for the Staff Avatar and closes again behind her
 _Avoid_: back door
@@ -342,8 +354,21 @@ The taught place where the arm lets an empty Bow Rod fall
 _Avoid_: trash, discard point
 
 **Transit Z**:
-The height the arm rises to before travelling between taught points, so that nothing it carries clips the bag rim. A Teleop Bridge setting
-_Avoid_: safe height, travel height
+The one height the arm rose to before travelling between taught points. **Retired from `pack`** ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08): `pack` now travels by Planned Paths with a clearance over the Floor Surface. The grid sweep keeps its own `--transit-z`
+_Avoid_: safe height
+
+**Travel Height**:
+The height at which `pack` slides sideways between taught points: the Drop Point's own taught z. A gem is lifted straight up toward it before any sideways move, and the empty arm comes straight down from it ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+Not the grid sweep's Transit Z
+_Avoid_: safe height
+
+**Lift Height**:
+The highest point straight above a Tray Hole the arm may climb to: capped at Travel Height, never below the hover ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+_Avoid_: hover height, safe height
+
+**Pulled-in Point**:
+The point a far Gem Piece is reached and left through: on the gem's own angle around the base, at the Drop Point's distance from it. Carrying, the gem goes straight up from its hole, straight in to this point (pull-in) and straight up to Travel Height before the Planned Path to the Drop Point; empty, the arm comes the same way in reverse (push-out) ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+_Avoid_: waypoint, via point
 
 **Points File**:
 The CSV file on the Robot PC that holds every taught point and whether each Tray Hole and Bow Spot is full. People edit it by hand

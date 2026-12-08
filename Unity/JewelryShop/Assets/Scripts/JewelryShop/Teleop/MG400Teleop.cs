@@ -20,6 +20,7 @@
 // (ADR-0017).
 
 using System;
+using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Text;
 using JewelryShop.Core;
@@ -52,9 +53,23 @@ public class MG400Teleop : MonoBehaviour
     [SerializeField, Range(0, TeleopSession.MaxTrackingGraceFrames)]
     private int _trackingGraceFrames = 2;
 
+    [Tooltip("The farthest the right Controller may move in one frame while Engaged (metres); "
+        + "farther ends Engage before the pose is sent. Tune on the headset (#326).")]
+    [SerializeField, Range(0.01f, 0.3f)]
+    private float _maxPoseJump = 0.05f;
+
+    [Tooltip("Seconds A is refused after a recenter or a boundary change; each new event "
+        + "restarts it (#326).")]
+    [SerializeField, Range(0f, 2f)]
+    private float _recenterSettleSeconds = 0.5f;
+
     [Tooltip("The right Hand Menu in this scene: opening it ends Engage; its Home slot sends "
         + "Home; leaving AR Mode ends Engage first. Empty = the one found in the scene.")]
     [SerializeField] private RightHandMenuBehaviour _rightHandMenu;
+
+    [Tooltip("The left Hand Menu (the Robot Panel) in this scene: opening it ends Engage; its "
+        + "commands go to the Robot Address on 9000. Empty = the one found in the scene.")]
+    [SerializeField] private LeftHandMenuBehaviour _leftHandMenu;
 
     [Header("Thumbstick ขึ้น-ลง")]
     [Tooltip("ความเร็วขึ้น-ลงเมื่อดัน Thumbstick สุด (เมตร/วินาที ของ Controller)")]
@@ -94,6 +109,9 @@ public class MG400Teleop : MonoBehaviour
     Shortcuts shortcuts;
     private bool _hasFocus = true;
     private bool _hasSeenController;   // a real right Controller, at any time
+    private readonly List<XRInputSubsystem> _inputSubsystems = new List<XRInputSubsystem>();
+    private bool _isRecentered, _isBoundaryChanged;   // latched until the next ReadFrame
+    private bool _hasWarnedNoInputSubsystem;
     string status = "";
 
     void Awake()
@@ -120,6 +138,40 @@ public class MG400Teleop : MonoBehaviour
         shortcuts.Teleop.Enable();
     }
 
+    // The relative mapping carries a tracking-space shift to the arm, so a recenter (several
+    // events per recenter) or a boundary change ends Engage. Retried from Update until the XR
+    // input subsystem is up.
+    private void SubscribeTrackingSpace()
+    {
+        if (_inputSubsystems.Count > 0) return;
+        SubsystemManager.GetSubsystems(_inputSubsystems);
+        foreach (var subsystem in _inputSubsystems)
+        {
+            subsystem.trackingOriginUpdated += OnTrackingOriginUpdated;
+            subsystem.boundaryChanged += OnBoundaryChanged;
+        }
+        if (_inputSubsystems.Count == 0 && !_hasWarnedNoInputSubsystem && !Application.isEditor)
+        {
+            _hasWarnedNoInputSubsystem = true;
+            Debug.LogWarning("[MG400] no XR input subsystem yet: a recenter or boundary change "
+                + "cannot end Engage until it starts (the pose-jump limit still applies).", this);
+        }
+    }
+
+    private void UnsubscribeTrackingSpace()
+    {
+        foreach (var subsystem in _inputSubsystems)
+        {
+            subsystem.trackingOriginUpdated -= OnTrackingOriginUpdated;
+            subsystem.boundaryChanged -= OnBoundaryChanged;
+        }
+        _inputSubsystems.Clear();
+    }
+
+    private void OnTrackingOriginUpdated(XRInputSubsystem subsystem) => _isRecentered = true;
+
+    private void OnBoundaryChanged(XRInputSubsystem subsystem) => _isBoundaryChanged = true;
+
     void Start()
     {
         if (hostAddressConfig == null)
@@ -129,6 +181,36 @@ public class MG400Teleop : MonoBehaviour
         discovery.Refresh(Time.realtimeSinceStartupAsDouble);
         Retarget();
         WireHandMenu();
+        WireLeftHandMenu();
+    }
+
+    private void WireLeftHandMenu()
+    {
+        if (_leftHandMenu == null)
+            _leftHandMenu = FindFirstObjectByType<LeftHandMenuBehaviour>();
+        if (_leftHandMenu == null || _leftHandMenu.Menu == null)
+        {
+            Debug.LogWarning("[MG400] no left Hand Menu (Robot Panel): its commands are not "
+                + "sent and opening it will not end Engage.", this);
+            return;
+        }
+        _leftHandMenu.Menu.Opened += _session.MenuOpened;
+        _leftHandMenu.Menu.Closed += OnLeftMenuClosed;
+        _leftHandMenu.CommandRequested += SendBytes;
+        if (_leftHandMenu.Menu.IsOpen) _session.MenuOpened();
+    }
+
+    // Closing one menu while the other is still open keeps Engage waiting.
+    private void OnLeftMenuClosed()
+    {
+        if (_rightHandMenu == null || _rightHandMenu.Menu == null || !_rightHandMenu.Menu.IsOpen)
+            _session.MenuClosed();
+    }
+
+    private void OnRightMenuClosed()
+    {
+        if (_leftHandMenu == null || _leftHandMenu.Menu == null || !_leftHandMenu.Menu.IsOpen)
+            _session.MenuClosed();
     }
 
     private void WireHandMenu()
@@ -142,7 +224,7 @@ public class MG400Teleop : MonoBehaviour
             return;
         }
         _rightHandMenu.Menu.Opened += _session.MenuOpened;
-        _rightHandMenu.Menu.Closed += _session.MenuClosed;
+        _rightHandMenu.Menu.Closed += OnRightMenuClosed;
         _rightHandMenu.HomeSelected += _session.Home;
         _rightHandMenu.SwitchRequested += OnSwitchRequested;
         if (_rightHandMenu.Menu.IsOpen) _session.MenuOpened();
@@ -190,9 +272,15 @@ public class MG400Teleop : MonoBehaviour
         if (!right.isValid) right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         if (!_head.isValid) _head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
 
+        SubscribeTrackingSpace();
         _session.TrackingGraceFrames = _trackingGraceFrames;
+        _session.MaxPoseJump = _maxPoseJump;
+        _session.RecenterSettleSeconds = _recenterSettleSeconds;
         _session.PoseHz = sendHz;
         _session.NudgeSpeed = thumbstickSpeed;
+        // The Robot Panel's pick, for the next Engage; 1x without a left Hand Menu.
+        if (_leftHandMenu != null && _leftHandMenu.Choices != null)
+            _session.Scale = _leftHandMenu.Choices.Scale;
         _session.Tick(ReadFrame());
 
         SetStatus(Describe());
@@ -212,7 +300,11 @@ public class MG400Teleop : MonoBehaviour
             StickY = Stick(),
             IsUserPresent = IsUserPresent(),
             HasFocus = HasFocus(),
+            IsRecentered = _isRecentered,
+            IsBoundaryChanged = _isBoundaryChanged,
+            IsPoseDegraded = IsPoseDegraded(),
         };
+        _isRecentered = _isBoundaryChanged = false;
         if (IsTracked() && TryGetPosition(out var pos))
         {
             frame.IsTracked = true;
@@ -253,6 +345,18 @@ public class MG400Teleop : MonoBehaviour
                 return tracked.isTracked.isPressed;
             }
         return Application.isEditor && !_hasSeenController;
+    }
+
+    // Tracked, yet missing the Position or the Rotation bit: the pose is not trustworthy.
+    private bool IsPoseDegraded()
+    {
+        const InputTrackingState fullPose =
+            InputTrackingState.Position | InputTrackingState.Rotation;
+        foreach (var control in shortcuts.Teleop.Position.controls)
+            if (!IsSimulated(control) && control.device is TrackedDevice tracked)
+                return ((InputTrackingState)tracked.trackingState.ReadValue() & fullPose)
+                    != fullPose;
+        return false;   // no real Controller: IsTracked decides
     }
 
     // Not reported by every headset: then the headset counts as worn.
@@ -331,12 +435,13 @@ public class MG400Teleop : MonoBehaviour
         status = s;
     }
 
-    void Send(string json)
+    void Send(string json) => SendBytes(Encoding.UTF8.GetBytes(json));
+
+    void SendBytes(byte[] bytes)
     {
         if (udp == null) return;   // no valid Robot Address (warned once in Retarget)
         try
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(json);
             udp.Send(bytes, bytes.Length);
             sendTracker.MarkSent(Clock());
         }
@@ -356,6 +461,8 @@ public class MG400Teleop : MonoBehaviour
 
     void OnDisable()
     {
+        UnsubscribeTrackingSpace();
+        _isRecentered = _isBoundaryChanged = false;   // no stale settle on re-enable
         _session.Interrupt();   // an A still held on re-enable must be pressed again
     }
 
@@ -364,9 +471,15 @@ public class MG400Teleop : MonoBehaviour
         if (_rightHandMenu != null && _rightHandMenu.Menu != null)
         {
             _rightHandMenu.Menu.Opened -= _session.MenuOpened;
-            _rightHandMenu.Menu.Closed -= _session.MenuClosed;
+            _rightHandMenu.Menu.Closed -= OnRightMenuClosed;
             _rightHandMenu.HomeSelected -= _session.Home;
             _rightHandMenu.SwitchRequested -= OnSwitchRequested;
+        }
+        if (_leftHandMenu != null && _leftHandMenu.Menu != null)
+        {
+            _leftHandMenu.Menu.Opened -= _session.MenuOpened;
+            _leftHandMenu.Menu.Closed -= OnLeftMenuClosed;
+            _leftHandMenu.CommandRequested -= SendBytes;
         }
         udp?.Close();
         discovery?.Dispose();

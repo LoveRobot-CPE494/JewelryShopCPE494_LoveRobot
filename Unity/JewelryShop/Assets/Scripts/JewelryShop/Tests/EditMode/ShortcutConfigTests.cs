@@ -135,6 +135,12 @@ namespace JewelryShop.Tests
             "<XRController>{RightHand}/{Primary2DAxis}|XR")]
         [TestCase("Teleop", "HandMenuToggle",
             "<Keyboard>/b|Keyboard&Mouse,<XRController>{RightHand}/{Primary2DAxisClick}|XR")]
+        [TestCase("Teleop", "LeftHandMenuToggle",
+            "<Keyboard>/v|Keyboard&Mouse,<XRController>{LeftHand}/{Primary2DAxisClick}|XR")]
+        [TestCase("Teleop", "LeftHandMenuStick",
+            "<Keyboard>/numpad8|Keyboard&Mouse,<Keyboard>/numpad2|Keyboard&Mouse," +
+            "<Keyboard>/numpad4|Keyboard&Mouse,<Keyboard>/numpad6|Keyboard&Mouse," +
+            "<XRController>{LeftHand}/{Primary2DAxis}|XR")]
         [TestCase("Controller Model", "Left Grip Position",
             "<XRController>{LeftHand}/devicePosition|XR")]
         [TestCase("Controller Model", "Left Grip Rotation",
@@ -162,7 +168,7 @@ namespace JewelryShop.Tests
         }
 
         [TestCase("Storefront", 10)]
-        [TestCase("Teleop", 9)]
+        [TestCase("Teleop", 11)]
         [TestCase("Controller Model", 6)]
         public void SceneMap_HasNoOtherActions(string map, int count)
         {
