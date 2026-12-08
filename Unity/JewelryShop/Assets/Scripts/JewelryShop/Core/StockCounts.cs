@@ -15,6 +15,33 @@ namespace JewelryShop.Core
         private readonly Dictionary<GemKey, int> _storedStockCounts = new Dictionary<GemKey, int>();
         private Dictionary<int, bool> _holes; // null until a status carrying holes has arrived
 
+        private Dictionary<GemKey, List<int>> _holesByGem; // null until a status carried hole_gems
+
+        /// <summary>Replaces the latest <c>hole_gems</c> (hole id to Gem name such as
+        /// "Round Red"). From then on a Gem's Tray Holes are the ids named for it; names that do
+        /// not parse are ignored. An empty map counts as arrived.</summary>
+        public void SetHoleGems(IReadOnlyDictionary<int, string> holeGems)
+        {
+            var map = new Dictionary<GemKey, List<int>>();
+            foreach (var hole in holeGems)
+            {
+                if (!GemKey.TryParse(hole.Value, out var key)) continue;
+                if (!map.TryGetValue(key, out var ids)) map[key] = ids = new List<int>();
+                ids.Add(hole.Key);
+            }
+            foreach (var ids in map.Values) ids.Sort();
+            _holesByGem = map;
+        }
+
+        /// <summary>The Tray Hole ids of a Gem: the ones Robot Status named for it once
+        /// <c>hole_gems</c> arrived (none if no hole names it), else
+        /// <paramref name="catalogHoles"/>.</summary>
+        public IReadOnlyList<int> HolesOf(GemKey key, IReadOnlyList<int> catalogHoles)
+        {
+            if (_holesByGem == null) return catalogHoles;
+            return _holesByGem.TryGetValue(key, out var ids) ? ids : Array.Empty<int>();
+        }
+
         /// <summary>True once a Robot Status with <c>holes</c> has arrived.</summary>
         public bool HasStatus => _holes != null;
 
@@ -39,7 +66,7 @@ namespace JewelryShop.Core
             }
             int count = 0;
             var seen = new HashSet<int>();
-            foreach (var id in FullHoles(gemHoles))
+            foreach (var id in FullHoles(HolesOf(key, gemHoles)))
                 if (seen.Add(id)) count++;
             return count;
         }
@@ -68,7 +95,7 @@ namespace JewelryShop.Core
             foreach (var line in order.Lines)
             {
                 int pick = -1;
-                foreach (var id in FullHoles(holesOf(line.Key)))
+                foreach (var id in FullHoles(HolesOf(line.Key, holesOf(line.Key))))
                     if (!taken.Contains(id)) { pick = id; break; }
                 if (pick < 0) return false;
                 taken.Add(pick);

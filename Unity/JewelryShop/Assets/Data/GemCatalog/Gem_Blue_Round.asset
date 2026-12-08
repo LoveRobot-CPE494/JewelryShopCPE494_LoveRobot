@@ -21,7 +21,8 @@ MonoBehaviour:
   _priceBaht: 38500
   _startingStockCount: 2
   _trayHoleIds:
-  - 2
+  - 8
+  - 7
   _colorQuality: Deep blue
   _colorGrade: 
   _cutGrade: 

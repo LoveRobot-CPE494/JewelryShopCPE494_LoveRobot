@@ -20,8 +20,7 @@ MonoBehaviour:
   _origin: Brazil
   _priceBaht: 2900
   _startingStockCount: 2
-  _trayHoleIds:
-  - 8
+  _trayHoleIds: []
   _colorQuality: Golden orange
   _colorGrade: 
   _cutGrade: 

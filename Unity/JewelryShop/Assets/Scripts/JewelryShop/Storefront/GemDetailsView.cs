@@ -22,6 +22,8 @@ namespace JewelryShop.Storefront
         [Tooltip("Species · Mohs · Treatment · origin.")]
         [SerializeField] private TMP_Text _info;
         [SerializeField] private TMP_Text _price;
+        [Tooltip("The \"In stock: N\" line; empty = no stock line, with a warning.")]
+        [SerializeField] private TMP_Text _stock;
         [Tooltip("Rows, dots and Grade Tags are built under this rect at run time. Its top-left "
             + "corner is where the first row starts; it is as wide as the panel's content.")]
         [SerializeField] private RectTransform _rows;
@@ -123,6 +125,14 @@ namespace JewelryShop.Storefront
                 1f - baseHeightUnits * 0.5f / heightUnits);
         }
 
+        /// <summary>Draws the "In stock: N" line; cheap when the text is unchanged.</summary>
+        public void ShowStock(int stockCount)
+        {
+            var text = OrderFeedback.InStockText(stockCount);
+            if (_stock == null) Warn("stock");
+            else if (_stock.text != text) _stock.text = text;
+        }
+
         private void Set(TMP_Text text, string value, string name)
         {
             if (text == null) Warn(name);
@@ -146,6 +156,7 @@ namespace JewelryShop.Storefront
                 _headline.textWrappingMode = TextWrappingModes.Normal; // a long Gem name wraps
             }
             if (_price != null) _price.fontSize = head;
+            if (_stock != null) _stock.fontSize = body;
             if (_info != null)
             {
                 _info.fontSize = body;
@@ -158,6 +169,7 @@ namespace JewelryShop.Storefront
             if (_headline != null) _headline.color = GemDetailsPalette.Text;
             if (_price != null) _price.color = GemDetailsPalette.Text;
             if (_info != null) _info.color = GemDetailsPalette.Secondary;
+            if (_stock != null) _stock.color = GemDetailsPalette.Secondary;
             if (_priceBorder != null) _priceBorder.color = GemDetailsPalette.Amber;
             if (_ground == null) { Warn("ground"); return; }
             var ground = GemDetailsPalette.Ground;
