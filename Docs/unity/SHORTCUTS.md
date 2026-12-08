@@ -56,12 +56,15 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 |---|---|---|
 | Grip | G [Keyboard] | GripButton [RightHand XR Controller] |
 | Trigger | T [Keyboard] | TriggerButton [RightHand XR Controller] |
-| Home | H [Keyboard] | primaryButton [RightHand XR Controller] |
+| Home | H [Keyboard] | - |
 | Stop | Space [Keyboard] | secondaryButton [RightHand XR Controller] |
 | UpDown | RF (F, R) | - |
 | StickNudge | - | Primary2DAxis [RightHand XR Controller] |
 | Position | - | devicePosition [RightHand XR Controller] |
 | HandMenuToggle | B [Keyboard] | Primary2DAxisClick [RightHand XR Controller] |
+| Engage | E [Keyboard] | primaryButton [RightHand XR Controller] |
+| LeftHandMenuToggle | V [Keyboard] | Primary2DAxisClick [LeftHand XR Controller] |
+| LeftHandMenuStick | Numpad (Numpad 8, Numpad 2, Numpad 4, Numpad 6) | Primary2DAxis [LeftHand XR Controller] |
 
 ## Controller Model
 

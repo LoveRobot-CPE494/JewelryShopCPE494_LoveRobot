@@ -8,7 +8,7 @@ Shader "JewelryShop/GemPanelGlass"
     {
         [PerRendererData] _MainTex ("Sprite", 2D) = "white" {}
         _Color ("Tint", Color) = (1, 1, 1, 1)
-        _TintAmount ("Tint Amount", Range(0, 1)) = 0.6
+        _TintAmount ("Tint Amount", Range(0, 1)) = 0.9
         _BlurRadius ("Blur Radius (screen UV)", Range(0, 0.05)) = 0.015
 
         _StencilComp ("Stencil Comparison", Float) = 8

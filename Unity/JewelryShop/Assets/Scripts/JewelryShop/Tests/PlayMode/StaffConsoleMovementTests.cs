@@ -4,6 +4,7 @@ using JewelryShop.Core;
 using JewelryShop.StaffConsole;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
@@ -50,6 +51,7 @@ namespace JewelryShop.Tests
         public void TearDown()
         {
             Hold(); // release held keys before the device goes
+            if (_navMesh.valid) NavMesh.RemoveNavMeshData(_navMesh);
             InputSystem.onAfterUpdate -= _keyboard.MakeCurrent;
             InputSystem.RemoveDevice(_keyboard);
             InputSystem.settings.backgroundBehavior = _originalBackgroundBehavior;
@@ -1494,6 +1496,79 @@ namespace JewelryShop.Tests
 #else
             return AddCheryll(Vector3.up * CameraSpawnHeightMeters);
 #endif
+        }
+
+        // Run-to-point (#512): a NavMesh in memory over the test floor.
+        private NavMeshDataInstance _navMesh;
+
+        private void AddNavMesh()
+        {
+            var sources = new System.Collections.Generic.List<NavMeshBuildSource>
+            {
+                new NavMeshBuildSource
+                {
+                    shape = NavMeshBuildSourceShape.Box,
+                    size = new Vector3(20f, 1f, 20f),
+                    transform = Matrix4x4.TRS(new Vector3(0f, -0.5f, 0f), Quaternion.identity,
+                        Vector3.one),
+                    area = 0,
+                },
+            };
+            var data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0), sources,
+                new Bounds(Vector3.zero, new Vector3(40f, 10f, 40f)), Vector3.zero,
+                Quaternion.identity);
+            _navMesh = NavMesh.AddNavMeshData(data);
+        }
+
+        [UnityTest]
+        public IEnumerator RunTo_ReachablePoint_RunsThereWithTheRunGait()
+        {
+            AddFloor();
+            AddNavMesh();
+            var cheryll = AddCheryll(Vector3.up * 0.05f);
+            yield return Wait(0.2f);
+
+            Assert.That(_movement.TryRunTo(new Vector3(0f, 0f, 5f)), Is.True);
+            yield return Wait(0.8f);
+            Assert.That(_movement.RunBlend, Is.GreaterThan(0.95f));
+            yield return Wait(3f);
+
+            Assert.That(cheryll.position.z, Is.InRange(4.5f, 5.3f));
+        }
+
+        [UnityTest]
+        public IEnumerator RunTo_UnreachablePoint_ReportsNoRoute()
+        {
+            AddFloor();
+            AddNavMesh();
+            var cheryll = AddCheryll(Vector3.up * 0.05f);
+            yield return Wait(0.2f);
+
+            Assert.That(_movement.TryRunTo(new Vector3(0f, 0f, 60f)), Is.False);
+            yield return Wait(0.5f);
+
+            Assert.That(cheryll.position.z, Is.LessThan(0.1f), "she did not start");
+        }
+
+        [UnityTest]
+        public IEnumerator RunTo_MovementInput_CancelsTheRun()
+        {
+            AddFloor();
+            AddNavMesh();
+            var cheryll = AddCheryll(Vector3.up * 0.05f);
+            yield return Wait(0.2f);
+            Assert.That(_movement.TryRunTo(new Vector3(0f, 0f, 9f)), Is.True);
+            yield return Wait(0.5f);
+
+            Hold(Key.A);
+            yield return Wait(0.2f);
+            Hold();
+            yield return Wait(0.5f); // momentum runs out
+            var cancelledAtZ = cheryll.position.z;
+            yield return Wait(1f);
+
+            Assert.That(cheryll.position.z, Is.EqualTo(cancelledAtZ).Within(0.05f));
+            Assert.That(cheryll.position.x, Is.LessThan(-0.05f), "A moved her sideways");
         }
 
         private Transform AddCheryll(Vector3 position,

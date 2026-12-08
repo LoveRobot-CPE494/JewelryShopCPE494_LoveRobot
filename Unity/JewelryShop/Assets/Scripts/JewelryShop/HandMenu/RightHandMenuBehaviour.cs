@@ -29,7 +29,10 @@ namespace JewelryShop.HandMenus
     /// each scene starts clean. Reads the stick click and stick from the Shortcut Config, feeds
     /// the <see cref="HandMenu"/> model and loads the other scene. The view only draws the model.
     /// </summary>
-    public sealed class RightHandMenuBehaviour : MonoBehaviour, IModeSwitchHost
+    // Before MG400Teleop (default 0): a stick click in the same frame as Grip opens the menu,
+    // and so ends Engage, before Teleop follows the pump; a blow never goes out on an end.
+    [DefaultExecutionOrder(-10)]
+    public sealed class RightHandMenuBehaviour : MonoBehaviour, IModeSwitchHost, IHandMenuSource
     {
         [Tooltip("The mode this scene is: Game in the Storefront, Ar in the Teleop scene.")]
         [SerializeField] private AppMode _mode = AppMode.Game;
@@ -49,6 +52,15 @@ namespace JewelryShop.HandMenus
         /// <summary>The menu model: subscribe to its Opened and Closed (Teleop, 019-03).</summary>
         public HandMenu Menu { get; private set; }
 
+        /// <summary>
+        /// Raised with the other mode when its slot is selected, before the switch acts on it, so
+        /// Teleop ends Engage before the scene goes (ADR-0026).
+        /// </summary>
+        public event Action<AppMode> SwitchRequested;
+
+        /// <summary>The Home slot was selected (AR Mode only).</summary>
+        public event Action HomeSelected;
+
         /// <summary>The mode this scene is.</summary>
         public AppMode Mode => _mode;
 
@@ -58,7 +70,8 @@ namespace JewelryShop.HandMenus
             _switcher.ShutdownTimedOut += OnShutdownTimedOut;
             _switcher.LoadFailed += OnLoadFailed;
             Menu = new HandMenu(
-                RightHandMenu.Build(_mode, _switcher.Request), _tuning.ToTuning());
+                RightHandMenu.Build(_mode, RequestSwitch, () => HomeSelected?.Invoke()),
+                _tuning.ToTuning());
             _shortcuts = new Shortcuts();
 #if !UNITY_EDITOR
             // The keyboard bindings are for testing in the Editor only.
@@ -72,8 +85,8 @@ namespace JewelryShop.HandMenus
         }
 
         // This scene's map: the Storefront has its own stick action. The Teleop map has none: the
-        // menu reads StickNudge, the same physical right stick. shortcut: 019-03 decides whether
-        // StickNudge (Z nudge) is suppressed while the menu is open.
+        // menu reads StickNudge, the same physical right stick. Opening the menu ends Engage and
+        // Engage waits for it to close, so the Z nudge never moves the arm while it is open.
         private void PickActions()
         {
             if (_mode == AppMode.Game)
@@ -86,6 +99,12 @@ namespace JewelryShop.HandMenus
                 _toggle = _shortcuts.Teleop.HandMenuToggle;
                 _stick = _shortcuts.Teleop.StickNudge;
             }
+        }
+
+        private void RequestSwitch(AppMode target)
+        {
+            if (target != _mode) SwitchRequested?.Invoke(target);
+            _switcher.Request(target);
         }
 
         private void OnShutdownTimedOut() => Debug.LogWarning("RightHandMenuBehaviour: the Staff "

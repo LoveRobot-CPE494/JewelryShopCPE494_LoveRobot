@@ -125,7 +125,7 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
-        public IEnumerator Open_GroundNoGlassMaterial_NavyAtEightyEightPercent()
+        public IEnumerator Open_GroundNoGlassMaterial_NavyAtNinetyFivePercent()
         {
             Build();
             var ground = new GameObject("ground", typeof(Image)).GetComponent<Image>();
@@ -135,10 +135,10 @@ namespace JewelryShop.Tests
             Open();
             yield return null;
 
-            Assert.That(ground.color.a, Is.EqualTo(0.88f).Within(1e-3f));
-            Assert.That(ground.color.r, Is.EqualTo(0x0E / 255f).Within(1e-3f));
-            Assert.That(ground.color.g, Is.EqualTo(0x1B / 255f).Within(1e-3f));
-            Assert.That(ground.color.b, Is.EqualTo(0x2B / 255f).Within(1e-3f));
+            Assert.That(ground.color.a, Is.EqualTo(0.95f).Within(1e-3f));
+            Assert.That(ground.color.r, Is.EqualTo(0x0A / 255f).Within(1e-3f));
+            Assert.That(ground.color.g, Is.EqualTo(0x16 / 255f).Within(1e-3f));
+            Assert.That(ground.color.b, Is.EqualTo(0x28 / 255f).Within(1e-3f));
         }
 
         // The glass blurs the camera's Opaque Texture, which is on only while the panel shows.
@@ -417,6 +417,79 @@ namespace JewelryShop.Tests
 
             Assert.That(fallback.text, Does.StartWith("0.5 ct Diamond\n"));
             Assert.That(fallback.text, Does.Contain("Color: F · Colorless"));
+        }
+
+        // A companion panel (#503) reads the side, anchor and offset the panel is placed with.
+        [UnityTest]
+        public IEnumerator Shown_SideSwitchAndGemMove_ReportedSideFlipsAndAnchorFollowsGem()
+        {
+            Build();
+            // Neither the grab nor gravity moves the Gem, so the test sets where it is.
+            var grab = _gem.GetComponent<XRGrabInteractable>();
+            grab.trackPosition = false;
+            grab.trackRotation = false;
+            _gem.GetComponent<Rigidbody>().isKinematic = true;
+            yield return null;
+            Open();
+            MoveGem(new Vector3(1f, 2f, 3f));
+            yield return null;
+
+            Assert.That(_details.IsShown, Is.True);
+            Assert.That(_details.IsOnRight, Is.False);
+            Assert.That(_details.Anchor, Is.EqualTo(new Vector3(1f, 2f, 3f)));
+            Assert.That(_details.Right, Is.EqualTo(Vector3.right));
+            Assert.That(_details.SideOffsetM, Is.GreaterThan(0f));
+            Assert.That(_details.SideFadeAlpha, Is.EqualTo(1f));
+
+            Set(_details, "_isRequestedRight", true);
+            for (int i = 0; i < 120 && !_details.IsOnRight; i++) yield return null;
+            MoveGem(new Vector3(-1f, 2f, 0f));
+            yield return null;
+
+            Assert.That(_details.IsOnRight, Is.True);
+            Assert.That(_details.Anchor, Is.EqualTo(new Vector3(-1f, 2f, 0f)));
+        }
+
+        // Moves the body too, so physics does not put the Gem back where it was.
+        private void MoveGem(Vector3 position)
+        {
+            _gem.GetComponent<Rigidbody>().position = position;
+            _gem.transform.position = position;
+        }
+
+        [UnityTest]
+        public IEnumerator Closed_AfterShown_ExposedValuesAreCleared()
+        {
+            Build();
+            yield return null;
+            Open();
+            yield return null;
+            Close();
+            yield return null;
+
+            Assert.That(_details.IsShown, Is.False);
+            Assert.That(_details.IsOnRight, Is.False);
+            Assert.That(_details.Anchor, Is.EqualTo(Vector3.zero));
+            Assert.That(_details.Right, Is.EqualTo(Vector3.zero));
+            Assert.That(_details.SideOffsetM, Is.EqualTo(0f));
+            Assert.That(_details.SideFadeAlpha, Is.EqualTo(0f));
+        }
+
+        [UnityTest]
+        public IEnumerator Disabled_WhileShown_ExposedValuesAreCleared()
+        {
+            Build();
+            yield return null;
+            Open();
+            yield return null;
+            _details.enabled = false;
+
+            Assert.That(_details.IsShown, Is.False);
+            Assert.That(_details.IsOnRight, Is.False);
+            Assert.That(_details.Anchor, Is.EqualTo(Vector3.zero));
+            Assert.That(_details.Right, Is.EqualTo(Vector3.zero));
+            Assert.That(_details.SideOffsetM, Is.EqualTo(0f));
+            Assert.That(_details.SideFadeAlpha, Is.EqualTo(0f));
         }
 
         private void Open()

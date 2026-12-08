@@ -54,6 +54,29 @@ def _now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def read_pose(
+    arm: Arm, sleep: Callable[[float], None] = time.sleep
+) -> tuple[float, float, float, float] | str:
+    """Return the mean pose of `SAMPLES` readings, or the reason it was refused (a string)."""
+    readings = []
+    for index in range(SAMPLES):
+        if index:
+            sleep(SAMPLE_GAP_S)
+        try:
+            pose = arm.get_pose()
+        except Exception as error:  # noqa: BLE001 - shown to the operator
+            logger.warning("[pose] read failed: %s", error)
+            return f"rejected: pose read failed: {error}"
+        if pose is None or len(pose) < 4:
+            return "rejected: the arm gave no pose"
+        readings.append(tuple(float(v) for v in pose[:4]))
+    spread = max(math.dist(a[:3], b[:3]) for a, b in itertools.combinations(readings, 2))
+    if spread >= MAX_SPREAD_MM:
+        return f"rejected: hold still (readings spread {spread:.2f} mm)"
+    x, y, z, r = (sum(column) / SAMPLES for column in zip(*readings, strict=True))
+    return x, y, z, r
+
+
 class MapRecorder:
     """Marks points on the arm and keeps the map file up to date."""
 
@@ -156,24 +179,7 @@ class MapRecorder:
         return f"undid last {kind} point; {self._summary()}"
 
     def _read(self) -> tuple[float, float, float, float] | str:
-        """Return the mean pose of the readings, or the reason it was refused."""
-        readings = []
-        for index in range(SAMPLES):
-            if index:
-                self._sleep(SAMPLE_GAP_S)
-            try:
-                pose = self._arm.get_pose()
-            except Exception as error:  # noqa: BLE001 - shown to the operator
-                logger.warning("[record] pose read failed: %s", error)
-                return f"rejected: pose read failed: {error}"
-            if pose is None or len(pose) < 4:
-                return "rejected: the arm gave no pose"
-            readings.append(tuple(float(v) for v in pose[:4]))
-        spread = max(math.dist(a[:3], b[:3]) for a, b in itertools.combinations(readings, 2))
-        if spread >= MAX_SPREAD_MM:
-            return f"rejected: hold still (readings spread {spread:.2f} mm)"
-        x, y, z, r = (sum(column) / SAMPLES for column in zip(*readings, strict=True))
-        return x, y, z, r
+        return read_pose(self._arm, self._sleep)
 
     def _mark(self, kind: str) -> str:
         pose = self._read()

@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using JewelryShop.Storefront;
+using JewelryShop.Teleop;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -35,6 +36,31 @@ namespace JewelryShop.Tests
 
         T[] All<T>() where T : Component => _scene.GetRootGameObjects()
             .SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
+
+        // #385 asks for this wiring check; the hide itself runs only on the headset. The Grip
+        // Models must stay active: Teleop reads the grip pose they track.
+        [Test]
+        public void PassthroughController_InScene_WiresOnlyTheTouchPlusModels()
+        {
+            var passthrough = All<PassthroughController>().Single();
+            var wired = new SerializedObject(passthrough).FindProperty("_controllerModels");
+            Assert.That(wired, Is.Not.Null, "_controllerModels field (#358)");
+            var models = Enumerable.Range(0, wired.arraySize)
+                .Select(i => wired.GetArrayElementAtIndex(i).objectReferenceValue as GameObject)
+                .ToArray();
+            Assert.That(models, Has.Length.EqualTo(2), "two Touch Plus models wired (#385)");
+            foreach (var hand in new[] { "Left", "Right" })
+            {
+                var grip = All<ControllerGripModel>().Single(
+                    m => m.transform.parent.name == hand + " Controller Visual");
+                Assert.That(grip.gameObject.activeSelf && grip.enabled, Is.True,
+                    hand + " Grip Model active and enabled (#385)");
+                var touchPlus = grip.transform.Find("TouchPlus_" + hand);
+                Assert.That(models, Does.Contain(touchPlus.gameObject), hand + " Touch Plus wired");
+                Assert.That(touchPlus.gameObject.activeSelf, Is.True,
+                    hand + " Touch Plus active in the scene; hidden only at runtime");
+            }
+        }
 
         // AR Mode shows the Touch Plus model at the grip pose, as in the Storefront (#358).
         [TestCase("Left", true)]

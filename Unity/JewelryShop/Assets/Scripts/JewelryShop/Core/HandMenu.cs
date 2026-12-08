@@ -88,6 +88,8 @@ namespace JewelryShop.Core
         private readonly IReadOnlyList<HandMenuSlot> _root;
         private int _candidate = -1;
         private float _heldSeconds;
+        private string _stickLabel;   // the label under the stick, to spot a slot that changed
+        private int _shownCount;      // SlotCount when the level was last shown
 
         public HandMenu(IReadOnlyList<HandMenuSlot> root, HandMenuTuning tuning)
         {
@@ -145,6 +147,21 @@ namespace JewelryShop.Core
             Closed?.Invoke();
         }
 
+        /// <summary>
+        /// The slots of the shown levels changed under the menu (live Robot Status): the view
+        /// redraws. The stick keeps its dwell and highlight while the slot under it is still the
+        /// same (same count, same label); otherwise it starts over, so no stale highlight picks a
+        /// slot that moved.
+        /// </summary>
+        public void Refresh()
+        {
+            var under = Highlighted >= 0 ? Highlighted : _candidate;
+            var same = SlotCount == _shownCount
+                && (under < 0 || SlotAt(under).Label == _stickLabel);
+            if (!same) ClearStick();
+            Shown();
+        }
+
         public void Toggle()
         {
             if (IsOpen) Close(); else Open();
@@ -162,6 +179,7 @@ namespace JewelryShop.Core
                 if (sector != _candidate)
                 {
                     _candidate = sector;
+                    _stickLabel = SlotAt(sector).Label;
                     _heldSeconds = 0f;
                     // Moving on to another slot: the old highlight is not the slot being left from.
                     if (sector != Highlighted) Highlighted = -1;
@@ -200,27 +218,34 @@ namespace JewelryShop.Core
         private void Push(IReadOnlyList<HandMenuSlot> submenu)
         {
             _levels.Add(submenu);
-            LevelVersion++;
+            Shown();
         }
 
         private void Pop()
         {
             _levels.RemoveAt(_levels.Count - 1);
-            LevelVersion++;
+            Shown();
         }
 
         private void ResetToTop()
         {
             _levels.Clear();
             _levels.Add(_root);
-            LevelVersion++;
+            Shown();
             ClearStick();
+        }
+
+        private void Shown()
+        {
+            _shownCount = SlotCount;
+            LevelVersion++;
         }
 
         private void ClearStick()
         {
             Highlighted = -1;
             _candidate = -1;
+            _stickLabel = null;
             _heldSeconds = 0f;
         }
 

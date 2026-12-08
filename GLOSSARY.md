@@ -87,8 +87,24 @@ A natural mark inside a Gem, such as a pinpoint or needle, visible in the Loupe 
 _Avoid_: flaw, defect, blemish (that is on the surface)
 
 **Loupe View**:
-The enlarged copy of the held Gem Model, with its Inclusions, shown just behind the Loupe, as if seen through it, while the Loupe is held up to the Gem Model. See [ADR-0029](Docs/adr/0029-loupe-view-enlarged-gem-with-generated-inclusions.md)
+The enlarged copy of the held Gem Model, with its Inclusions, shown inside the Loupe's lens while the Loupe is held up to the Gem Model, with its Callouts. See [ADR-0029](Docs/adr/0029-loupe-view-enlarged-gem-with-generated-inclusions.md), [ADR-0032](Docs/adr/0032-hand-held-loupe-in-the-loupe-pocket.md), [ADR-0043](Docs/adr/0043-loupe-view-halo-ring-depth-stages-facing-arc.md)
 _Avoid_: magnifier, zoom, 10x view
+
+**Callout**:
+A label in the Loupe View naming one Cut part or one Inclusion kind, with a line to a real point on the copy
+_Avoid_: tooltip, annotation, tag
+
+**Halo Ring**:
+The ring just outside the Loupe View's copy or the Loupe's rim, whichever is bigger, on which every Callout label sits. See [ADR-0043](Docs/adr/0043-loupe-view-halo-ring-depth-stages-facing-arc.md)
+_Avoid_: label circle, orbit
+
+**Depth Stage**:
+How much the Loupe View labels, set by how far the held Gem Model is behind the lens: Far (legend only), Middle (Cut parts), Close (Callouts inside the Facing Arc)
+_Avoid_: zoom level, LOD
+
+**Facing Arc**:
+The part of the Halo Ring on the side of the Gem facing the eye; in the Close Depth Stage only Callouts there are labelled, and the rest show as diamonds on it
+_Avoid_: front sector, view cone
 
 **Loupe**:
 The jeweler's small hand-held tool for seeing a Gem enlarged, carried by the Customer in the Loupe Pocket
@@ -194,13 +210,17 @@ _Avoid_: over-the-shoulder camera
 The one Input System asset that defines every key, mouse input and Controller button in every scene, with one action map per scene, plus the copied XRI maps and one for the Controller model. Each action has a keyboard or mouse binding, and an XR binding when it is used in the headset. See [ADR-0028](Docs/adr/0028-single-shortcut-config.md)
 _Avoid_: keymap, hotkeys file, key bindings
 
-**Staff Room**:
-The staff area inside the shop, where the Staff Avatar waits while no Staff Call is being served. The Customer can see it from the Storefront. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
-_Avoid_: back office, backstage
+**Staff Rest Area**:
+The staff area outside the shop, behind the Staff Door, where the Staff Avatar starts and waits while no Staff Call is being served. Marked in the Staff Console scene by the `Cheryll Room Point` object. See [ADR-0022](Docs/adr/0022-cheryll-exists-from-link-connect.md)
+_Avoid_: Staff Room, back office, backstage
 
 **Staff Door**:
-The spot beside the Staff Room where Answer warps the Staff Avatar. It is not a door that opens
+The real door at the back of the shop, between the Storefront and the Staff Rest Area. It opens by itself for the Staff Avatar and closes again behind her
 _Avoid_: back door
+
+**Serving Spot**:
+The fixed spot in the Storefront, just inside the Staff Door, where Answer sends the Staff Avatar. She runs there on her own, stays put if she is already in the Storefront, and warps there only when no route exists
+_Avoid_: Staff Door (for the spot), spawn point
 
 **Front Door**:
 The glass door between the Storefront and the Street. It opens by itself for the Customer or the Staff Avatar and closes again behind them
@@ -211,7 +231,7 @@ The one block of road outside the Front Door, where the Customer and the Staff A
 _Avoid_: outside, city, exterior
 
 **Decor**:
-Everything in the Storefront, the Staff Room and the Street that is only there to look at and is never picked up. Decorative jewelry is never a Gem Model and stays out of the Customer's reach, except the two shelf crystals, which are only never grabbable
+Everything in the Storefront, the Staff Rest Area and the Street that is only there to look at and is never picked up. Decorative jewelry is never a Gem Model and stays out of the Customer's reach, except the two shelf crystals, which are only never grabbable
 _Avoid_: props, decoration
 
 **Customer Avatar**:
@@ -322,8 +342,21 @@ The taught place where the arm lets an empty Bow Rod fall
 _Avoid_: trash, discard point
 
 **Transit Z**:
-The height the arm rises to before travelling between taught points, so that nothing it carries clips the bag rim. A Teleop Bridge setting
-_Avoid_: safe height, travel height
+The one height the arm rose to before travelling between taught points. **Retired from `pack`** ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08): `pack` now travels by Planned Paths with a clearance over the Floor Surface. The grid sweep keeps its own `--transit-z`
+_Avoid_: safe height
+
+**Travel Height**:
+The height at which `pack` slides sideways between taught points: the Drop Point's own taught z. A gem is lifted straight up toward it before any sideways move, and the empty arm comes straight down from it ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+Not the grid sweep's Transit Z
+_Avoid_: safe height
+
+**Lift Height**:
+The highest point straight above a Tray Hole the arm may climb to: capped at Travel Height, never below the hover ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+_Avoid_: hover height, safe height
+
+**Pulled-in Point**:
+The point a far Gem Piece is reached and left through: on the gem's own angle around the base, at the Drop Point's distance from it. Carrying, the gem goes straight up from its hole, straight in to this point (pull-in) and straight up to Travel Height before the Planned Path to the Drop Point; empty, the arm comes the same way in reverse (push-out) ([ADR-0041](Docs/adr/0041-pack-picks-taught-points-from-a-points-file.md), amended 2026-12-08)
+_Avoid_: waypoint, via point
 
 **Points File**:
 The CSV file on the Robot PC that holds every taught point and whether each Tray Hole and Bow Spot is full. People edit it by hand
