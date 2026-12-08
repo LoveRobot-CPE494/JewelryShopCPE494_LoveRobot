@@ -2,28 +2,58 @@ using System;
 
 namespace JewelryShop.Core
 {
-    /// <summary>What the Quest tells the Staff Console about the Customer, in world
-    /// space.</summary>
+    /// <summary>The hand holding the Customer's Gem Model.</summary>
+    public enum CustomerHand : byte { None, Left, Right }
+
+    /// <summary>A tracked position and quaternion in Storefront world space.</summary>
+    public struct CustomerTrackedPose
+    {
+        /// <summary>Whether both position and rotation are tracked.</summary>
+        public bool IsTracked;
+        /// <summary>Position in meters.</summary>
+        public float X, Y, Z;
+        /// <summary>Unit quaternion components.</summary>
+        public float RotationX, RotationY, RotationZ, RotationW;
+
+        internal bool HasChanged(in CustomerTrackedPose other)
+        {
+            if (IsTracked != other.IsTracked) return true;
+            if (!IsTracked) return false;
+
+            // q and -q describe the same rotation.
+            var dot = RotationX * other.RotationX + RotationY * other.RotationY
+                + RotationZ * other.RotationZ + RotationW * other.RotationW;
+            var sign = dot < 0f ? -1f : 1f;
+            return CustomerPose.Far(X, other.X, CustomerPose.PositionEpsilonMeters)
+                || CustomerPose.Far(Y, other.Y, CustomerPose.PositionEpsilonMeters)
+                || CustomerPose.Far(Z, other.Z, CustomerPose.PositionEpsilonMeters)
+                || CustomerPose.Far(RotationX, sign * other.RotationX, CustomerPose.RotationEpsilon)
+                || CustomerPose.Far(RotationY, sign * other.RotationY, CustomerPose.RotationEpsilon)
+                || CustomerPose.Far(RotationZ, sign * other.RotationZ, CustomerPose.RotationEpsilon)
+                || CustomerPose.Far(RotationW, sign * other.RotationW, CustomerPose.RotationEpsilon);
+        }
+    }
+
+    /// <summary>What the Quest tells the Staff Console about the Customer.</summary>
     public struct CustomerPose
     {
-        /// <summary>Head position in meters.</summary>
-        public float HeadX, HeadY, HeadZ;
-        /// <summary>Head yaw (turn about the up axis) in degrees, 0 to 360.</summary>
+        /// <summary>Headset and both controller grips in Storefront world space.</summary>
+        public CustomerTrackedPose Head, LeftGrip, RightGrip;
+        /// <summary>Body anchor on the Storefront floor, in meters.</summary>
+        public float BodyX, BodyZ;
+        /// <summary>Head yaw on the floor plane, in degrees.</summary>
         public float HeadYawDegrees;
-        /// <summary>Right controller position in meters.</summary>
-        public float HandX, HandY, HandZ;
-        /// <summary>Right controller rotation as a unit quaternion.</summary>
-        public float HandRotX, HandRotY, HandRotZ, HandRotW;
-        /// <summary>The Gem Model in the right hand, as <see cref="GemKeyCode"/>; None when
-        /// empty.</summary>
+        /// <summary>The Gem Model's <see cref="GemKeyCode"/>, or None when empty.</summary>
         public byte GemCode;
+        /// <summary>The hand that holds the Gem Model.</summary>
+        public CustomerHand GemHand;
         /// <summary>True while the Payment Card is out of the Card Pocket (ADR-0033).</summary>
         public bool IsCardOut;
         /// <summary>Travels with the pose so the Staff Console can play Jumping0 and lift Alice
         /// (#185).</summary>
         public bool IsAirborne;
-        /// <summary>Changes after an applied XRI teleport, even one shorter than a step.</summary>
-        public ushort TeleportSequence;
+        /// <summary>Changes after an applied XRI teleport, warp, or tracking-origin reset.</summary>
+        public ushort ResetSequence;
         /// <summary>Payment Card position in meters; zero while it is in the Card Pocket.</summary>
         public float CardX, CardY, CardZ;
         /// <summary>Payment Card rotation as a unit quaternion; zero while it is in the Card
@@ -42,8 +72,8 @@ namespace JewelryShop.Core
         /// Payment Card's out-of-pocket flag changed); gates network writes.</summary>
         public bool HasChanged(in CustomerPose other)
         {
-            return TeleportSequence != other.TeleportSequence
-                || GemCode != other.GemCode
+            return ResetSequence != other.ResetSequence
+                || GemCode != other.GemCode || GemHand != other.GemHand
                 || IsCardOut != other.IsCardOut
                 || IsAirborne != other.IsAirborne
                 || Far(CardX, other.CardX, PositionEpsilonMeters)
@@ -53,21 +83,16 @@ namespace JewelryShop.Core
                 || Far(CardRotY, other.CardRotY, RotationEpsilon)
                 || Far(CardRotZ, other.CardRotZ, RotationEpsilon)
                 || Far(CardRotW, other.CardRotW, RotationEpsilon)
-                || Far(HeadX, other.HeadX, PositionEpsilonMeters)
-                || Far(HeadY, other.HeadY, PositionEpsilonMeters)
-                || Far(HeadZ, other.HeadZ, PositionEpsilonMeters)
+                || Far(BodyX, other.BodyX, PositionEpsilonMeters)
+                || Far(BodyZ, other.BodyZ, PositionEpsilonMeters)
                 || Math.Abs(CustomerPoseSmoother.ShortestDeltaDegrees(
                     HeadYawDegrees, other.HeadYawDegrees)) > YawEpsilonDegrees
-                || Far(HandX, other.HandX, PositionEpsilonMeters)
-                || Far(HandY, other.HandY, PositionEpsilonMeters)
-                || Far(HandZ, other.HandZ, PositionEpsilonMeters)
-                || Far(HandRotX, other.HandRotX, RotationEpsilon)
-                || Far(HandRotY, other.HandRotY, RotationEpsilon)
-                || Far(HandRotZ, other.HandRotZ, RotationEpsilon)
-                || Far(HandRotW, other.HandRotW, RotationEpsilon);
+                || Head.HasChanged(other.Head)
+                || LeftGrip.HasChanged(other.LeftGrip)
+                || RightGrip.HasChanged(other.RightGrip);
         }
 
-        private static bool Far(float a, float b, float epsilon) => Math.Abs(a - b) > epsilon;
+        internal static bool Far(float a, float b, float epsilon) => Math.Abs(a - b) > epsilon;
     }
 
     /// <summary>
@@ -84,9 +109,13 @@ namespace JewelryShop.Core
         /// <see cref="IsAvailable"/>.</summary>
         public CustomerPose Latest { get; private set; }
 
+        /// <summary>Changes on the first sample from a new connection or after a clear.</summary>
+        public uint StreamVersion { get; private set; }
+
         /// <summary>Store a new pose and mark the mailbox available.</summary>
-        public void Publish(in CustomerPose pose)
+        public void Publish(in CustomerPose pose, bool startsNewStream = false)
         {
+            if (!IsAvailable || startsNewStream) StreamVersion++;
             Latest = pose;
             IsAvailable = true;
         }
@@ -128,7 +157,7 @@ namespace JewelryShop.Core
     }
 
     /// <summary>
-    /// Smooths the Customer's head position and yaw. Snaps on an XRI teleport or a
+    /// Smooths the body anchor, head height and yaw. Snaps on a pose reset or a
     /// large position discontinuity such as recentering the headset.
     /// </summary>
     public sealed class CustomerPoseSmoother
@@ -150,7 +179,7 @@ namespace JewelryShop.Core
         }
 
         private Result _current;
-        private ushort _teleportSequence;
+        private ushort _resetSequence;
         private bool _hasValue;
 
         /// <summary>Forget the last placement; the next <see cref="Step"/> snaps.</summary>
@@ -164,15 +193,15 @@ namespace JewelryShop.Core
         /// <summary>Move toward the target by one frame; snaps on the first sample or a
         /// teleport.</summary>
         public Result Step(float x, float y, float z, float yawDegrees, float deltaSeconds,
-            ushort teleportSequence = 0)
+            ushort resetSequence = 0)
         {
             var dx = x - _current.X;
             var dy = y - _current.Y;
             var dz = z - _current.Z;
             // Floor distance only: the avatar's feet ignore height.
-            var isSnap = !_hasValue || teleportSequence != _teleportSequence
+            var isSnap = !_hasValue || resetSequence != _resetSequence
                 || dx * dx + dz * dz > TeleportSnapMeters * TeleportSnapMeters;
-            _teleportSequence = teleportSequence;
+            _resetSequence = resetSequence;
             if (isSnap)
                 _current = new Result
                 {

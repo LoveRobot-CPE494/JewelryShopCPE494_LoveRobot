@@ -63,14 +63,30 @@ namespace JewelryShop.Storefront
 
         private void OnDestroy() => _shortcuts?.Dispose();
 
-        // Update sees the aim pose from this same input update, before any re-tracking.
+        /// <summary>Samples the current grip in Storefront world space, independent of aim.</summary>
+        public bool TryGetWorldGrip(out Pose grip)
+        {
+            if (!TryReadGrip(out grip)) return false;
+            var trackingSpace = _aim.parent;
+            if (trackingSpace != null)
+                grip = new Pose(trackingSpace.TransformPoint(grip.position),
+                    trackingSpace.rotation * grip.rotation);
+            return true;
+        }
+
+        private bool TryReadGrip(out Pose grip)
+        {
+            grip = default;
+            if (!isActiveAndEnabled || _trackingState == null
+                || !IsTracked(_trackingState.ReadValue<int>())) return false;
+            grip = new Pose(_position.ReadValue<Vector3>(), _rotation.ReadValue<Quaternion>());
+            return true;
+        }
+
         private void Update()
         {
-            // A sleeping Controller reports a zero pose; the aim transform keeps its last.
-            if (!IsTracked(_trackingState.ReadValue<int>())) return;
-
-            var pose = GripInAim(new Pose(_aim.localPosition, _aim.localRotation),
-                new Pose(_position.ReadValue<Vector3>(), _rotation.ReadValue<Quaternion>()));
+            if (!TryReadGrip(out var grip)) return;
+            var pose = GripInAim(new Pose(_aim.localPosition, _aim.localRotation), grip);
             transform.SetLocalPositionAndRotation(pose.position, pose.rotation);
         }
     }

@@ -142,6 +142,7 @@ namespace JewelryShop.Networking
             {
                 NetworkTransport = transport,
                 EnableSceneManagement = false,
+                ProtocolVersion = 1, // CustomerPose now carries three tracked poses. (#363)
             };
             if (_cheryllPrefab == null)
                 Debug.LogWarning(

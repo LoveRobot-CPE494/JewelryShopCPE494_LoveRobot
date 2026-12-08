@@ -12,7 +12,7 @@ namespace JewelryShop.Networking
     /// </summary>
     public sealed class CustomerPoseNetwork : NetworkBehaviour
     {
-        // A struct of floats is memcpy-safe. HasPose is false until the Quest publishes, and
+        // The wire payload has only unmanaged fields. HasPose is false until the Quest publishes, and
         // goes false again when its source stops.
         internal struct Wire : INetworkSerializeByMemcpy
         {
@@ -53,9 +53,10 @@ namespace JewelryShop.Networking
             _wire.OnValueChanged -= OnWireChanged;
         }
 
-        private void OnWireChanged(Wire _, Wire wire)
+        private void OnWireChanged(Wire previous, Wire wire)
         {
-            if (wire.HasPose) _mailbox.Publish(wire.Pose);
+            // A held call can still show the previous stream until this one has a sample.
+            if (wire.HasPose) _mailbox.Publish(wire.Pose, startsNewStream: !previous.HasPose);
             else _mailbox.Clear();
         }
 
