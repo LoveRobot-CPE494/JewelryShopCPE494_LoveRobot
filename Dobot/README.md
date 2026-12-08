@@ -29,6 +29,11 @@ older than 0.2 s. A 1-euro filter on real time replaces the per-tick smoothing, 
 deadband. Every target and the straight line to it from the last one are checked against the
 Workspace Map, and targets under the floor are raised onto it. When Engage ends, the Bridge waits
 for the queued moves before anything else moves. Without the flag, follow is a blocking MovJ.
+
+`--fixed-yaw DEG` ignores where the Controller points at Engage: the arm's front is headset +Z
+turned DEG clockwise (seen from above), so hand moves follow the headset's own axes. Try 0, 90,
+180 and 270 until a hand move to the right moves the tip to the right; recenter facing the table
+so the leftover angle stays small. A recenter turns headset space, so check again after one.
 `--trace-follow` logs time from pose receipt to follow, preparation time, and time in the arm
 call. Dry-run logs measure Bridge work. Actual movement and stopping times require the real
 arm with the [remote-run safety rule](../Docs/lan/LAN_SETUP.md#1-remote-run-safety-rule-read-first).

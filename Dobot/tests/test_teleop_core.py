@@ -1860,6 +1860,27 @@ def test_linear_follow_refuses_a_target_the_map_refuses(clock: Clock) -> None:
     assert all(y > 25.0 for _, y, _, _ in arm.streamed)
 
 
+@pytest.mark.parametrize(
+    ("fixed_yaw", "expected"),
+    [
+        (None, (350.0, 0.0)),  # the Controller pointed +X, so moving +X is the arm's front
+        (0.0, (300.0, -50.0)),  # headset +Z is the front: moving +X is the arm's right
+        (180.0, (300.0, 50.0)),
+    ],
+)
+def test_a_fixed_yaw_replaces_where_the_controller_points(
+    clock: Clock, fixed_yaw: float | None, expected: tuple[float, float]
+) -> None:
+    arm = FakeArm(pose=(300.0, 0.0, 50.0, 0.0))
+    core = TeleopCore(arm, clock, fixed_yaw_deg=fixed_yaw)
+    send(core, type="engage", x=0.0, y=1.0, z=0.3, yaw=90.0, scale=1.0)
+    core.tick()
+    send(core, type="pose", frame="headset", x=0.05, y=1.0, z=0.3)  # 0.05 m to headset +X
+    core.tick()
+
+    assert arm.moves[0][:2] == pytest.approx(expected, abs=1e-6)
+
+
 def test_linear_follow_holds_a_still_hand_without_sending(clock: Clock) -> None:
     arm, core = stream_core(clock)
     for _ in range(10):

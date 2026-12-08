@@ -343,6 +343,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_true",
         help="log pose age, preparation time and arm call time for each follow move",
     )
+    parser.add_argument(
+        "--fixed-yaw",
+        type=float,
+        metavar="DEG",
+        help="headset-space turn (deg, clockwise from above from +Z) that is the arm's front;"
+        " replaces where the Controller points at engage",
+    )
     parser.add_argument("--beacon-ip", help="LAN address to announce (default: auto-picked)")
     parser.add_argument(
         "--suck-do", type=int, default=PUMP_SUCK_DO, help="the pump's suck output (DO number)"
@@ -444,6 +451,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         dry_run=args.dry_run,
         linear_follow=args.linear_follow,
         trace_follow=args.trace_follow,
+        fixed_yaw_deg=args.fixed_yaw,
     )
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

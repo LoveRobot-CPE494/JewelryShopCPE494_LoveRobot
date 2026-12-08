@@ -560,6 +560,7 @@ class TeleopCore:
         dry_run: bool = False,
         linear_follow: bool = False,
         trace_follow: bool = False,
+        fixed_yaw_deg: float | None = None,
     ) -> None:
         """Drive `arm`; `clock` gives the current time in seconds.
 
@@ -574,6 +575,9 @@ class TeleopCore:
         Linear follow streams headset poses as blended MovL moves that are not waited for, at
         most STREAM_QUEUE ahead of the arm, ticking STREAM_HZ times a second.
         Follow tracing logs host-side timing for each motion call.
+        `fixed_yaw_deg`, when given, replaces the yaw an engage carries: the arm's front is then
+        that turn of headset space (clockwise from above from its +Z), wherever the Controller
+        pointed.
         """
         if suck_do == blow_do:
             raise ValueError(f"the pump's suck and blow outputs must differ, both are DO{suck_do}")
@@ -588,6 +592,7 @@ class TeleopCore:
         self._is_dry_run = dry_run
         self._linear_follow = linear_follow
         self._trace_follow = trace_follow
+        self._fixed_yaw_deg = fixed_yaw_deg
         self._running: _Running | None = None  # one Preset at a time
         self._is_speed_capped = False
         # receive() runs on the shell's UDP thread, tick() on its control loop: deque appends
@@ -1247,7 +1252,11 @@ class TeleopCore:
         # until Engage ends (ADR-0026).
         try:
             controller_m = (float(event["x"]), float(event["y"]), float(event["z"]))
-            yaw_deg = _number(event.get("yaw", 0.0))
+            yaw_deg = (
+                self._fixed_yaw_deg
+                if self._fixed_yaw_deg is not None
+                else _number(event.get("yaw", 0.0))
+            )
         except (KeyError, ValueError, TypeError):
             self._end_engage()  # a bad engage never goes on following the last one
             raise
