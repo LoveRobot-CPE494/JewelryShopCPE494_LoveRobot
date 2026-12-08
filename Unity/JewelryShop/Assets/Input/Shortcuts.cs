@@ -195,6 +195,16 @@ namespace JewelryShop.ShortcutConfig
                     ""priority"": 0
                 },
                 {
+                    ""name"": ""Sit"",
+                    ""type"": ""Button"",
+                    ""id"": ""5b0d3c1e-6a43-4f0f-9c58-2d7a1e8b4f61"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
+                },
+                {
                     ""name"": ""LookAt"",
                     ""type"": ""Button"",
                     ""id"": ""9d137803-7400-4251-9048-14160e4445ad"",
@@ -538,6 +548,17 @@ namespace JewelryShop.ShortcutConfig
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""IdleLock"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""c3e91a72-0d5b-4b86-a1f4-7e62b9d05a38"",
+                    ""path"": ""<Keyboard>/b"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""Sit"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 },
@@ -6781,6 +6802,7 @@ namespace JewelryShop.ShortcutConfig
             m_Staff_Gesture5 = m_Staff.FindAction("Gesture5", throwIfNotFound: true);
             m_Staff_Gesture6 = m_Staff.FindAction("Gesture6", throwIfNotFound: true);
             m_Staff_IdleLock = m_Staff.FindAction("IdleLock", throwIfNotFound: true);
+            m_Staff_Sit = m_Staff.FindAction("Sit", throwIfNotFound: true);
             m_Staff_LookAt = m_Staff.FindAction("LookAt", throwIfNotFound: true);
             m_Staff_Focus = m_Staff.FindAction("Focus", throwIfNotFound: true);
             m_Staff_ObjectLook = m_Staff.FindAction("ObjectLook", throwIfNotFound: true);
@@ -7112,6 +7134,7 @@ namespace JewelryShop.ShortcutConfig
         private readonly InputAction m_Staff_Gesture5;
         private readonly InputAction m_Staff_Gesture6;
         private readonly InputAction m_Staff_IdleLock;
+        private readonly InputAction m_Staff_Sit;
         private readonly InputAction m_Staff_LookAt;
         private readonly InputAction m_Staff_Focus;
         private readonly InputAction m_Staff_ObjectLook;
@@ -7181,6 +7204,10 @@ namespace JewelryShop.ShortcutConfig
             /// Provides access to the underlying input action "Staff/IdleLock".
             /// </summary>
             public InputAction @IdleLock => m_Wrapper.m_Staff_IdleLock;
+            /// <summary>
+            /// Provides access to the underlying input action "Staff/Sit".
+            /// </summary>
+            public InputAction @Sit => m_Wrapper.m_Staff_Sit;
             /// <summary>
             /// Provides access to the underlying input action "Staff/LookAt".
             /// </summary>
@@ -7309,6 +7336,9 @@ namespace JewelryShop.ShortcutConfig
                 @IdleLock.started += instance.OnIdleLock;
                 @IdleLock.performed += instance.OnIdleLock;
                 @IdleLock.canceled += instance.OnIdleLock;
+                @Sit.started += instance.OnSit;
+                @Sit.performed += instance.OnSit;
+                @Sit.canceled += instance.OnSit;
                 @LookAt.started += instance.OnLookAt;
                 @LookAt.performed += instance.OnLookAt;
                 @LookAt.canceled += instance.OnLookAt;
@@ -7404,6 +7434,9 @@ namespace JewelryShop.ShortcutConfig
                 @IdleLock.started -= instance.OnIdleLock;
                 @IdleLock.performed -= instance.OnIdleLock;
                 @IdleLock.canceled -= instance.OnIdleLock;
+                @Sit.started -= instance.OnSit;
+                @Sit.performed -= instance.OnSit;
+                @Sit.canceled -= instance.OnSit;
                 @LookAt.started -= instance.OnLookAt;
                 @LookAt.performed -= instance.OnLookAt;
                 @LookAt.canceled -= instance.OnLookAt;
@@ -10931,6 +10964,13 @@ namespace JewelryShop.ShortcutConfig
             /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
             /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
             void OnIdleLock(InputAction.CallbackContext context);
+            /// <summary>
+            /// Method invoked when associated input action "Sit" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+            /// </summary>
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+            /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+            void OnSit(InputAction.CallbackContext context);
             /// <summary>
             /// Method invoked when associated input action "LookAt" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
             /// </summary>

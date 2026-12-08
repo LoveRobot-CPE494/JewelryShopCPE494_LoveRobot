@@ -187,8 +187,9 @@ namespace JewelryShop.Tests
             Assert.That(state.tag, Is.EqualTo("Gesture"));
             Assert.That(clip.humanMotion, Is.True);
             Assert.That(clip.isLooping, Is.False);
-            var exit = state.transitions.Single();
-            Assert.That(exit.destinationState, Is.EqualTo(stateMachine.defaultState));
+            // The other exit, back to Seated while she sits, is in RestSeatTests.
+            var exit = state.transitions.Single(
+                item => item.destinationState == stateMachine.defaultState);
             Assert.That(exit.hasExitTime, Is.True);
             Assert.That(exit.exitTime, Is.EqualTo(1f));
         }

@@ -16,6 +16,7 @@ Generated, do not edit. After changing a binding, run the Unity menu `JewelrySho
 | Gesture5 | 5 [Keyboard] | - |
 | Gesture6 | 6 [Keyboard] | - |
 | IdleLock | 7 [Keyboard] | - |
+| Sit | B [Keyboard] | - |
 | LookAt | 8 [Keyboard] | - |
 | Focus | F [Keyboard] | - |
 | ObjectLook | E [Keyboard] | - |

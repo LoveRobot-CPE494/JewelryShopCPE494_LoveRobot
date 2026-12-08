@@ -21,7 +21,7 @@ namespace JewelryShop.Core
             return clamped;
         }
 
-        /// <summary>Like Clamp, but 0 (unset in an older asset) falls back to the default.</summary>
+        /// <summary>Like Clamp, but 0 (unset in an older asset) means the default.</summary>
         internal static float ClampUnsetToDefault(string name, float value, float min, float max,
             float fallback, List<string> warnings)
         {
@@ -66,6 +66,8 @@ namespace JewelryShop.Core
         public float CapsuleRadiusMeters;
         public float CapsuleHeightMeters;
         public float KillPlaneYMeters;
+        /// <summary>How near the Rest Seat the Sit key still sends Cheryll to it.</summary>
+        public float RestSeatRangeMeters;
 
         public static MovementSettings Defaults => new MovementSettings
         {
@@ -84,6 +86,7 @@ namespace JewelryShop.Core
             CapsuleRadiusMeters = 0.3f,
             CapsuleHeightMeters = 1.7f,
             KillPlaneYMeters = -10f,
+            RestSeatRangeMeters = 4f,
         };
 
         /// <summary>A clamped copy; each change is described in <paramref name="warnings"/>.</summary>
@@ -131,6 +134,10 @@ namespace JewelryShop.Core
                     CapsuleHeightMeters, 0.1f, 4f, d.CapsuleHeightMeters, warnings),
                 KillPlaneYMeters = ConfigRule.Clamp(nameof(KillPlaneYMeters),
                     KillPlaneYMeters, -1000f, 1000f, d.KillPlaneYMeters, warnings),
+                // 0 is what an asset saved before the Rest Seat reads: default, no warning.
+                RestSeatRangeMeters = RestSeatRangeMeters == 0f ? d.RestSeatRangeMeters :
+                    ConfigRule.Clamp(nameof(RestSeatRangeMeters), RestSeatRangeMeters,
+                        0.5f, 50f, d.RestSeatRangeMeters, warnings),
             };
         }
 
