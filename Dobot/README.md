@@ -22,7 +22,9 @@ python -m hub.teleop --dry-run --trace-follow --linear-follow
 ```
 
 `--linear-follow` streams the Controller during Engage as blended MovL moves (`CP`), 25 times a
-second, without waiting for each to finish (mode B in
+second by default (`--stream-hz`, more than 0 and at most 200; the headset sends at most once a
+frame, and every move waits on the arm's IK check, so raise it only while `--trace-follow` shows
+the arm call well under 1/rate), without waiting for each to finish (mode B in
 [the command-mode note](../Docs/research/mg400-teleop-command-mode.md)). At most 2 targets are
 left ahead of the arm, so a lost stream coasts that far at most, and nothing is sent from a pose
 older than 0.2 s. A 1-euro filter on real time replaces the per-tick smoothing, with a 1 mm

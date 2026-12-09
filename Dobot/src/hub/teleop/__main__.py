@@ -31,12 +31,14 @@ from hub.teleop.core import (
     CONVEYOR_MAX_S,
     EXIT_TIME_S,
     MAX_REACH_MM,
+    MAX_STREAM_HZ,
     MIN_REACH_MM,
     PACK_TIMEOUT_S,
     PUMP_BLOW_DO,
     PUMP_SUCK_DO,
     STATUS_HZ,
     STATUS_PORT,
+    STREAM_HZ,
     UDP_PORT,
     Z_MAX_MM,
     Z_MIN_MM,
@@ -356,6 +358,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="stream headset poses as blended MovL moves, not waited for, during Engage",
     )
     parser.add_argument(
+        "--stream-hz",
+        type=float,
+        default=STREAM_HZ,
+        help=f"with --linear-follow, streamed moves per second (over 0, at most {MAX_STREAM_HZ})",
+    )
+    parser.add_argument(
         "--trace-follow",
         action="store_true",
         help="log pose age, preparation time and arm call time for each follow move",
@@ -434,6 +442,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
     if not args.pack_timeout_s > 0:  # NaN fails too
         parser.error("--pack-timeout-s must be more than 0")
+    if not 0 < args.stream_hz <= MAX_STREAM_HZ:  # NaN fails too
+        parser.error(f"--stream-hz must be more than 0 and at most {MAX_STREAM_HZ}")
     waits = (args.suck_wait_ms, args.blow_wait_ms, args.bow_suck_wait_ms, args.bow_wait_ms)
     if not all(wait >= 0 for wait in waits):  # NaN fails too
         parser.error("the --suck, --blow and --bow wait settings (-ms) must be 0 or more")
@@ -486,6 +496,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         ),
         dry_run=args.dry_run,
         linear_follow=args.linear_follow,
+        stream_hz=args.stream_hz,
         trace_follow=args.trace_follow,
         fixed_yaw_deg=args.fixed_yaw,
         exit_time_s=args.exit_time_s,
