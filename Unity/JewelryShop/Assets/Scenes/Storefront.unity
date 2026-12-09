@@ -4528,6 +4528,10 @@ PrefabInstance:
     m_TransformParent: {fileID: 0}
     m_Modifications:
     - target: {fileID: 247583070962748468, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
+      propertyPath: _autoRefill
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 247583070962748468, guid: 9f610fc6d1dfecb468d858e082fcc6d0, type: 3}
       propertyPath: _stockCounts
       value: 
       objectReference: {fileID: 1587808599}

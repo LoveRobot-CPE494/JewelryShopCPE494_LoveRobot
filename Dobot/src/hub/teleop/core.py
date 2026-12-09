@@ -128,7 +128,7 @@ JOINT_LIMITS_DEG = {
 }
 
 # Controller to arm mapping. Engage carries the scale; never above 1 (it magnifies tremor).
-MIN_SCALE, MAX_SCALE = 0.1, 1.0
+MIN_SCALE, MAX_SCALE = 0.025, 1.0
 # The pose the arm reaches at joint angles 0, 0, 0, 0, read from Robot Status on the real MG400
 # on 2026-12-08. Home is a Planned Path here, never a JointMovJ (ADR-0040). The map's Reach
 # Ceiling and Z_MAX_MM refuse it like any point, never clamped.

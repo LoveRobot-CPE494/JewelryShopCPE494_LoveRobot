@@ -79,7 +79,7 @@ namespace JewelryShop.Core
                 speedOn, speedOn ? null : Reason(v));
             // Scale is the Quest's own choice, sent with the next Engage: always available.
             BuildChoices(_scales, TeleopChoices.Scales,
-                x => x.ToString("0.##", CultureInfo.InvariantCulture) + "x",
+                x => x.ToString("0.###", CultureInfo.InvariantCulture) + "x",
                 x => _choices.Scale == x, x => _choices.TrySetScale(x), true, null);
             _root.Add(new HandMenuSlot("Preset >", _presets));
             _root.Add(new HandMenuSlot("Speed >", _speeds));

@@ -1569,9 +1569,11 @@ def test_a_bad_yaw_is_refused_and_never_engages(clock: Clock, yaw: object) -> No
         (0.25, 0.25),
         (1, 1.0),
         (0.1, 0.1),
-        (0.05, 0.1),
-        (0, 0.1),
-        (-1, 0.1),
+        (0.05, 0.05),
+        (0.025, 0.025),
+        (0.01, 0.025),
+        (0, 0.025),
+        (-1, 0.025),
         (2.0, 1.0),
         (float("nan"), 1.0),
         (float("inf"), 1.0),
@@ -1579,7 +1581,7 @@ def test_a_bad_yaw_is_refused_and_never_engages(clock: Clock, yaw: object) -> No
         (None, 1.0),
     ],
 )
-def test_engage_scale_is_clamped_to_a_tenth_to_one(
+def test_engage_scale_is_clamped_to_a_fortieth_to_one(
     clock: Clock, scale: object, factor: float
 ) -> None:
     arm = FakeArm(pose=ROBOT_AT)
