@@ -74,6 +74,7 @@ REMEMBERED_ORDER_IDS = 32  # this many recent order_ids keep their first answer
 PUMP_MODES = ("suck", "off", "blow")  # off = holding: the Gem Piece stays on by vacuum
 JOG_STEPS_MM = (1, 10, 50)
 PRESET_MAX_SPEED_PCT = 30  # a Preset never moves faster, whatever the speed setting (ADR-0024)
+PACK_MAX_SPEED_PCT = 50  # a pack (gems and bow) never moves faster, whatever the setting (ADR-0041)
 PRESET_MAX_WAIT_MS = 60_000
 # move_path (ADR-0038): more points is a malformed message. Segments between neighbours are
 # checked against the Workspace Map every MOVE_PATH_SAMPLE_MM: the map's protocol does not expose
@@ -232,6 +233,10 @@ class _Running:
     kind: str = "preset"  # "pack": a Preset made from a Points File, with `of` gems
     of: int = 0
     until: float | None = None  # clock time a wait step ends
+
+
+def _speed_cap(kind: str) -> int:
+    return PACK_MAX_SPEED_PCT if kind == "pack" else PRESET_MAX_SPEED_PCT
 
 
 class RefusedError(Exception):
@@ -1012,7 +1017,7 @@ class TeleopCore:
     def _start_run(self, preset: Preset, kind: str = "preset", of: int = 0) -> None:
         self._restart_motion()
         self._is_speed_capped = True  # set first: tick() restores the setting if the cap fails
-        self._arm.set_speed(min(self._speed, PRESET_MAX_SPEED_PCT))  # a failure means no run
+        self._arm.set_speed(min(self._speed, _speed_cap(kind)))  # a failure means no run
         self._set_pump("off")  # the run's own steps may turn it on
         self._running = _Running(preset, kind=kind, of=of)
         logger.info("[%s] %d %s started", kind, preset.id, preset.name)
@@ -1469,7 +1474,7 @@ class TeleopCore:
         elif kind == "speed":
             self._speed = int(event["value"])
             self._arm.set_speed(
-                min(self._speed, PRESET_MAX_SPEED_PCT) if self._running else self._speed
+                min(self._speed, _speed_cap(self._running.kind)) if self._running else self._speed
             )
         elif kind == "resume":
             self._is_stopped = False
