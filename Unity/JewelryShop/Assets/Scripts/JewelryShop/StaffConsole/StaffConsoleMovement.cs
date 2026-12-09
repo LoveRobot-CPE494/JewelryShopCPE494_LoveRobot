@@ -32,9 +32,12 @@ namespace JewelryShop.StaffConsole
         private const float ClickWalkArrivalMeters = 0.25f;
         private const float ClickWalkMaxRayMeters = 100f;
         private const float NavMeshSnapMeters = 1f;
+        private const float SeatAlignmentSeconds = 0.18f;
+        private const float SeatBlendSeconds = 0.25f;
         private static readonly int s_isMoving = Animator.StringToHash("IsMoving");
         private static readonly int s_idleLock = Animator.StringToHash("IdleLock");
         private static readonly int s_seated = Animator.StringToHash("Seated");
+        private static readonly int s_sittingIdle = Animator.StringToHash("Base Layer.Seated");
         private static readonly int s_walkHorizontal = Animator.StringToHash("WalkHorizontal");
         private static readonly int s_walkForward = Animator.StringToHash("WalkForward");
         private static readonly int s_runBlend = Animator.StringToHash("RunBlend");
@@ -91,16 +94,23 @@ namespace JewelryShop.StaffConsole
         private bool _isSeated;
         private bool _isRunningToSeat; // the current run ends by sitting down
         private bool _hasWarnedNoRestSeat;
-        private const float SeatSlideSeconds = 0.25f; // the Seated cross-fade
+        private SeatTransition _seatTransition;
         private Vector3 _seatSlideFrom;
         private Vector3 _seatSlideTo;
-        private float _seatSlideSeconds;
+        private Quaternion _seatAlignmentFrom;
+        private float _seatElapsedSeconds;
+        private bool _isStandRequested;
+        private Vector2 _waitingMovement;
+        private bool _isWaitingRun;
+        private bool _isWaitingJump;
         private StaffConsoleTargetMarker _targetMarker; // made on the first walk; follows IsWalking
         private MovementSettings _movement;
         private CameraSettings _camera;
         private float _blendSeconds;
         private Shortcuts _shortcuts;
         private (InputAction Action, int State, string Name)[] _gestures;
+        private (int State, string Name)? _pressedGesture;
+        private (int State, string Name)? _waitingGesture;
         private StaffLookAtDriver _lookAt;
         private string _presentStateName;
         private bool _hasWarnedNoPresent;
@@ -116,8 +126,10 @@ namespace JewelryShop.StaffConsole
         internal void PrepareCertificatePose()
         {
             if (_animator == null || _animator.runtimeAnimatorController == null) return;
-            if (IsPlayingTag(GestureTag))
-                _animator.CrossFadeInFixedTime(StaffConsoleIdleVariations.IdleState, _blendSeconds, 0);
+            CancelWaitingGesture();
+            if (_seatTransition == SeatTransition.None && IsPlayingTag(GestureTag))
+                _animator.CrossFadeInFixedTime(_isSeated ? s_sittingIdle :
+                    StaffConsoleIdleVariations.IdleState, _blendSeconds, 0);
             else
                 _animator.GetBehaviour<StaffConsoleIdleVariations>()?.EndStandby(_animator);
         }
@@ -154,12 +166,14 @@ namespace JewelryShop.StaffConsole
 
         // Space, gestures and Idle Lock need real ground, with no grace after leaving an edge.
         private bool CanUseGroundKeys => !_isInJumpArc && !_isTakingOff &&
-            (!_hasMoved || _isSeated || _controller.isGrounded); // seated: capsule is off
+            (!_hasMoved || IsAtRestSeat || _controller.isGrounded);
 
         internal bool HasFocus => !_isFocusRequired || Application.isFocused;
         internal bool HasMovementInput { get; private set; }
+        internal bool IsAtRestSeat => _isSeated || _seatTransition != SeatTransition.None;
 
         private enum CameraView { ThirdPerson, FirstPerson, LeftShoulder, RightShoulder }
+        private enum SeatTransition { None, Aligning, SittingDown, StandingUp }
 
         private bool IsShoulderView => _view >= CameraView.LeftShoulder;
 
@@ -207,6 +221,8 @@ namespace JewelryShop.StaffConsole
                 .Select(e => (slots[e.Digit - 1], Animator.StringToHash(e.StateName),
                     e.StateName))
                 .ToArray();
+            foreach (var (action, _, _) in _gestures)
+                action.performed += OnGestureKeyPressed;
 
             // RequireComponent does not retrofit scene objects saved before it existed.
             if (!TryGetComponent(out _controller))
@@ -291,9 +307,15 @@ namespace JewelryShop.StaffConsole
 
         private void Update()
         {
+            // The VRM avatar can initialize its Animator after the startup seat placement.
+            if (_isSeated && _seatTransition == SeatTransition.None && _animator.isInitialized &&
+                !_animator.GetBool(s_seated))
+                ApplySittingIdle();
+
             HasMovementInput = false;
             if (!HasFocus)
             {
+                _pressedGesture = null;
                 _horizontalVelocityMetersPerSecond = Vector3.zero;
                 ClearRunBlend();
                 Move(Vector2.zero, Time.deltaTime);
@@ -301,6 +323,7 @@ namespace JewelryShop.StaffConsole
             }
 
             ApplyControls();
+            _pressedGesture = null;
         }
 
         private void ApplyControls()
@@ -309,6 +332,9 @@ namespace JewelryShop.StaffConsole
             var movement = Vector2.zero;
             var isRunRequested = false;
             var isJumping = IsJumping;
+            var direction = staff.Move.ReadValue<Vector2>();
+            var isRunHeld = staff.Run.IsPressed();
+            HasMovementInput = direction != Vector2.zero;
             var canMove = true;
             if (staff.LookHold.IsPressed())
             {
@@ -329,10 +355,54 @@ namespace JewelryShop.StaffConsole
             if (staff.ClickWalkToggle.WasPressedThisFrame())
                 SetClickToWalk(!_isClickToWalk);
 
-            if (!isJumping && onGround && _jumpTakeoffMetersPerSecond > 0f &&
-                staff.Jump.WasPressedThisFrame())
+            var isJumpPressed = !isJumping && onGround && _jumpTakeoffMetersPerSecond > 0f &&
+                staff.Jump.WasPressedThisFrame();
+            var isClickRequested = _isClickToWalk && !isJumping && onGround &&
+                staff.Click.WasPressedThisFrame() && !staff.LookHold.IsPressed() &&
+                !IsPointerOverUi();
+            if (isClickRequested && (_seatTransition != SeatTransition.None ||
+                _waitingGesture.HasValue) && TryStartClickWalk(staff.Point.ReadValue<Vector2>()))
+            {
+                CancelWaitingGesture();
+                StandUp();
+                isClickRequested = false;
+            }
+
+            if (HasMovementInput && IsAtRestSeat)
+            {
+                _waitingMovement = direction;
+                _isWaitingRun = isRunHeld;
+                CancelWaitingGesture();
+                CancelWalk();
+                StandUp();
+            }
+            if (isJumpPressed && IsAtRestSeat)
+            {
+                _isWaitingJump = true;
+                CancelWaitingGesture();
+                CancelWalk();
+                StandUp();
+            }
+
+            if (_seatTransition != SeatTransition.None)
+            {
+                if (!HasMovementInput && !isJumpPressed)
+                    ReadGestureKey();
+                Move(Vector2.zero, Time.deltaTime);
+                return;
+            }
+
+            if (_isStandRequested)
             {
                 StandUp();
+                if (_seatTransition != SeatTransition.None)
+                    return;
+            }
+
+            if (isJumpPressed || _isWaitingJump)
+            {
+                _isWaitingJump = false;
+                CancelWaitingGesture();
                 if (_hasJumpPoseParameter)
                     _animator.SetFloat(s_jumpPose, 0f);
                 _animator.CrossFadeInFixedTime(s_jump, _blendSeconds, 0);
@@ -341,7 +411,8 @@ namespace JewelryShop.StaffConsole
                 isJumping = true;
                 CancelWalk();
             }
-            else if (!isJumping && ((onGround && TryPlayGesture()) ||
+            else if (!isJumping && ((onGround &&
+                !(HasMovementInput && _waitingGesture.HasValue) && TryPlayGesture()) ||
                 IsPlayingTag(GestureTag)))
             {
                 _horizontalVelocityMetersPerSecond = Vector3.zero;
@@ -349,23 +420,20 @@ namespace JewelryShop.StaffConsole
                 CancelWalk();
             }
 
-            var direction = staff.Move.ReadValue<Vector2>();
-            HasMovementInput = direction != Vector2.zero;
             if (HasMovementInput)
             {
+                CancelWaitingGesture();
                 CancelWalk();
-                StandUp();
             }
             if (canMove)
             {
-                movement = direction;
-                isRunRequested = staff.Run.IsPressed();
+                movement = HasMovementInput ? direction : _waitingMovement;
+                isRunRequested = HasMovementInput ? isRunHeld : _isWaitingRun;
+                _waitingMovement = Vector2.zero;
+                _isWaitingRun = false;
             }
-        
 
-            if (_isClickToWalk && canMove && !isJumping &&
-                staff.Click.WasPressedThisFrame() && !staff.LookHold.IsPressed() && !_isSeated &&
-                CanUseGroundKeys && !IsPointerOverUi())
+            if (isClickRequested && canMove && !isJumping && !IsAtRestSeat)
                 TryStartClickWalk(staff.Point.ReadValue<Vector2>());
             _isRunWalk &= _clickWalk.IsWalking;
             if (canMove && movement == Vector2.zero && _clickWalk.IsWalking)
@@ -376,7 +444,7 @@ namespace JewelryShop.StaffConsole
 
             Move(movement, Time.deltaTime, isRunRequested);
             if (_isRunningToSeat && !_clickWalk.IsWalking)
-                SitDown();
+                AlignWithRestSeat();
         }
 
         // Wheel up is closer. First Person has no distance; scrolling over UI is the UI's.
@@ -401,6 +469,8 @@ namespace JewelryShop.StaffConsole
         public bool TryRunTo(Vector3 point)
         {
             if (!TryStartWalk(point, out _)) return false;
+            CancelWaitingGesture();
+            StandUp();
             _isRunningToSeat = false;
             _isRunWalk = true;
             return true;
@@ -412,6 +482,7 @@ namespace JewelryShop.StaffConsole
         public void CancelRun()
         {
             _isRunWalk = false;
+            CancelWaitingGesture();
             CancelWalk();
             StandUp();
         }
@@ -435,7 +506,9 @@ namespace JewelryShop.StaffConsole
             }
 
             var distance = Vector3.Distance(transform.position, _restSeatPoint.position);
-            switch (RestSeat.OnSitKey(_isSeated, distance, _movement.RestSeatRangeMeters))
+            var isSitting = _isSeated || _seatTransition == SeatTransition.Aligning;
+            if (_seatTransition == SeatTransition.StandingUp) return;
+            switch (RestSeat.OnSitKey(isSitting, distance, _movement.RestSeatRangeMeters))
             {
                 case RestSeatPress.StandUp:
                     StandUp();
@@ -454,6 +527,8 @@ namespace JewelryShop.StaffConsole
         public bool TryRunToRestSeat()
         {
             if (_restSeatPoint == null || !TryStartWalk(RestSeatStandPosition, out _)) return false;
+            CancelWaitingGesture();
+            StandUp();
             _isRunWalk = true;
             _isRunningToSeat = true;
             return true;
@@ -467,13 +542,28 @@ namespace JewelryShop.StaffConsole
         {
             if (_restSeatPoint == null) return false;
             CancelWalk();
-            SitDown(isInstant: true);
+            CancelWaitingGesture();
+            _waitingMovement = Vector2.zero;
+            _isWaitingJump = false;
+            _isStandRequested = false;
+            StopForRestSeat();
+            _seatTransition = SeatTransition.None;
+            transform.SetPositionAndRotation(_restSeatPoint.position, _restSeatPoint.rotation);
+            _isSeated = true;
+            if (_animator.isInitialized)
+                ApplySittingIdle();
             return true;
+        }
+
+        private void ApplySittingIdle()
+        {
+            _animator.SetBool(s_seated, true);
+            _animator.Play(s_sittingIdle, 0, 0f);
         }
 
         private void Start() => SitAtRestSeat(); // she starts the session on the bench
 
-        private void SitDown(bool isInstant = false)
+        private void StopForRestSeat()
         {
             _isRunningToSeat = false;
             _isRunWalk = false;
@@ -481,21 +571,21 @@ namespace JewelryShop.StaffConsole
             _verticalMetersPerSecond = 0f;
             // Off while seated: the capsule overlaps the bench and would climb onto it.
             _controller.enabled = false;
-            transform.rotation = _restSeatPoint.rotation;
-            if (isInstant)
-            {
-                _seatSlideSeconds = 0f;
-                transform.position = _restSeatPoint.position;
-            }
-            else
-                StartSeatSlide(_restSeatPoint.position);
             ClearRunBlend();
             _animator.SetFloat(s_walkHorizontal, 0f);
             _animator.SetFloat(s_walkForward, 0f);
             _animator.SetBool(s_isMoving, false);
-            _animator.GetBehaviour<StaffConsoleIdleVariations>()?.EndStandby(_animator);
-            _isSeated = true;
-            _animator.SetBool(s_seated, true);
+        }
+
+        private void AlignWithRestSeat()
+        {
+            _lookAt?.CancelPendingGesture();
+            StopForRestSeat();
+            // The NavMesh arrival radius can stop her off-center and in a running stride.
+            _seatAlignmentFrom = transform.rotation;
+            StartSeatSlide(SeatTransition.Aligning, RestSeatStandPosition);
+            _animator.CrossFadeInFixedTime(StaffConsoleIdleVariations.IdleState,
+                SeatAlignmentSeconds, 0);
         }
 
         // The Rest Seat Point sits inside the bench; the capsule stands clear in front of it.
@@ -504,17 +594,62 @@ namespace JewelryShop.StaffConsole
 
         private void StandUp()
         {
+            if (_seatTransition == SeatTransition.Aligning ||
+                _seatTransition == SeatTransition.SittingDown)
+            {
+                _isStandRequested = true;
+                return;
+            }
+
+            _isStandRequested = false;
             if (!_isSeated) return;
             _isSeated = false;
             _animator.SetBool(s_seated, false);
-            StartSeatSlide(RestSeatStandPosition); // the capsule comes back on at the end
+            StartSeatSlide(SeatTransition.StandingUp, RestSeatStandPosition);
+            _animator.CrossFadeInFixedTime(StaffConsoleIdleVariations.IdleState,
+                SeatBlendSeconds, 0);
         }
 
-        private void StartSeatSlide(Vector3 to)
+        private void StartSeatSlide(SeatTransition transition, Vector3 to)
         {
+            _seatTransition = transition;
             _seatSlideFrom = transform.position;
             _seatSlideTo = to;
-            _seatSlideSeconds = SeatSlideSeconds;
+            _seatElapsedSeconds = 0f;
+        }
+
+        private void AdvanceSeatTransition(float elapsedSeconds)
+        {
+            var isAligning = _seatTransition == SeatTransition.Aligning;
+            var duration = isAligning ? SeatAlignmentSeconds : SeatBlendSeconds;
+            _seatElapsedSeconds += elapsedSeconds;
+            var progress = Mathf.Clamp01(_seatElapsedSeconds / duration);
+            // Let the knees start bending before sliding the hips back toward the bench.
+            var slide = _seatTransition == SeatTransition.SittingDown ? progress * progress :
+                progress;
+            transform.position = Vector3.Lerp(_seatSlideFrom, _seatSlideTo, slide);
+            if (isAligning)
+                transform.rotation = Quaternion.Slerp(_seatAlignmentFrom,
+                    _restSeatPoint.rotation, progress);
+
+            var destination = _seatTransition == SeatTransition.SittingDown ? s_sittingIdle :
+                StaffConsoleIdleVariations.IdleState;
+            if (progress < 1f || _animator.IsInTransition(0) ||
+                _animator.GetCurrentAnimatorStateInfo(0).fullPathHash != destination)
+                return;
+
+            if (isAligning)
+            {
+                _isSeated = true;
+                _animator.SetBool(s_seated, true);
+                StartSeatSlide(SeatTransition.SittingDown, _restSeatPoint.position);
+                _animator.CrossFadeInFixedTime(s_sittingIdle, SeatBlendSeconds, 0);
+                return;
+            }
+
+            _seatTransition = SeatTransition.None;
+            if (!_isSeated)
+                _controller.enabled = true;
         }
 
         private void SetClickToWalk(bool isOn)
@@ -530,7 +665,7 @@ namespace JewelryShop.StaffConsole
             return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
         }
 
-        private void TryStartClickWalk(Vector2 screenPoint)
+        private bool TryStartClickWalk(Vector2 screenPoint)
         {
             _navPath ??= new NavMeshPath();
             var ray = _clickCamera.ScreenPointToRay(screenPoint);
@@ -553,13 +688,14 @@ namespace JewelryShop.StaffConsole
             {
                 _isRunningToSeat = false;
                 _isRunWalk = false;
-                return;
+                return true;
             }
 
             if (!_hasWarnedNoNavMesh)
                 Debug.LogWarning("Click-to-walk found no NavMesh route there (not floor, " +
                     "unreachable, or the Storefront NavMesh is not baked).", this);
             _hasWarnedNoNavMesh = true;
+            return false;
         }
 
         // The shared NavMesh route and steering of click-to-walk; false when no complete route.
@@ -612,28 +748,62 @@ namespace JewelryShop.StaffConsole
                 _idleLockStatus.text = IdleLock.StatusText(isIdleLockOn);
         }
 
-        private bool TryPlayGesture()
+        private void OnGestureKeyPressed(InputAction.CallbackContext context)
         {
-            if (_animator.GetBool(CertificatePresentationPose.HoldingCertificate)) return false;
             foreach (var (action, state, stateName) in _gestures)
             {
-                if (!action.WasPressedThisFrame())
-                    continue;
+                if (context.action != action) continue;
+                _pressedGesture = (state, stateName);
+                return;
+            }
+        }
 
-                if (_lookAt != null)
-                    _lookAt.PlayGestureWhenAimed(() => PlayGesture(state, stateName));
-                else
-                    PlayGesture(state, stateName);
+        private void ReadGestureKey()
+        {
+            if (_animator.GetBool(CertificatePresentationPose.HoldingCertificate))
+            {
+                CancelWaitingGesture();
+                return;
+            }
+            if (_pressedGesture.HasValue)
+                _waitingGesture = _pressedGesture;
+        }
+
+        private bool TryPlayGesture()
+        {
+            ReadGestureKey();
+            if (!_waitingGesture.HasValue) return false;
+            var (state, stateName) = _waitingGesture.Value;
+            if (_isSeated && RestSeat.RequiresStanding(stateName))
+            {
+                StandUp();
                 return true;
             }
+            _waitingGesture = null;
+            if (_isSeated)
+            {
+                var seatedState = Animator.StringToHash(RestSeat.SeatedGestureState(stateName));
+                if (_animator.HasState(0, seatedState))
+                    PlayGesture(seatedState, stateName);
+                else
+                    Debug.LogWarning($"No seated Animator state for '{stateName}'.", this);
+            }
+            else if (_lookAt != null)
+                _lookAt.PlayGestureWhenAimed(() => PlayGesture(state, stateName));
+            else
+                PlayGesture(state, stateName);
+            return true;
+        }
 
-            return false;
+        private void CancelWaitingGesture()
+        {
+            _pressedGesture = null;
+            _waitingGesture = null;
+            _lookAt?.CancelPendingGesture();
         }
 
         private void PlayGesture(int state, string stateName)
         {
-            if (RestSeat.StandsUp(RestSeat.ActionOfGesture(stateName)))
-                StandUp();
             _animator.CrossFadeInFixedTime(state, _blendSeconds, 0);
             GestureStarted?.Invoke(stateName);
         }
@@ -646,14 +816,9 @@ namespace JewelryShop.StaffConsole
 
         private void Move(Vector2 movement, float elapsedSeconds, bool isRunRequested = false)
         {
-            if (_seatSlideSeconds > 0f)
+            if (_seatTransition != SeatTransition.None)
             {
-                // Glide between the stand spot and the seat during the Seated cross-fade.
-                _seatSlideSeconds = Mathf.Max(0f, _seatSlideSeconds - elapsedSeconds);
-                transform.position = Vector3.Lerp(_seatSlideTo, _seatSlideFrom,
-                    _seatSlideSeconds / SeatSlideSeconds);
-                if (_seatSlideSeconds == 0f && !_isSeated)
-                    _controller.enabled = true;
+                AdvanceSeatTransition(elapsedSeconds);
                 return;
             }
             if (_isSeated) return; // seated on the bench: no locomotion, no gravity
@@ -995,6 +1160,9 @@ namespace JewelryShop.StaffConsole
         {
             _shortcuts.Staff.Disable();
             HasMovementInput = false;
+            CancelWaitingGesture();
+            _waitingMovement = Vector2.zero;
+            _isWaitingJump = false;
             CancelWalk();
             if (_targetMarker != null)
                 _targetMarker.Hide();

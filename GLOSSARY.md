@@ -235,7 +235,7 @@ The wooden bench under the pergola in the Staff Rest Area, where the Staff Avata
 _Avoid_: chair, bench (alone), spawn seat
 
 **Seated**:
-The state in which the Staff Avatar sits on the Rest Seat, the only place she sits (sitting on the floor was dropped). Any movement, a jump, a Bow or Answer makes her stand up first; a ringing Staff Call alone does not
+The state in which the Staff Avatar sits on the Rest Seat, the only place she sits (sitting on the floor was dropped). Any movement, a jump or Answer makes her stand up first; a ringing Staff Call alone does not. Wave and Point stand her up before they play; Bow, Nod, Shake and Embarrassed play seated and return to the sitting idle. A gesture pressed while she sits down or rises waits for the transition, and only the latest one plays
 _Avoid_: sitting mode, rest mode, Floor Sit
 
 **Seated Skirt Lock**:

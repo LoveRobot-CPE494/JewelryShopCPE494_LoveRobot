@@ -3361,8 +3361,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 198, y: -75.999954}
-  m_SizeDelta: {x: 356, y: 23.99997}
+  m_AnchoredPosition: {x: 198, y: -113}
+  m_SizeDelta: {x: 356, y: 46}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &793907604
 MonoBehaviour:
@@ -3397,7 +3397,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: Right mouse (hold)  Look
+  m_Text: "RIGHT BUTTON (hold)  Look\nV  Camera view   \xB7   R \u2014 Reset look"
 --- !u!222 &793907605
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -5083,6 +5083,8 @@ MonoBehaviour:
   _previewCaption: {fileID: 1078249855}
   _tabHint: {fileID: 640669272}
   _operatorPanelKeyList: {fileID: 998783461}
+  _jumpAndSitKeys: {fileID: 1376555417}
+  _cameraKeys: {fileID: 793907604}
   _link: {fileID: 350033154}
   _call: {fileID: 350033156}
 --- !u!114 &1338581933
@@ -6012,8 +6014,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 198, y: -112.99992}
-  m_SizeDelta: {x: 356, y: 45.99997}
+  m_AnchoredPosition: {x: 198, y: -76}
+  m_SizeDelta: {x: 356, y: 24}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1376555417
 MonoBehaviour:
@@ -6048,7 +6050,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "Space  Jump\nV  Camera view   \xB7   R  Reset look"
+  m_Text: "SPACE  Jump   \xB7   B \u2014 Sit on Rest Seat"
 --- !u!222 &1376555418
 CanvasRenderer:
   m_ObjectHideFlags: 0

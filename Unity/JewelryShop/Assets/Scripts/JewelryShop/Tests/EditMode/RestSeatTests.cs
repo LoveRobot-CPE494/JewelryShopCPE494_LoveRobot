@@ -23,26 +23,15 @@ namespace JewelryShop.Tests
             Assert.That(RestSeat.OnSitKey(isSeated, distance, range), Is.EqualTo(expected));
         }
 
-        [TestCase(StaffAction.Move, true)]
-        [TestCase(StaffAction.Jump, true)]
-        [TestCase(StaffAction.Bow, true)]
-        [TestCase(StaffAction.Answer, true)]
-        [TestCase(StaffAction.StaffCallRings, false)]
-        [TestCase(StaffAction.LookAt, false)]
-        [TestCase(StaffAction.Expression, false)]
-        [TestCase(StaffAction.Gesture, false)]
-        public void StandsUp_Action_OnlyTheListedOnes(StaffAction action, bool expected)
+        [TestCase("Base Layer.Wave", true)]
+        [TestCase("Base Layer.Point", true)]
+        [TestCase("Base Layer.Bow", false)]
+        [TestCase("Base Layer.Nod", false)]
+        [TestCase("Base Layer.Shake", false)]
+        [TestCase("Base Layer.Embarrassed", false)]
+        public void RequiresStanding_Gesture_OnlyWaveAndPoint(string state, bool expected)
         {
-            Assert.That(RestSeat.StandsUp(action), Is.EqualTo(expected));
-        }
-
-        [TestCase("Base Layer.Bow", StaffAction.Bow)]
-        [TestCase("Base Layer.Wave", StaffAction.Gesture)]
-        [TestCase("Base Layer.Point", StaffAction.Gesture)]
-        public void ActionOfGesture_StateName_IsBowOrOtherGesture(
-            string stateName, StaffAction expected)
-        {
-            Assert.That(RestSeat.ActionOfGesture(stateName), Is.EqualTo(expected));
+            Assert.That(RestSeat.RequiresStanding(state), Is.EqualTo(expected));
         }
 
         [TestCase(false, false, false, true)]
@@ -99,6 +88,36 @@ namespace JewelryShop.Tests
             Assert.That(clip.name, Is.EqualTo("Sitting_Idle"));
             Assert.That(clip.humanMotion, Is.True);
             Assert.That(clip.isLooping, Is.True);
+        }
+
+        [TestCase("Bow")]
+        [TestCase("Nod")]
+        [TestCase("Shake")]
+        [TestCase("Embarrassed")]
+        public void PreviewController_SeatedGesture_PlaysOnceWithSittingLowerBody(string gesture)
+        {
+            var states = LoadController().layers[0].stateMachine.states.Select(s => s.state);
+            var sitting = states.Single(s => s.name == "Seated");
+            var seatedGesture = states.Single(s => s.name == "Seated " + gesture);
+            var clip = (AnimationClip)seatedGesture.motion;
+            Assert.That(clip.humanMotion, Is.True);
+            Assert.That(clip.isLooping, Is.False);
+            Assert.That(seatedGesture.tag, Is.EqualTo("Gesture"));
+            var sittingClip = (AnimationClip)sitting.motion;
+            foreach (var binding in AnimationUtility.GetCurveBindings(sittingClip))
+            {
+                var name = binding.propertyName;
+                if (!name.StartsWith("Root") && !name.Contains("Foot") &&
+                    !name.Contains("Leg") && !name.Contains("Toes")) continue;
+                var curve = AnimationUtility.GetEditorCurve(clip, binding);
+                var seatedValue = AnimationUtility.GetEditorCurve(sittingClip, binding).Evaluate(0);
+                Assert.That(curve, Is.Not.Null, name);
+                Assert.That(curve.keys.Select(key => key.value),
+                    Is.All.EqualTo(seatedValue).Within(0.001f), name);
+            }
+            var exit = seatedGesture.transitions.Single(t => t.destinationState == sitting);
+            Assert.That(exit.hasExitTime, Is.True);
+            Assert.That(exit.exitTime, Is.EqualTo(1f));
         }
 
         [Test]

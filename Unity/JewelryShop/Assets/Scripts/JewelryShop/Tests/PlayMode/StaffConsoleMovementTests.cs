@@ -1716,6 +1716,131 @@ namespace JewelryShop.Tests
 #endif
         }
 
+        [UnityTest]
+        public IEnumerator Seated_AnimatorRebind_RestoresSittingIdle()
+        {
+            AddCheryllAtRestSeat();
+            yield return Wait(0.4f);
+            Assert.That(CurrentState("Seated"), Is.True);
+
+            _animator.Rebind();
+            yield return Wait(0.4f);
+
+            Assert.That(CurrentState("Seated"), Is.True);
+            Assert.That(_controller.enabled, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Seated_StandingGesture_WaitsForStandingIdle()
+        {
+            AddCheryllAtRestSeat();
+            var stoodBeforeGesture = false;
+            _movement.GestureStarted += _ =>
+                stoodBeforeGesture = CurrentState("Idle") && !_animator.IsInTransition(0);
+            yield return Wait(0.4f);
+            foreach (var (key, state) in new[] { (Key.Digit1, "Wave"), (Key.Digit3, "Point") })
+            {
+                stoodBeforeGesture = false;
+                Assert.That(CurrentState("Seated"), Is.True);
+                yield return Tap(key);
+                Assert.That(GesturePlaying(), Is.False);
+                yield return Wait(0.18f);
+                Assert.That(GesturePlaying(), Is.False);
+                yield return Wait(0.4f);
+                Assert.That(CurrentState(state), Is.True);
+                Assert.That(stoodBeforeGesture, Is.True);
+                Assert.That(_controller.enabled, Is.True);
+                yield return Wait(3.2f);
+                Assert.That(CurrentState("Idle"), Is.True);
+                Assert.That(_movement.SitAtRestSeat(), Is.True);
+                yield return Wait(0.4f);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Seated_UpperBodyGestures_ReturnToSittingIdle()
+        {
+            AddCheryllAtRestSeat();
+            yield return Wait(0.4f);
+            foreach (var (key, state) in new[]
+            {
+                (Key.Digit2, "Bow"), (Key.Digit4, "Nod"), (Key.Digit5, "Shake"),
+                (Key.Digit6, "Embarrassed"),
+            })
+            {
+                var seatPosition = _movement.transform.position;
+                yield return Tap(key);
+                yield return Wait(0.25f);
+                Assert.That(CurrentState("Seated " + state), Is.True);
+                Assert.That(_controller.enabled, Is.False);
+                Assert.That(_movement.transform.position, Is.EqualTo(seatPosition));
+                yield return Wait(_animator.GetCurrentAnimatorStateInfo(0).length + 0.3f);
+                Assert.That(CurrentState("Seated"), Is.True);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SeatTransition_GestureKeys_KeepOnlyTheLatestRequest()
+        {
+            AddCheryllAtRestSeat();
+            AddNavMesh();
+            yield return Wait(0.4f);
+            yield return Tap(Key.B);
+            yield return Wait(0.5f);
+            Assert.That(CurrentState("Idle"), Is.True);
+            Assert.That(_movement.TryRunToRestSeat(), Is.True);
+            yield return null;
+            yield return Tap(Key.Digit6);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Digit1));
+            yield return Tap(Key.Digit4);
+            Assert.That(GesturePlaying(), Is.False);
+            yield return Wait(0.6f);
+            Assert.That(CurrentState("Seated Nod"), Is.True);
+
+            yield return Tap(Key.Digit1);
+            yield return Tap(Key.Digit5);
+            yield return Wait(0.6f);
+            Assert.That(CurrentState("Shake"), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator StandingUp_MovementTap_CancelsWaitingGestureAndWalks()
+        {
+            AddCheryllAtRestSeat();
+            yield return Wait(0.4f);
+            yield return Tap(Key.Digit1);
+            yield return Tap(Key.Digit3);
+            Assert.That(GesturePlaying(), Is.False);
+            yield return Tap(Key.W);
+            var playedGesture = false;
+            var walked = false;
+            for (var frame = 0; frame < 45; frame++)
+            {
+                playedGesture |= GesturePlaying();
+                walked |= _animator.GetBool("IsMoving");
+                yield return null;
+            }
+            Assert.That(playedGesture, Is.False);
+            Assert.That(walked, Is.True);
+            Assert.That(_controller.enabled, Is.True);
+        }
+
+        private void AddCheryllAtRestSeat()
+        {
+            AddFloor();
+            AddCheryll(Vector3.zero);
+            var seat = new GameObject("Rest Seat Point").transform;
+            seat.SetParent(_root.transform);
+            SetField(_movement, "_restSeatPoint", seat);
+        }
+
+        private bool CurrentState(string name) =>
+            _animator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer." + name);
+
+        private bool GesturePlaying() =>
+            _animator.GetCurrentAnimatorStateInfo(0).IsTag("Gesture") ||
+            _animator.GetNextAnimatorStateInfo(0).IsTag("Gesture");
+
         // Run-to-point (#512): a NavMesh in memory over the test floor.
         private NavMeshDataInstance _navMesh;
 
