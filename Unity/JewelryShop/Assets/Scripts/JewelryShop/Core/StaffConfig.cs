@@ -86,7 +86,7 @@ namespace JewelryShop.Core
             AirControl = 0.7f,
             StepHeightMeters = 0.3f,
             SlopeLimitDegrees = 45f,
-            CapsuleRadiusMeters = 0.3f,
+            CapsuleRadiusMeters = 0.35f,
             CapsuleHeightMeters = 1.7f,
             KillPlaneYMeters = -10f,
             RestSeatRangeMeters = 4f,
