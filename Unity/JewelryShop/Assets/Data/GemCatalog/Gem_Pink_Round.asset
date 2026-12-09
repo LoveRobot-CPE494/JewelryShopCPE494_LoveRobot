@@ -19,7 +19,7 @@ MonoBehaviour:
   _clarity: Eye-clean
   _origin: Madagascar
   _priceBaht: 21900
-  _startingStockCount: 2
+  _startingStockCount: 1
   _trayHoleIds:
   - 4
   _colorQuality: Vivid pink

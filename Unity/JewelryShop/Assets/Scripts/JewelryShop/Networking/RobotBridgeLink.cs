@@ -24,6 +24,8 @@ namespace JewelryShop.Networking
         private UdpClient _udp;
         private string _address;
         private bool _hasWarnedSend;
+        private readonly RefillOnce _refill;
+        private bool _hasWarnedRefill;
 
         private readonly List<byte[]> _packets = new List<byte[]>();
 
@@ -35,8 +37,9 @@ namespace JewelryShop.Networking
 
         /// <summary>Binds the status port and prepares the send socket.</summary>
         public RobotBridgeLink(HostAddressConfig config, StockCounts stockCounts,
-            Func<Order, List<int>> pickHoles)
+            Func<Order, List<int>> pickHoles, bool autoRefill = false)
         {
+            _refill = new RefillOnce(autoRefill);
             _config = config;
             _discovery = new HostDiscovery(config);
             _panel = new RobotPanel(stockCounts);
@@ -53,8 +56,22 @@ namespace JewelryShop.Networking
             // Collect first: a reply handler that throws must not land inside the receiver's catch.
             _packets.Clear();
             _receiver.Poll(_packets.Add);
-            foreach (var packet in _packets) Orders.ApplyStatus(_panel, packet, nowSeconds);
+            var gotStatus = false;
+            foreach (var packet in _packets)
+                gotStatus |= Orders.ApplyStatus(_panel, packet, nowSeconds);
+            if (_refill.ShouldSend(gotStatus)) Send(RobotPanelCommands.Refill());
+            WarnIfRefillRefused(nowSeconds);
             Orders.Tick(deltaSeconds);
+        }
+
+        // The Bridge reports the refill result in the next status; log it once, never resend.
+        private void WarnIfRefillRefused(double nowSeconds)
+        {
+            var view = _panel.View(nowSeconds);
+            if (_hasWarnedRefill || view.LastCommand != "refill" || view.LastResult != "refused")
+                return;
+            _hasWarnedRefill = true;
+            Debug.LogWarning($"RobotBridgeLink: the Bridge refused refill ({view.LastReason}).");
         }
 
         private void Retarget()

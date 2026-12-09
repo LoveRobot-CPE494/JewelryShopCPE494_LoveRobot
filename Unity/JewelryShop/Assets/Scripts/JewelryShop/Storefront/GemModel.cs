@@ -18,6 +18,9 @@ namespace JewelryShop.Storefront
         [Tooltip("The scene's Stock Counts owner. Empty = the catalog's starting number, with "
             + "a warning.")]
         [SerializeField] private StockCountsBehaviour _stockCounts;
+        [Tooltip("The Order Tray whose Order counts against the Stock Count for the Sold out "
+            + "tag. Empty = the scene's Order Tray, found at start.")]
+        [SerializeField] private OrderTray _orderTray;
         [Tooltip("Seconds after release before the Gem Model flies home.")]
         [SerializeField] private float _returnDelaySeconds = 3f;
         [Tooltip("Seconds the fly home takes.")]
@@ -94,6 +97,7 @@ namespace JewelryShop.Storefront
             if (_stockCounts == null)
                 Debug.LogWarning("GemModel: Stock Counts not wired; the Sold out tag uses the "
                     + "catalog's starting number.", this);
+            if (_orderTray == null) _orderTray = FindAnyObjectByType<OrderTray>();
             _timer = new GemReturnTimer(_returnDelaySeconds, _flightDurationSeconds);
             _neighbors = new HeldNeighbors(transform, () => _grab != null && _grab.isSelected);
             _home = new Pose(transform.position, transform.rotation);
@@ -191,12 +195,14 @@ namespace JewelryShop.Storefront
             return tag;
         }
 
-        // Polled so a Stock Count edited at run time (Simulator check) shows at once.
+        // Polled so a Stock Count edited at run time (Simulator check), or a Gem put into or
+        // taken out of the Order, shows at once.
         private void UpdateSoldOutTag()
         {
             if (_entry == null) return;
+            int inOrder = _orderTray == null ? 0 : _orderTray.Order.CountOf(_entry.Key);
             bool isSoldOut = OrderFeedback.ShowsSoldOutTag(
-                _entry.StockCountIn(_stockCounts == null ? null : _stockCounts.StockCounts));
+                _entry.StockCountIn(_stockCounts == null ? null : _stockCounts.StockCounts), inOrder);
             if (_soldOutTag.gameObject.activeSelf != isSoldOut) _soldOutTag.gameObject.SetActive(isSoldOut);
             var cam = Camera.main;
             if (isSoldOut && cam != null)

@@ -19,7 +19,7 @@ MonoBehaviour:
   _clarity: Eye-clean
   _origin: Sri Lanka
   _priceBaht: 38500
-  _startingStockCount: 2
+  _startingStockCount: 1
   _trayHoleIds:
   - 2
   _colorQuality: Deep blue

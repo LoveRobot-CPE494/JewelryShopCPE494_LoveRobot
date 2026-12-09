@@ -19,7 +19,7 @@ MonoBehaviour:
   _clarity: Eye-clean
   _origin: Brazil
   _priceBaht: 3900
-  _startingStockCount: 2
+  _startingStockCount: 1
   _trayHoleIds:
   - 5
   _colorQuality: Deep purple

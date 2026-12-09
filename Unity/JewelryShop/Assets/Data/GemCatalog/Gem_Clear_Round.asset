@@ -19,7 +19,7 @@ MonoBehaviour:
   _clarity: VS1
   _origin: Botswana
   _priceBaht: 52000
-  _startingStockCount: 2
+  _startingStockCount: 1
   _trayHoleIds:
   - 3
   _colorQuality: 

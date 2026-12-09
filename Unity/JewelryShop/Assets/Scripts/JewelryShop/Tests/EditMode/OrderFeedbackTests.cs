@@ -24,5 +24,24 @@ namespace JewelryShop.Tests
         [TestCase(5, false)]
         public void ShowsSoldOutTag_OnlyWhenStockCountIsZero(int stock, bool expected) =>
             Assert.That(OrderFeedback.ShowsSoldOutTag(stock), Is.EqualTo(expected));
+
+        [TestCase(1, 1, true)]
+        [TestCase(1, 0, false)]
+        [TestCase(2, 1, false)]
+        [TestCase(0, 0, true)]
+        public void ShowsSoldOutTag_CountsGemsAlreadyInTheOrder(int stock, int inOrder, bool expected) =>
+            Assert.That(OrderFeedback.ShowsSoldOutTag(stock, inOrder), Is.EqualTo(expected));
+
+        [Test]
+        public void Order_CountOf_FollowsAddAndRemove()
+        {
+            var key = new GemKey(GemCut.Round, GemColor.Red);
+            var order = new Order();
+            Assert.That(order.CountOf(key), Is.EqualTo(0));
+            order.Add(key, 100, 2);
+            Assert.That(order.CountOf(key), Is.EqualTo(1));
+            order.RemoveAt(0);
+            Assert.That(order.CountOf(key), Is.EqualTo(0));
+        }
     }
 }

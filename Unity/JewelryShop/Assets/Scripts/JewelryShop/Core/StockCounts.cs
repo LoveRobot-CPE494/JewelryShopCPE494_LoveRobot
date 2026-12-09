@@ -4,11 +4,10 @@ using System.Collections.Generic;
 namespace JewelryShop.Core
 {
     /// <summary>
-    /// Stock Count of each Gem, following the real Gem Tray (ADR-0045). Before any Robot Status
-    /// it is the catalog's stored number (lowered by Checkout, so the Storefront demos alone);
-    /// after one it is how many of the Gem's Tray Holes <c>holes</c> reports full. Also picks
-    /// the Tray Hole each Order line takes. Each Tray Hole belongs to one Gem: a hole paired to
-    /// two Gems is counted for both.
+    /// Stock Count of each Gem, kept by the Storefront itself: each Gem starts at its catalog
+    /// number and a Checkout lowers it. The robot's <c>holes</c> never change it (ADR-0045
+    /// superseded on this point); they only pick the Tray Hole each Order line takes.
+    /// Each Tray Hole belongs to one Gem.
     /// </summary>
     public sealed class StockCounts
     {
@@ -28,30 +27,16 @@ namespace JewelryShop.Core
         }
 
         /// <summary>Stock Count of a Gem. <paramref name="startingStock"/> seeds the stored
-        /// number on first sight; <paramref name="gemHoles"/> are the Gem's Tray Hole ids (may
-        /// be null).</summary>
-        public int StockCount(GemKey key, IReadOnlyList<int> gemHoles, int startingStock)
+        /// number on first sight.</summary>
+        public int StockCount(GemKey key, int startingStock)
         {
-            if (_holes == null)
-            {
-                _storedStockCounts.TryAdd(key, startingStock);
-                return _storedStockCounts[key];
-            }
-            int count = 0;
-            var seen = new HashSet<int>();
-            foreach (var id in FullHoles(gemHoles))
-                if (seen.Add(id)) count++;
-            return count;
+            _storedStockCounts.TryAdd(key, startingStock);
+            return _storedStockCounts[key];
         }
 
-        /// <summary>Payment went through. Before a status: lowers the stored numbers as
-        /// <see cref="Order.CheckoutSucceeded"/> does. After one: the holes alone decide, so
-        /// nothing is lowered. Either way the Order is emptied.</summary>
-        public void CheckoutSucceeded(Order order)
-        {
-            if (_holes == null) order.CheckoutSucceeded(_storedStockCounts);
-            else order.Clear();
-        }
+        /// <summary>Payment went through: lowers the stored numbers (<see
+        /// cref="Order.CheckoutSucceeded"/>) and empties the Order.</summary>
+        public void CheckoutSucceeded(Order order) => order.CheckoutSucceeded(_storedStockCounts);
 
         /// <summary>
         /// The Tray Hole ids of an Order, one per line in line order: each line takes the first

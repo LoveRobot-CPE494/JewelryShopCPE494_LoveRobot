@@ -19,7 +19,7 @@ MonoBehaviour:
   _clarity: Eye-clean
   _origin: Brazil
   _priceBaht: 4500
-  _startingStockCount: 2
+  _startingStockCount: 1
   _trayHoleIds:
   - 6
   _colorQuality: London blue

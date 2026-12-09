@@ -36,11 +36,14 @@ namespace JewelryShop.Storefront
             + "with a warning.")]
         [SerializeField] private HostAddressConfig _hostAddressConfig;
         [Tooltip("The scene's Stock Counts owner; Robot Status holes feed it and Orders pick "
-            + "holes from it.")]
+            + "Tray Holes from it.")]
         [SerializeField] private StockCountsBehaviour _stockCounts;
         [Tooltip("Use Local Stand-in: answer every Order locally, even with a Host Address "
             + "Config (no Bridge needed).")]
         [SerializeField] private bool _isLocalStandIn;
+        [Tooltip("Send one refill to the Teleop Bridge when the first Robot Status arrives "
+            + "(once per run). Off: the Bridge is never asked.")]
+        [SerializeField] private bool _autoRefill;
 
         private CheckoutFlow _flow;
         private RobotBridgeLink _bridge;
@@ -88,7 +91,7 @@ namespace JewelryShop.Storefront
                 Debug.LogWarning("CheckoutBehaviour: Stock Counts not wired; Orders cannot pick "
                     + "Tray Holes and will be declined.", this);
             _bridge = new RobotBridgeLink(_hostAddressConfig,
-                _stockCounts != null ? _stockCounts.StockCounts : null, PickHoles);
+                _stockCounts != null ? _stockCounts.StockCounts : null, PickHoles, _autoRefill);
         }
 
         private void OnDisable()

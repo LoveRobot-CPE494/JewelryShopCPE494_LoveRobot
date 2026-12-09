@@ -27,80 +27,41 @@ namespace JewelryShop.Tests
         }
 
         [Test]
-        public void StockCount_NoStatusYet_IsTheCatalogNumber()
+        public void StockCount_FirstSight_IsTheStartingNumber()
         {
-            var stockCounts = new StockCounts();
-            Assert.That(stockCounts.HasStatus, Is.False);
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 1, 2 }, 2), Is.EqualTo(2));
+            Assert.That(new StockCounts().StockCount(RedRound, 1), Is.EqualTo(1));
         }
 
         [Test]
-        public void StockCount_AfterStatus_IsTheFullHoles()
-        {
-            var stockCounts = WithHoles((1, true), (2, false), (3, true));
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 1, 2, 3 }, 9), Is.EqualTo(2));
-        }
-
-        [Test]
-        public void StockCount_AfterStatusGemWithNoHole_IsZero()
-        {
-            var stockCounts = WithHoles((1, true));
-            Assert.That(stockCounts.StockCount(RedRound, Array.Empty<int>(), 5), Is.EqualTo(0));
-            Assert.That(stockCounts.StockCount(RedRound, null, 5), Is.EqualTo(0));
-        }
-
-        [Test]
-        public void StockCount_EmptyHolesMap_IsZeroBecauseAStatusArrived()
-        {
-            var stockCounts = WithHoles();
-            Assert.That(stockCounts.HasStatus, Is.True);
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 1 }, 5), Is.EqualTo(0));
-        }
-
-        [Test]
-        public void StockCount_HoleMissingFromStatusOrListedTwice_CountsOnce()
-        {
-            var stockCounts = WithHoles((1, true));
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 1, 1, 8 }, 5), Is.EqualTo(1));
-        }
-
-        [Test]
-        public void StockCount_HolesChange_FollowsTheLatestHoles()
-        {
-            var stockCounts = WithHoles((1, true));
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 1 }, 0), Is.EqualTo(1));
-            stockCounts.SetHoles(new Dictionary<int, bool> { { 1, false } });
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 1 }, 0), Is.EqualTo(0));
-        }
-
-        [Test]
-        public void Add_AllHolesEmpty_IsSoldOut()
+        public void StockCount_AfterStatus_HolesDoNotChangeIt()
         {
             var stockCounts = WithHoles((1, false));
-            var order = new Order();
-            Assert.That(order.Add(RedRound, 10, stockCounts.StockCount(RedRound, new[] { 1 }, 5)),
-                Is.EqualTo(Order.AddResult.SoldOut));
+            Assert.That(stockCounts.StockCount(RedRound, 1), Is.EqualTo(1));
+            stockCounts.SetHoles(new Dictionary<int, bool>());
+            Assert.That(stockCounts.StockCount(RedRound, 1), Is.EqualTo(1));
         }
 
         [Test]
-        public void CheckoutSucceeded_BeforeStatus_LowersTheStoredNumber()
+        public void CheckoutSucceeded_LowersTheCountToZero_WithOrWithoutStatus()
+        {
+            foreach (var stockCounts in new[] { new StockCounts(), WithHoles((1, false)) })
+            {
+                var order = OrderOf(RedRound);
+                Assert.That(stockCounts.StockCount(RedRound, 1), Is.EqualTo(1));
+                stockCounts.CheckoutSucceeded(order);
+                Assert.That(order.Lines.Count, Is.EqualTo(0));
+                Assert.That(stockCounts.StockCount(RedRound, 1), Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public void Add_AfterCheckout_IsSoldOut()
         {
             var stockCounts = new StockCounts();
-            var order = OrderOf(RedRound);
-            Assert.That(stockCounts.StockCount(RedRound, null, 2), Is.EqualTo(2));
-            stockCounts.CheckoutSucceeded(order);
-            Assert.That(order.Lines.Count, Is.EqualTo(0));
-            Assert.That(stockCounts.StockCount(RedRound, null, 2), Is.EqualTo(1));
-        }
-
-        [Test]
-        public void CheckoutSucceeded_AfterStatus_LowersNothingButEmptiesTheOrder()
-        {
-            var stockCounts = WithHoles((1, true), (2, true));
-            var order = OrderOf(RedRound);
-            stockCounts.CheckoutSucceeded(order);
-            Assert.That(order.Lines.Count, Is.EqualTo(0));
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 1, 2 }, 2), Is.EqualTo(2));
+            stockCounts.StockCount(RedRound, 1);
+            stockCounts.CheckoutSucceeded(OrderOf(RedRound));
+            Assert.That(new Order().Add(RedRound, 10, stockCounts.StockCount(RedRound, 1)),
+                Is.EqualTo(Order.AddResult.SoldOut));
         }
     }
 
