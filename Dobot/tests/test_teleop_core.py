@@ -1413,6 +1413,22 @@ def test_the_bridge_refuses_to_start_with_the_same_output_for_suck_and_blow(
     assert "--suck-do" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("stream_hz", [0, -1, 201, float("nan")])
+def test_a_stream_rate_outside_its_range_is_refused(clock: Clock, stream_hz: float) -> None:
+    with pytest.raises(ValueError, match="stream rate"):
+        TeleopCore(FakeArm(), clock, linear_follow=True, stream_hz=stream_hz)
+
+
+def test_the_bridge_refuses_to_start_with_a_stream_rate_over_the_ceiling(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from hub.teleop.__main__ import main
+
+    with pytest.raises(SystemExit):
+        main(["--dry-run", "--stream-hz", "500"])
+    assert "--stream-hz" in capsys.readouterr().err
+
+
 def test_dry_run_logs_every_pump_change(clock: Clock, caplog: pytest.LogCaptureFixture) -> None:
     core = TeleopCore(DryRunArm(), clock)
     send(core, type="engage", x=0.0, y=1.0, z=0.3)

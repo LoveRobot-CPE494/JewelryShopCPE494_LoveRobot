@@ -49,6 +49,7 @@ STALE_S = 0.5  # a pose older than this is not followed
 # unreached on the arm, so a lost stream coasts that far at most. None of these is measured on
 # the real arm yet.
 STREAM_HZ = 25
+MAX_STREAM_HZ = 200  # --stream-hz ceiling: the headset sends at most once a frame
 STREAM_STALE_S = 0.2  # the stream watchdog: no fresh pose for this long, nothing more is sent
 STREAM_QUEUE = 2
 STREAM_ARRIVE_MM = 3.0  # a queued target this near the arm counts as reached
@@ -570,6 +571,7 @@ class TeleopCore:
         pack_settings: pack.PackSettings | None = None,
         dry_run: bool = False,
         linear_follow: bool = False,
+        stream_hz: float = STREAM_HZ,
         trace_follow: bool = False,
         fixed_yaw_deg: float | None = None,
         exit_time_s: float = EXIT_TIME_S,
@@ -586,7 +588,8 @@ class TeleopCore:
         `pack_settings` names the CSV Points File `pack` reads and the waits (ADR-0041).
         A dry run never writes the file, and may pack from an unknown arm pose.
         Linear follow streams headset poses as blended MovL moves that are not waited for, at
-        most STREAM_QUEUE ahead of the arm, ticking STREAM_HZ times a second.
+        most STREAM_QUEUE ahead of the arm, ticking `stream_hz` (more than 0, at most MAX_STREAM_HZ)
+        times a second.
         Follow tracing logs host-side timing for each motion call.
         `fixed_yaw_deg`, when given, replaces the yaw an engage carries: the arm's front is then
         that turn of headset space (clockwise from above from its +Z), wherever the Controller
@@ -599,6 +602,11 @@ class TeleopCore:
             raise ValueError(
                 f"the exit time must be more than 0 and under the conveyor's {conveyor_max_s:g} s"
                 f" cap, got {exit_time_s:g} s"
+            )
+        if not 0 < stream_hz <= MAX_STREAM_HZ:  # NaN fails too
+            raise ValueError(
+                f"the stream rate must be more than 0 and at most {MAX_STREAM_HZ} Hz,"
+                f" got {stream_hz:g}"
             )
         if not pack_timeout_s > 0:  # NaN fails too
             raise ValueError(f"the pack timeout must be more than 0, got {pack_timeout_s:g} s")
@@ -614,6 +622,7 @@ class TeleopCore:
         self._pack = pack_settings
         self._is_dry_run = dry_run
         self._linear_follow = linear_follow
+        self._stream_hz = stream_hz
         self._trace_follow = trace_follow
         self._fixed_yaw_deg = fixed_yaw_deg
         self._running: _Running | None = None  # one Preset at a time
@@ -765,8 +774,8 @@ class TeleopCore:
         return {str(point.id): point.full for point in points if point.kind == "gem"}
 
     def run(self, sleep: Callable[[float], None] = time.sleep) -> None:
-        """Tick CONTROL_HZ (streamed: STREAM_HZ) times a second, forever: the move-rate limit."""
-        period_s = 1.0 / (STREAM_HZ if self._linear_follow else CONTROL_HZ)
+        """Tick CONTROL_HZ (streamed: the stream rate) times a second, forever: the rate limit."""
+        period_s = 1.0 / (self._stream_hz if self._linear_follow else CONTROL_HZ)
         while True:
             start = self._clock()
             self.tick()
