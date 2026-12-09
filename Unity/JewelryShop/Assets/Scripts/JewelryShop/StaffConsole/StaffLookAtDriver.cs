@@ -199,6 +199,8 @@ namespace JewelryShop.StaffConsole
             _pendingGesture = play;
         }
 
+        internal void CancelPendingGesture() => _pendingGesture = null;
+
         // After the Animator has posed the head: turn the body past the limit, then the head.
         private void LateUpdate()
         {
@@ -206,7 +208,7 @@ namespace JewelryShop.StaffConsole
             var isMoving = _animator.GetBool(s_isMoving) ||
                 (_movement != null && _movement.HasMovementInput);
             var canTurn = (HasFocus || _faceCustomer) && !isMoving && _animator.GetBool(s_isGrounded) &&
-                !IsPlayingTag(JumpTag);
+                !IsPlayingTag(JumpTag) && (_movement == null || !_movement.IsAtRestSeat);
             _gesture.Tick(IsPlayingTag(GestureTag));
             if (!canTurn && _gesture.Resetting)
             {

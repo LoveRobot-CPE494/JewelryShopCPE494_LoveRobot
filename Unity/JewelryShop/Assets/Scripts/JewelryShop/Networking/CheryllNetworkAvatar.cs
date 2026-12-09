@@ -11,6 +11,9 @@ namespace JewelryShop.Networking
     public sealed class CheryllNetworkAvatar : NetworkBehaviour
     {
         private const float StateBlendSeconds = 0.1f;
+        private static readonly int s_seated = Animator.StringToHash("Seated");
+        private static readonly int s_sittingIdle = Animator.StringToHash("Base Layer.Seated");
+        private static readonly int s_standingIdle = Animator.StringToHash("Base Layer.Idle");
 
         internal struct FacePose : INetworkSerializeByMemcpy
         {
@@ -97,8 +100,9 @@ namespace JewelryShop.Networking
             transform.SetPositionAndRotation(_source.position, _source.rotation);
             CaptureFace();
             if (_sourceAnimator == null || _animator == null) return;
+            var wasSeated = _animator.GetBool(s_seated);
             CopyParameters(_sourceAnimator, _animator);
-            CopyStates(_sourceAnimator, _animator);
+            CopyStates(_sourceAnimator, _animator, wasSeated);
         }
 
         private void CaptureFace()
@@ -139,7 +143,7 @@ namespace JewelryShop.Networking
 
         // Gestures are played with CrossFade, not with parameters, so follow the state itself.
         // A state that is blending in counts as the current one.
-        private void CopyStates(Animator from, Animator to)
+        private void CopyStates(Animator from, Animator to, bool wasSeated)
         {
             if (_lastStates == null || _lastStates.Length != from.layerCount)
             {
@@ -149,14 +153,31 @@ namespace JewelryShop.Networking
 
             for (var layer = 0; layer < from.layerCount; layer++)
             {
-                var info = from.IsInTransition(layer)
+                var isBlending = from.IsInTransition(layer);
+                var info = isBlending
                     ? from.GetNextAnimatorStateInfo(layer)
                     : from.GetCurrentAnimatorStateInfo(layer);
                 if (info.fullPathHash == _lastStates[layer]) continue;
                 _lastStates[layer] = info.fullPathHash;
+                // Every replica runs the same fixed-duration posture blend from Seated.
+                // Relaying a fixed cross-fade makes NetworkAnimator treat seconds as normalized.
+                if (layer == 0 && isBlending &&
+                    IsPostureBlend(from, to, info.fullPathHash, wasSeated))
+                    continue;
                 to.CrossFadeInFixedTime(info.fullPathHash, StateBlendSeconds, layer,
                     info.normalizedTime * info.length);
             }
+        }
+
+        private static bool IsPostureBlend(Animator from, Animator to, int destination,
+            bool wasSeated)
+        {
+            var source = from.GetCurrentAnimatorStateInfo(0).fullPathHash;
+            var replica = to.GetCurrentAnimatorStateInfo(0).fullPathHash;
+            if (source != replica) return false;
+            if (source == s_standingIdle)
+                return destination == s_sittingIdle && from.GetBool(s_seated);
+            return destination == s_standingIdle && wasSeated && !from.GetBool(s_seated);
         }
 
         private static void CopyParameters(Animator from, Animator to)

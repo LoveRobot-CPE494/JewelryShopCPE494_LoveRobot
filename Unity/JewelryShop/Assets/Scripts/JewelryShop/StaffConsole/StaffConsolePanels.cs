@@ -25,6 +25,8 @@ namespace JewelryShop.StaffConsole
         [SerializeField] private Text _tabHint;
         [Tooltip("Lists the Z, X, C and Tab keys on the Operator Panel.")]
         [SerializeField] private Text _operatorPanelKeyList;
+        [SerializeField] private Text _jumpAndSitKeys;
+        [SerializeField] private Text _cameraKeys;
         [Header("State sources")]
         [Tooltip("Staff Link (Host): the Header shows on its own while it is lost.")]
         [SerializeField] private StaffLinkBehaviour _link;
@@ -48,6 +50,8 @@ namespace JewelryShop.StaffConsole
             Warn(_previewCaption, "Preview Caption");
             Warn(_tabHint, "Tab hint");
             Warn(_operatorPanelKeyList, "Operator Panel key list");
+            Warn(_jumpAndSitKeys, "Jump and Sit hint");
+            Warn(_cameraKeys, "Camera hint");
             Warn(_link, "Staff Link");
             Warn(_call, "Staff Call");
             _isHeaderBlocking = Blocks(_header);
@@ -67,6 +71,14 @@ namespace JewelryShop.StaffConsole
                     staff.OrderPanelToggle.EnglishKeyName(), staff.HeaderToggle.EnglishKeyName(),
                     staff.OperatorPanelToggle.EnglishKeyName(),
                     staff.ConsolePanelsToggle.EnglishKeyName());
+            // ADR-0028: show the configured keys, even on a non-English keyboard layout.
+            if (_jumpAndSitKeys != null)
+                _jumpAndSitKeys.text = $"{staff.Jump.EnglishKeyName()}  Jump   ·   " +
+                    $"{staff.Sit.EnglishKeyName()} — Sit on Rest Seat";
+            if (_cameraKeys != null)
+                _cameraKeys.text = $"{staff.LookHold.EnglishKeyName()} (hold)  Look\n" +
+                    $"{staff.CameraCut.EnglishKeyName()}  Camera view   ·   " +
+                    $"{staff.ResetLook.EnglishKeyName()} — Reset look";
         }
 
         private void OnEnable()

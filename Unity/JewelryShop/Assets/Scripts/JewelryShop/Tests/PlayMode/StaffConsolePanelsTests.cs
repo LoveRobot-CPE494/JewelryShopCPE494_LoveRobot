@@ -20,7 +20,7 @@ namespace JewelryShop.Tests
         private GameObject _root;
         private Keyboard _keyboard;
         private CanvasGroup _header, _orderPanel, _operatorPanel, _callPanel, _caption;
-        private Text _tabHint, _keyList;
+        private Text _tabHint, _keyList, _jumpAndSitKeys, _cameraKeys;
         private InputSettings.BackgroundBehavior _originalBackgroundBehavior;
         private InputSettings.EditorInputBehaviorInPlayMode _originalEditorInputBehavior;
 
@@ -44,6 +44,8 @@ namespace JewelryShop.Tests
             _caption = Group("Preview Caption");
             _tabHint = Label("Tab hint");
             _keyList = Label("Key list");
+            _jumpAndSitKeys = Label("Jump and Sit keys");
+            _cameraKeys = Label("Camera keys");
         }
 
         [TearDown]
@@ -128,6 +130,15 @@ namespace JewelryShop.Tests
             Assert.That(_header.alpha, Is.EqualTo(1f));
         }
 
+        [Test]
+        public void OperatorPanel_ShowsSitWithMovementAndResetLookWithCamera()
+        {
+            Start();
+
+            Assert.That(_jumpAndSitKeys.text, Does.Contain("B — Sit on Rest Seat"));
+            Assert.That(_cameraKeys.text, Does.Contain("R — Reset look"));
+        }
+
         [UnityTest]
         public IEnumerator UnwiredPanel_IsSkippedWithAWarningAndTheOthersWork()
         {
@@ -152,6 +163,8 @@ namespace JewelryShop.Tests
             SetField(component, "_previewCaption", _caption);
             SetField(component, "_tabHint", _tabHint);
             SetField(component, "_operatorPanelKeyList", _keyList);
+            SetField(component, "_jumpAndSitKeys", _jumpAndSitKeys);
+            SetField(component, "_cameraKeys", _cameraKeys);
             if (!isHeaderWired) ExpectWarning("Header");
             ExpectWarning("Staff Link");
             ExpectWarning("Staff Call");
