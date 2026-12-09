@@ -63,6 +63,7 @@ namespace JewelryShop.Core
         public static byte[] Resume() => Bytes("{\"type\": \"resume\"}");
         public static byte[] Stop() => Bytes("{\"type\": \"stop\"}");
         public static byte[] Home() => Bytes("{\"type\": \"home\"}");
+        public static byte[] Refill() => Bytes("{\"type\": \"refill\"}");
 
         public static byte[] Suction(bool on) =>
             Bytes("{\"type\": \"grip\", \"value\": " + (on ? 1 : 0) + "}");

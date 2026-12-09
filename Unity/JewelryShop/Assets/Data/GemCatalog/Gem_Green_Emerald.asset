@@ -19,7 +19,7 @@ MonoBehaviour:
   _clarity: Slightly included
   _origin: Colombia
   _priceBaht: 49000
-  _startingStockCount: 2
+  _startingStockCount: 1
   _trayHoleIds:
   - 7
   _colorQuality: Vivid green

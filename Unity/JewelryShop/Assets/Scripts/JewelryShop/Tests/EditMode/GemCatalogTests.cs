@@ -51,7 +51,7 @@ namespace JewelryShop.Tests
             Assert.That(e.Clarity, Is.EqualTo(clarity));
             Assert.That(e.Origin, Is.EqualTo(origin));
             Assert.That(e.PriceBaht, Is.EqualTo(priceBaht));
-            Assert.That(e.StartingStockCount, Is.EqualTo(2));
+            Assert.That(e.StartingStockCount, Is.EqualTo(1));
         }
 
         private const string NoneVisible = "no inclusions visible to the naked eye";

@@ -45,15 +45,21 @@ namespace JewelryShop.Core
         public AddResult Add(GemKey key, int priceBaht, int stockCount)
         {
             if (_lines.Count >= _maxGems) return AddResult.Full;
-            int sameKeyCount = 0;
-            foreach (var line in _lines)
-                if (line.Key.Equals(key)) sameKeyCount++;
-            if (sameKeyCount >= stockCount) return AddResult.SoldOut;
+            if (CountOf(key) >= stockCount) return AddResult.SoldOut;
 
             _lines.Add(new OrderLine(key, priceBaht));
             TotalBaht += priceBaht;
             Changed?.Invoke();
             return AddResult.Added;
+        }
+
+        /// <summary>How many Gems of this Cut + Color the Order holds.</summary>
+        public int CountOf(GemKey key)
+        {
+            int count = 0;
+            foreach (var line in _lines)
+                if (line.Key.Equals(key)) count++;
+            return count;
         }
 
         /// <summary>Payment went through: lowers each bought Cut + Color's Stock Count in

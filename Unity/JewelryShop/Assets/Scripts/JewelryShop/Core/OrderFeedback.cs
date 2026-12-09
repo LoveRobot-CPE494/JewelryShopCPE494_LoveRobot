@@ -18,7 +18,10 @@ namespace JewelryShop.Core
             _ => null,
         };
 
-        /// <summary>True when a Gem with this Stock Count shows the Sold out tag.</summary>
-        public static bool ShowsSoldOutTag(int stockCount) => stockCount <= 0;
+        /// <summary>True when a Gem shows the Sold out tag: its Stock Count is used up by
+        /// purchases, or by the <paramref name="inOrder"/> Gems of it already in the Order (taking
+        /// one out of the Order clears the tag again).</summary>
+        public static bool ShowsSoldOutTag(int stockCount, int inOrder = 0) =>
+            stockCount - inOrder <= 0;
     }
 }

@@ -378,13 +378,14 @@ namespace JewelryShop.Tests
             + "\"last_command\":\"\",\"result\":\"\",\"reason\":\"\"" + extra + "}");
 
         [Test]
-        public void Apply_StatusWithHoles_FillsTheStockCounts()
+        public void Apply_StatusWithHoles_StoresHolesButLeavesTheStockCounts()
         {
             var stockCounts = new StockCounts();
             var panel = new RobotPanel(stockCounts);
             Assert.That(panel.Apply(StatusWithExtra(",\"holes\":{\"3\":true,\"7\":false}"), 0),
                 Is.True);
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 3, 7 }, 9), Is.EqualTo(1));
+            Assert.That(stockCounts.HasStatus, Is.True);
+            Assert.That(stockCounts.StockCount(RedRound, 1), Is.EqualTo(1));
         }
 
         [Test]
@@ -426,7 +427,7 @@ namespace JewelryShop.Tests
             Assert.That(stockCounts.HasStatus, Is.False);
             panel.Apply(StatusWithExtra(",\"holes\":{\"3\":true}"), 1);
             panel.Apply(StatusWithExtra(""), 2);
-            Assert.That(stockCounts.StockCount(RedRound, new[] { 3 }, 9), Is.EqualTo(1));
+            Assert.That(stockCounts.HasStatus, Is.True);
         }
 
         [Test]
