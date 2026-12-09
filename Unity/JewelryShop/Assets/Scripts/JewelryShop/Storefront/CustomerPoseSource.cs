@@ -24,6 +24,9 @@ namespace JewelryShop.Storefront
         [SerializeField] private Transform _rightController;
         [Tooltip("The rig's TeleportationProvider, including warp to the start point.")]
         [SerializeField] private TeleportationProvider _teleportationProvider;
+        [Tooltip("The Storefront's WarpToStartBehaviour; its completed manual Warps cue the Staff "
+            + "Console (#600). Falls back to the one found in the scene.")]
+        [SerializeField] private WarpToStartBehaviour _warp;
         [Tooltip("The rig's JumpProvider. Falls back to the one found in the scene.")]
         [SerializeField] private JumpProvider _jumpProvider;
         [Tooltip("The rig's GravityProvider (tells when she lands). Falls back to the one found "
@@ -47,6 +50,7 @@ namespace JewelryShop.Storefront
 
         private void Start()
         {
+            if (_warp == null) _warp = FindAnyObjectByType<WarpToStartBehaviour>();
             if (_jumpProvider == null) _jumpProvider = FindAnyObjectByType<JumpProvider>();
             if (_gravityProvider == null)
                 _gravityProvider = FindAnyObjectByType<GravityProvider>();
@@ -95,6 +99,7 @@ namespace JewelryShop.Storefront
             pose.HeadZ = head.position.z;
             pose.HeadYawDegrees = head.eulerAngles.y;
             pose.TeleportSequence = _teleportSequence;
+            pose.WarpSequence = _warp != null ? _warp.WarpSequence : (ushort)0;
             // isJumping ends with the upward push; the air time lasts until the gravity cast
             // hits the floor.
             _isAirborne = _jumpProvider != null

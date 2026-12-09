@@ -82,6 +82,32 @@ namespace JewelryShop.Tests
         }
 
         [UnityTest]
+        public IEnumerator ManualWarp_Arrives_BumpsWarpSequenceOnce()
+        {
+            var (warp, _) = Build(isWired: true);
+            var click = AddController(CommonUsages.LeftHand);
+            yield return null;
+
+            yield return Hold(click);
+            warp.OnTeleportApplied(null);
+            warp.OnTeleportApplied(null);
+
+            Assert.That(warp.WarpSequence, Is.EqualTo(1), "one cue per completed manual warp");
+        }
+
+        [UnityTest]
+        public IEnumerator DirectWarpCall_Arrives_NoCue()
+        {
+            var (warp, _) = Build(isWired: true);
+            yield return null;
+
+            warp.Warp();
+            warp.OnTeleportApplied(null);
+
+            Assert.That(warp.WarpSequence, Is.EqualTo(0), "New Turn reset is not a manual warp");
+        }
+
+        [UnityTest]
         public IEnumerator RightStickClick_Wired_DoesNotWarp()
         {
             var (_, provider) = Build(isWired: true);

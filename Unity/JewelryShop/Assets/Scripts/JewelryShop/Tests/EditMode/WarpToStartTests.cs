@@ -43,5 +43,17 @@ namespace JewelryShop.Tests
 
             Assert.That(isQueued, Is.False);
         }
+
+        [Test]
+        public void OnTeleportApplied_NoManualWarpPending_StaysSilent()
+        {
+            var go = new GameObject("WarpToStartTest");
+            var warp = go.AddComponent<WarpToStartBehaviour>();
+
+            warp.OnTeleportApplied(null);
+            Object.DestroyImmediate(go);
+
+            Assert.That(warp.WarpSequence, Is.EqualTo(0));
+        }
     }
 }

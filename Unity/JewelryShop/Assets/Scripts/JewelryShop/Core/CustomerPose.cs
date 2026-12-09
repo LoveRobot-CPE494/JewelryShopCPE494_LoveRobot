@@ -24,6 +24,10 @@ namespace JewelryShop.Core
         public bool IsAirborne;
         /// <summary>Changes after an applied XRI teleport, even one shorter than a step.</summary>
         public ushort TeleportSequence;
+        /// <summary>Counts completed manual Warps (left stick click, #600); the Staff Console
+        /// cues once per change. Not changed by right-stick teleport, recenter or New Turn.
+        /// </summary>
+        public ushort WarpSequence;
         /// <summary>Payment Card position in meters; zero while it is in the Card Pocket.</summary>
         public float CardX, CardY, CardZ;
         /// <summary>Payment Card rotation as a unit quaternion; zero while it is in the Card
@@ -43,6 +47,7 @@ namespace JewelryShop.Core
         public bool HasChanged(in CustomerPose other)
         {
             return TeleportSequence != other.TeleportSequence
+                || WarpSequence != other.WarpSequence
                 || GemCode != other.GemCode
                 || IsCardOut != other.IsCardOut
                 || IsAirborne != other.IsAirborne
@@ -103,6 +108,29 @@ namespace JewelryShop.Core
         {
             if (!isLinked && !isHeld) Clear();
         }
+    }
+
+    /// <summary>Tells the Staff Console when a new manual Warp arrived (#600): once per
+    /// <see cref="CustomerPose.WarpSequence"/> change, never for the first sample after a
+    /// (re)connect, so repeated packets and reconnects stay silent.</summary>
+    public sealed class WarpCueTracker
+    {
+        private bool _hasBaseline;
+        private ushort _last;
+
+        /// <summary>True when <paramref name="warpSequence"/> differs from the last one
+        /// seen.</summary>
+        public bool IsNewWarp(ushort warpSequence)
+        {
+            var isNew = _hasBaseline && warpSequence != _last;
+            _last = warpSequence;
+            _hasBaseline = true;
+            return isNew;
+        }
+
+        /// <summary>Forget the baseline (the Customer left); the next sample only
+        /// re-baselines.</summary>
+        public void Reset() => _hasBaseline = false;
     }
 
     /// <summary>One byte on the wire for the held Gem: Cut * 8 + Color, 255 for none.</summary>
