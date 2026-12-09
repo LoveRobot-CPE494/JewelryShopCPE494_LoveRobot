@@ -134,7 +134,7 @@ namespace JewelryShop.Tests
             Assert.That(Sub("Speed >").Select(s => s.Label),
                 Is.EqualTo(new[] { "10 %", "30 %", "50 %" }));
             Assert.That(Sub("Scale >").Select(s => s.Label),
-                Is.EqualTo(new[] { "0.1x", "0.25x", "0.5x", "1x" }));
+                Is.EqualTo(new[] { "0.025x", "0.05x", "0.1x", "0.25x", "0.5x", "1x" }));
         }
 
         // ---- slots that would be refused are disabled ----
