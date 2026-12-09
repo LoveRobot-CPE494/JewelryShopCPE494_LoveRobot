@@ -25,6 +25,6 @@ MonoBehaviour:
     AirControl: 0.7
     StepHeightMeters: 0.3
     SlopeLimitDegrees: 45
-    CapsuleRadiusMeters: 0.3
+    CapsuleRadiusMeters: 0.35
     CapsuleHeightMeters: 1.7
     KillPlaneYMeters: -10
