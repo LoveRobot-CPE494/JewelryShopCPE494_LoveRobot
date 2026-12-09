@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using JewelryShop.Core;
 using JewelryShop.Networking;
+using JewelryShop.Storefront;
 using UnityEngine;
 
 namespace JewelryShop.StaffConsole
@@ -51,6 +52,12 @@ namespace JewelryShop.StaffConsole
         [Tooltip("Extra rotation (Euler degrees) applied to the held Gem on top of its prefab "
             + "rotation; tune in the Inspector.")]
         [SerializeField] private Vector3 _gemOffsetEulerDegrees;
+        [Tooltip("Short cue when the Customer's manual Warp arrives (#600). Empty = the HUD "
+            + "notice chime.")]
+        [SerializeField] private AudioClip _warpClip;
+        [Tooltip("Optional effect spawned at Alice's arrival point on a Warp, destroyed after "
+            + "2 s. Empty = a small ring made in code.")]
+        [SerializeField] private GameObject _warpEffectPrefab;
         [Tooltip("One entry per Gem the Customer can hold.")]
         [SerializeField] private HeldGem[] _heldGems = Array.Empty<HeldGem>();
 
@@ -59,6 +66,7 @@ namespace JewelryShop.StaffConsole
             new CustomerGait(MovementSettings.Defaults.WalkSpeedMetersPerSecond);
         private readonly CustomerBodyYaw _bodyYaw = new CustomerBodyYaw();
         private readonly CustomerJump _jump = new CustomerJump();
+        private readonly WarpCueTracker _warpCue = new WarpCueTracker();
         private bool _hasWalkParameters, _hasRateParameter, _hasJumpParameters;
         private bool _isWalking, _wasAirborne;
         private Transform _palm;
@@ -136,6 +144,7 @@ namespace JewelryShop.StaffConsole
                 _gait.Reset();
                 _bodyYaw.Reset();
                 _jump.Reset();
+                _warpCue.Reset();
                 _isWalking = _wasAirborne = false;
                 return;
             }
@@ -152,6 +161,7 @@ namespace JewelryShop.StaffConsole
             transform.SetPositionAndRotation(
                 new Vector3(body.X, _floorYMeters + lift, body.Z),
                 Quaternion.Euler(0f, body.YawDegrees, 0f));
+            if (_warpCue.IsNewWarp(pose.WarpSequence)) PlayWarpCue(transform.position);
             if (_hasJumpParameters) DriveJump(pose.IsAirborne);
             if (_hasWalkParameters)
             {
@@ -167,6 +177,13 @@ namespace JewelryShop.StaffConsole
             _handRotation = new Quaternion(
                 pose.HandRotX, pose.HandRotY, pose.HandRotZ, pose.HandRotW);
             ShowHeldGem(pose.GemCode);
+        }
+
+        private void PlayWarpCue(Vector3 arrival)
+        {
+            WarpCue.Play(_warpClip);
+            if (_warpEffectPrefab == null) { WarpCue.SpawnRing(arrival); return; }
+            Destroy(Instantiate(_warpEffectPrefab, arrival, Quaternion.identity), 2f);
         }
 
         private void DriveJump(bool isAirborne)

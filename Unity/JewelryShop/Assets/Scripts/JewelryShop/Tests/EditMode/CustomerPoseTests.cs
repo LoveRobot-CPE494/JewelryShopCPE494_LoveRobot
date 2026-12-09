@@ -154,6 +154,46 @@ namespace JewelryShop.Tests
         }
 
         [Test]
+        public void HasChanged_WarpSequenceChanged_Sends()
+        {
+            var previous = new CustomerPose { WarpSequence = 1 };
+            var current = new CustomerPose { WarpSequence = 2 };
+
+            Assert.That(current.HasChanged(previous), Is.True);
+        }
+
+        [Test]
+        public void WarpCueTracker_FirstSampleAfterConnect_OnlyBaselines()
+        {
+            var tracker = new WarpCueTracker();
+
+            Assert.That(tracker.IsNewWarp(7), Is.False);
+            Assert.That(tracker.IsNewWarp(7), Is.False);
+        }
+
+        [Test]
+        public void WarpCueTracker_NewSequence_CuesOnceEvenWhenRepeated()
+        {
+            var tracker = new WarpCueTracker();
+            tracker.IsNewWarp(0);
+
+            Assert.That(tracker.IsNewWarp(1), Is.True);
+            Assert.That(tracker.IsNewWarp(1), Is.False);
+            Assert.That(tracker.IsNewWarp(2), Is.True);
+        }
+
+        [Test]
+        public void WarpCueTracker_AfterReset_ReconnectDoesNotReplay()
+        {
+            var tracker = new WarpCueTracker();
+            tracker.IsNewWarp(0);
+            tracker.IsNewWarp(1);
+            tracker.Reset();
+
+            Assert.That(tracker.IsNewWarp(1), Is.False);
+        }
+
+        [Test]
         public void HasChanged_AirborneFlagChanged_Sends()
         {
             var ground = new CustomerPose();
