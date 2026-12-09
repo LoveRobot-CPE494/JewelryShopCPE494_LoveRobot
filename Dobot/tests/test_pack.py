@@ -712,16 +712,35 @@ def test_a_preset_is_refused_while_a_pack_runs(arm: FakeArm, clock: Clock, tmp_p
     assert core.status()["running_preset"] is None
 
 
-def test_pack_runs_at_most_30_percent_and_the_speed_comes_back(
-    arm: FakeArm, clock: Clock, tmp_path: Path
+@pytest.mark.parametrize(("setting", "capped"), [(80, 50), (100, 50), (40, 40), (10, 10)])
+def test_pack_runs_at_most_50_percent_and_the_speed_comes_back(
+    arm: FakeArm, clock: Clock, tmp_path: Path, setting: int, capped: int
 ) -> None:
-    core = points_core(arm, clock, tmp_path, speed_percent=80)
+    core = points_core(arm, clock, tmp_path, speed_percent=setting)
 
     pack(core, [1])
     finish(core, clock)
     core.tick()
 
-    assert [c for c in arm.calls if c[0] == "set_speed"] == [("set_speed", 30), ("set_speed", 80)]
+    assert [c for c in arm.calls if c[0] == "set_speed"] == [
+        ("set_speed", capped),
+        ("set_speed", setting),
+    ]
+
+
+def test_a_speed_command_during_a_pack_stays_at_the_pack_cap(
+    arm: FakeArm, clock: Clock, tmp_path: Path
+) -> None:
+    core = points_core(arm, clock, tmp_path, speed_percent=10)
+    pack(core, [1])
+
+    send(core, type="speed", value=90)
+    core.tick()
+    assert [c for c in arm.calls if c[0] == "set_speed"][-1] == ("set_speed", 50)
+
+    send(core, type="stop")
+    core.tick()
+    assert [c for c in arm.calls if c[0] == "set_speed"][-1] == ("set_speed", 90)
 
 
 def test_status_shows_pack_progress_and_matches_the_example(
